@@ -15,10 +15,18 @@
     "start": "node packages/server/dist/cli.js serve"
   },
   "devDependencies": {
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@xevnox/commerce": "workspace:*",
+    "@xevnox/commerce-next": "workspace:*",
+    "@xevnox/commerce-react": "workspace:*",
     "@xevnox/commerce-server": "workspace:*",
     "@xevnox/commerce-stripe": "workspace:*",
+    "happy-dom": "^21.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "stripe": "^23.4.0",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2",

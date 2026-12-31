@@ -142,6 +142,17 @@ export function createCommerce(config: CommerceConfig) {
       },
       get: async (checkoutId: string) => http<Checkout>(`/v1/checkouts/${id(checkoutId)}`, { headers: checkoutRef(checkoutId) }),
       cancel: cancelCheckout,
+      /** The last checkout made in this browser, for example after returning from a payment page. Null when there is none. */
+      async current(): Promise<Checkout | null> {
+        const ref = load<{ id: string }>("checkout");
+        if (!ref) return null;
+        try { return await http<Checkout>(`/v1/checkouts/${id(ref.id)}`, { headers: checkoutRef(ref.id) }); }
+        catch (e) {
+          if (!(e instanceof CommerceError && e.code === "CHECKOUT_NOT_FOUND")) throw e;
+          forget("checkout");
+          return null;
+        }
+      },
     },
     payments: {
       create: async (input: { checkoutId: string; provider: string }) =>

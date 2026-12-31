@@ -1,1 +1,1 @@
-{ "extends": "./tsconfig.base.json", "compilerOptions": { "noEmit": true, "allowJs": true }, "include": ["packages/*/test/**/*.ts"] }
+{ "extends": "./tsconfig.base.json", "compilerOptions": { "noEmit": true, "allowJs": true, "jsx": "react-jsx", "module": "ESNext", "moduleResolution": "bundler" }, "include": ["packages/*/test/**/*.ts", "packages/*/test/**/*.tsx"] }
