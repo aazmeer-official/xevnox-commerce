@@ -1,0 +1,9 @@
+{
+  "name": "@xevnox/commerce", "version": "0.1.0", "type": "module", "license": "MIT",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./admin": { "types": "./dist/admin.d.ts", "default": "./dist/admin.js" }
+  },
+  "files": ["dist"],
+  "scripts": { "build": "tsc -p tsconfig.json" }
+}
