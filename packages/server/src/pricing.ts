@@ -1,15 +1,25 @@
 import { CommerceError, fail } from "./errors.js";
 
 export interface Promotion {
-  type: "percent" | "fixed" | "free_shipping"; value: number; minSubtotal: number;
-  maxDiscount: number | null; expiresAt: Date | null; active: boolean;
+  type: "percent" | "fixed" | "free_shipping";
+  value: number;
+  minSubtotal: number;
+  maxDiscount: number | null;
+  expiresAt: Date | null;
+  active: boolean;
   startsAt?: Date | null;
   /** When set, only matching lines are discounted and counted towards the minimum. */
-  category?: string | null; tag?: string | null;
+  category?: string | null;
+  tag?: string | null;
 }
 /** Kept as an alias for code written against v0.1. */
 export type Coupon = Promotion;
-export interface PriceLine { unitPrice: number; quantity: number; category?: string | null; tags?: string[] }
+export interface PriceLine {
+  unitPrice: number;
+  quantity: number;
+  category?: string | null;
+  tags?: string[];
+}
 export interface PriceInput {
   lines: PriceLine[];
   coupon?: Promotion | null;
@@ -18,7 +28,13 @@ export interface PriceInput {
   taxInclusive?: boolean;
   now?: Date;
 }
-export interface Totals { subtotal: number; discount: number; shipping: number; tax: number; total: number }
+export interface Totals {
+  subtotal: number;
+  discount: number;
+  shipping: number;
+  tax: number;
+  total: number;
+}
 
 const sum = (lines: PriceLine[]) => lines.reduce((n, l) => n + l.unitPrice * l.quantity, 0);
 
@@ -29,7 +45,8 @@ export function computeTotals(input: PriceInput): Totals {
   let discount = 0;
   if (c) {
     const now = input.now ?? new Date();
-    if (!c.active || (c.startsAt && c.startsAt > now) || (c.expiresAt && c.expiresAt <= now)) fail("INVALID_COUPON", "Coupon is not active");
+    if (!c.active || (c.startsAt && c.startsAt > now) || (c.expiresAt && c.expiresAt <= now))
+      fail("INVALID_COUPON", "Coupon is not active");
     const eligible = sum(input.lines.filter((l) => (!c.category || l.category === c.category) && (!c.tag || l.tags?.includes(c.tag))));
     if ((c.category || c.tag) && eligible === 0) fail("INVALID_COUPON", "Coupon does not apply to anything in this cart");
     if (eligible < c.minSubtotal) fail("INVALID_COUPON", "Cart is below the coupon minimum", { minSubtotal: c.minSubtotal });
@@ -53,7 +70,11 @@ export function computeTotals(input: PriceInput): Totals {
  * Discounts never stack: the customer gets whichever single promotion gives the lowest total.
  * An entered coupon must be valid on its own (otherwise this throws) and wins ties.
  */
-export function bestPromotion<P extends Promotion>(input: Omit<PriceInput, "coupon">, coupon: P | null, automatic: P[]): { promotion: P | null; totals: Totals } {
+export function bestPromotion<P extends Promotion>(
+  input: Omit<PriceInput, "coupon">,
+  coupon: P | null,
+  automatic: P[],
+): { promotion: P | null; totals: Totals } {
   let best: { promotion: P | null; totals: Totals } = { promotion: coupon, totals: computeTotals({ ...input, coupon }) };
   for (const promotion of automatic) {
     try {

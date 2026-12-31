@@ -2,8 +2,8 @@
 // Run it again to start over: the demo database is wiped every time.
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { buildApp, createAdminUser, createPool, createStore, diskStorage, migrate } from "@xevnox/commerce-server";
 import { createAdmin } from "@xevnox/commerce/admin";
+import { buildApp, createAdminUser, createPool, createStore, diskStorage, migrate } from "@xevnox/commerce-server";
 import { stores } from "./demo-data.mjs";
 
 const root = new URL("..", import.meta.url);
@@ -22,7 +22,12 @@ const pool = createPool(databaseUrl);
 await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
 await migrate(pool);
 // Everything below goes through the real admin API, exactly as your own import script would.
-const { app } = await buildApp({ pool, allowPrivateWebhooks: true, rateLimitMax: 10_000, storage: diskStorage({ dir: path(media).pathname, publicUrl: api }) });
+const { app } = await buildApp({
+  pool,
+  allowPrivateWebhooks: true,
+  rateLimitMax: 10_000,
+  storage: diskStorage({ dir: path(media).pathname, publicUrl: api }),
+});
 const local = await app.listen({ port: 0, host: "127.0.0.1" });
 
 const credentials = {};
@@ -45,18 +50,37 @@ for (const s of stores) {
 
   const env = s.env({ api, publicKey: keys.publicKey });
   if (s.id === "taana") {
-    const hook = await admin.webhooks.create({ url: `${s.url}/api/commerce`, events: ["product.created", "product.updated", "inventory.updated"] });
+    const hook = await admin.webhooks.create({
+      url: `${s.url}/api/commerce`,
+      events: ["product.created", "product.updated", "inventory.updated"],
+    });
     env.COMMERCE_WEBHOOK_SECRET = hook.secret;
   }
-  await writeFile(path(`${s.directory}/.env.local`), `${Object.entries(env).map(([k, v]) => `${k}=${v}`).join("\n")}\n`);
+  await writeFile(
+    path(`${s.directory}/.env.local`),
+    `${Object.entries(env)
+      .map(([k, v]) => `${k}=${v}`)
+      .join("\n")}\n`,
+  );
 }
 await app.close();
 await pool.end();
 await writeFile(path(".demo/credentials.json"), JSON.stringify(credentials, null, 2));
-await writeFile(path(".env.demo"), [
-  "NODE_ENV=development", `DATABASE_URL=${databaseUrl}`, "PORT=4000", `PUBLIC_URL=${api}`, `MEDIA_DIR=${media}`, "ENABLE_MOCK_PAYMENTS=true", "ALLOW_PRIVATE_WEBHOOKS=true",
-  `CORS_ORIGINS=${stores.map((s) => s.url).join(",")}`, "RATE_LIMIT_MAX=5000", "",
-].join("\n"));
+await writeFile(
+  path(".env.demo"),
+  [
+    "NODE_ENV=development",
+    `DATABASE_URL=${databaseUrl}`,
+    "PORT=4000",
+    `PUBLIC_URL=${api}`,
+    `MEDIA_DIR=${media}`,
+    "ENABLE_MOCK_PAYMENTS=true",
+    "ALLOW_PRIVATE_WEBHOOKS=true",
+    `CORS_ORIGINS=${stores.map((s) => s.url).join(",")}`,
+    "RATE_LIMIT_MAX=5000",
+    "",
+  ].join("\n"),
+);
 console.log("Demo stores created. Payments are simulated: no money is ever charged.\n\nAdmin dashboard: http://localhost:4000/admin");
 for (const [id, c] of Object.entries(credentials)) console.log(`  ${id.padEnd(10)} ${c.email}  ${c.password}  storefront ${c.storefront}`);
 console.log("\nStart everything with: pnpm demo");

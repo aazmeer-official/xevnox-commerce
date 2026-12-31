@@ -1,6 +1,12 @@
 {
   "name": "@xevnox/commerce-react",
   "version": "0.1.0",
+  "description": "React hooks for XEVNOX Commerce",
+  "keywords": [
+    "commerce",
+    "headless",
+    "ecommerce"
+  ],
   "type": "module",
   "license": "MIT",
   "exports": {
@@ -14,7 +20,7 @@
   ],
   "sideEffects": false,
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "node ../../scripts/clean-dist.mjs && tsc -p tsconfig.json"
   },
   "dependencies": {
     "@xevnox/commerce": "workspace:*"
@@ -25,5 +31,11 @@
   "devDependencies": {
     "@types/react": "^19.3.4",
     "react": "^19.3.1"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

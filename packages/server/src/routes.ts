@@ -7,7 +7,12 @@ import type { MockProvider } from "./providers.js";
 import type { Shipping } from "./shipping.js";
 
 export interface RouteContext {
-  app: FastifyInstance; pool: Pool; payments: Payments; plugins: PluginHost; shipping: Shipping; mock?: MockProvider;
+  app: FastifyInstance;
+  pool: Pool;
+  payments: Payments;
+  plugins: PluginHost;
+  shipping: Shipping;
+  mock?: MockProvider;
   /** Resolves the store from a public or secret API key. */
   auth(req: FastifyRequest): Promise<string>;
   strict: { config: { rateLimit: { max: number; timeWindow: string } } };
@@ -18,4 +23,7 @@ export const header = (req: FastifyRequest, name: string): string => {
   return typeof v === "string" ? v : "";
 };
 export const param = (req: FastifyRequest, name: string): string => (req.params as Record<string, string>)[name]!;
-export const page = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20), offset: z.coerce.number().int().min(0).default(0) });
+export const page = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+});

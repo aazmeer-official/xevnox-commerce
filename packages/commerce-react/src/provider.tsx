@@ -10,13 +10,19 @@ export interface CommerceProviderProps {
   /** Or pass a client you created yourself. */
   client?: Commerce;
 }
-interface Value { client: Commerce; store: QueryStore }
+interface Value {
+  client: Commerce;
+  store: QueryStore;
+}
 const Context = createContext<Value | null>(null);
 
 export function CommerceProvider({ children, config, client }: CommerceProviderProps) {
   if (!config === !client) throw new CommerceError("CONFIG_ERROR", "CommerceProvider needs either config or client", 0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: an inline config object must not recreate the client on every render
-  const value = useMemo<Value>(() => ({ client: client ?? createCommerce(config!), store: new QueryStore() }), [client, config?.apiUrl, config?.publicKey]);
+  // Depends on the values, not the object: an inline config must not recreate the client on every render.
+  const value = useMemo<Value>(
+    () => ({ client: client ?? createCommerce(config!), store: new QueryStore() }),
+    [client, config?.apiUrl, config?.publicKey],
+  );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

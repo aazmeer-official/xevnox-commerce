@@ -1,8 +1,12 @@
-import pg from "pg";
-import { readFile, readdir } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import pg from "pg";
 
-pg.types.setTypeParser(20, (v) => { const n = Number(v); if (!Number.isSafeInteger(n)) throw new Error("bigint overflow"); return n; });
+pg.types.setTypeParser(20, (v) => {
+  const n = Number(v);
+  if (!Number.isSafeInteger(n)) throw new Error("bigint overflow");
+  return n;
+});
 
 export type Pool = pg.Pool;
 export type Q = pg.Pool | pg.PoolClient;
@@ -22,7 +26,9 @@ export async function tx<T>(pool: Pool, fn: (c: pg.PoolClient) => Promise<T>): P
     return result;
   } catch (error) {
     // A failing ROLLBACK (for example a dropped connection) must never replace the error that caused it.
-    await client.query("ROLLBACK").catch((e: Error) => { broken = e; });
+    await client.query("ROLLBACK").catch((e: Error) => {
+      broken = e;
+    });
     throw error;
   } finally {
     // Passing an error makes the pool discard the connection instead of reusing it mid-transaction.
@@ -52,13 +58,26 @@ export async function migrate(pool: Pool): Promise<string[]> {
   return applied;
 }
 
-export interface StoreOptions { currency?: string; taxInclusive?: boolean; timezone?: string }
+export interface StoreOptions {
+  currency?: string;
+  taxInclusive?: boolean;
+  timezone?: string;
+}
 export async function createStore(pool: Pool, name: string, options: StoreOptions = {}) {
   const storeId = newId("store");
   return tx(pool, async (c) => {
-    await c.query("INSERT INTO stores (id,name,currency,tax_inclusive,timezone) VALUES ($1,$2,$3,$4,$5)",
-      [storeId, name, options.currency ?? "usd", options.taxInclusive ?? false, options.timezone ?? "UTC"]);
-    return { storeId, publicKey: (await createApiKey(c, storeId, "public")).key, secretKey: (await createApiKey(c, storeId, "secret")).key };
+    await c.query("INSERT INTO stores (id,name,currency,tax_inclusive,timezone) VALUES ($1,$2,$3,$4,$5)", [
+      storeId,
+      name,
+      options.currency ?? "usd",
+      options.taxInclusive ?? false,
+      options.timezone ?? "UTC",
+    ]);
+    return {
+      storeId,
+      publicKey: (await createApiKey(c, storeId, "public")).key,
+      secretKey: (await createApiKey(c, storeId, "secret")).key,
+    };
   });
 }
 
@@ -66,10 +85,23 @@ export async function createStore(pool: Pool, name: string, options: StoreOption
 export async function createApiKey(q: Q, storeId: string, kind: "public" | "secret", name = "default") {
   const key = `${kind === "public" ? "pk" : "sk"}_${newToken()}`;
   const id = newId("key");
-  await q.query("INSERT INTO api_keys (id,key_hash,store_id,kind,name,hint) VALUES ($1,$2,$3,$4,$5,$6)", [id, sha256(key), storeId, kind, name, key.slice(-4)]);
+  await q.query("INSERT INTO api_keys (id,key_hash,store_id,kind,name,hint) VALUES ($1,$2,$3,$4,$5,$6)", [
+    id,
+    sha256(key),
+    storeId,
+    kind,
+    name,
+    key.slice(-4),
+  ]);
   return { id, key, kind, name };
 }
 
 export async function audit(q: Q, storeId: string, actor: string, action: string, target: string, data: object = {}) {
-  await q.query("INSERT INTO audit_logs (store_id,actor,action,target,data) VALUES ($1,$2,$3,$4,$5)", [storeId, actor, action, target, data]);
+  await q.query("INSERT INTO audit_logs (store_id,actor,action,target,data) VALUES ($1,$2,$3,$4,$5)", [
+    storeId,
+    actor,
+    action,
+    target,
+    data,
+  ]);
 }

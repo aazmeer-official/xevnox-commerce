@@ -6,5 +6,10 @@ export const minorDigits = (currency: string): number => (ZERO_DECIMAL.has(curre
 export function formatMoney(minor: number, currency: string, locale = "en-US"): string {
   const digits = minorDigits(currency);
   const whole = minor % 10 ** digits === 0 && currency.toLowerCase() === "pkr";
-  return new Intl.NumberFormat(locale, { style: "currency", currency, minimumFractionDigits: whole ? 0 : digits, maximumFractionDigits: digits }).format(minor / 10 ** digits);
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency,
+    minimumFractionDigits: whole ? 0 : digits,
+    maximumFractionDigits: digits,
+  }).format(minor / 10 ** digits);
 }

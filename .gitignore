@@ -5,6 +5,8 @@ dist
 .env.local
 .env.demo
 .demo
+.media
+.docs-check
 *.log
 *.tsbuildinfo
 next-env.d.ts

@@ -1,21 +1,305 @@
 /* Nukkar: a corner shop. Awning stripes, a clarendon sign, price tags. Everything else stays plain. */
-:root { --green: #0f5a43; --red: #c23525; --ink: #1b1f1d; --rule: #c9d3ce; }
-* { box-sizing: border-box; }
-body { margin: 0 auto; max-width: 76rem; padding: 0 clamp(1rem, 4vw, 2.5rem) 3rem; background: #fff; color: var(--ink); font: 1.0625rem/1.6 "Public Sans Variable", sans-serif; }
-h1, h2, .sign, .name { font-family: "Besley Variable", serif; line-height: 1.15; }
-a { color: inherit; text-underline-offset: 0.2em; } img { display: block; width: 100%; height: auto; } :focus-visible { outline: 3px solid var(--red); outline-offset: 2px; } main:focus { outline: 0; }
-.awning { height: 3.2rem; margin-inline: calc(50% - 50vw); background: repeating-linear-gradient(90deg, var(--green) 0 3rem, #fff 3rem 6rem); -webkit-mask: radial-gradient(circle at 1.5rem 1.7rem, #000 1.48rem, transparent 1.52rem) 0 0 / 3rem 100% repeat-x, linear-gradient(#000 0 0) 0 0 / 100% 1.7rem no-repeat; mask: radial-gradient(circle at 1.5rem 1.7rem, #000 1.48rem, transparent 1.52rem) 0 0 / 3rem 100% repeat-x, linear-gradient(#000 0 0) 0 0 / 100% 1.7rem no-repeat; box-shadow: inset 0 0.35rem 0 var(--green); }
-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.5rem 2rem; } header .awning { flex: 0 0 100vw; }
-.sign { font-size: clamp(1.5rem, 4vw, 2.3rem); font-weight: 800; color: var(--green); text-decoration: none; } nav { display: flex; gap: 1.4rem; }
-main { min-height: 55vh; padding-top: 2rem; } h1 { font-size: clamp(1.7rem, 4.5vw, 2.8rem); font-weight: 600; margin: 0 0 1.5rem; } h2 { margin: 0; font-size: 1.3rem; }
-label { display: grid; gap: 0.2rem; } input, select { font: inherit; padding: 0.6rem 0.7rem; border: 1px solid #66756e; border-radius: 0; background: #fff; color: inherit; width: 100%; }
-button, .action { font: inherit; font-weight: 650; background: var(--green); color: #fff; border: 0; padding: 0.7rem 1.3rem; cursor: pointer; text-decoration: none; display: inline-block; } button:hover, .action:hover { background: var(--ink); } button:disabled { opacity: 0.55; cursor: wait; } button.link { background: none; color: inherit; text-decoration: underline; font-weight: 400; padding: 0.7rem 0; margin-left: 1rem; }
-.filters { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: end; } .filters .grow { flex: 1 1 14rem; } .check { display: flex; align-items: center; gap: 0.5rem; padding-block: 0.7rem; } .check input { width: 1.2rem; height: 1.2rem; accent-color: var(--green); }
-.shelf { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr)); gap: 2.5rem 1.25rem; } .shelf li { border-bottom: 0.55rem solid var(--green); padding-bottom: 1rem; } .shelf a { display: grid; grid-template-columns: 1fr auto; gap: 0.7rem 0.5rem; text-decoration: none; align-items: start; } .shelf img { grid-column: 1 / -1; } .name { font-weight: 600; font-size: 1.1rem; } .shelf a:hover .name { text-decoration: underline; }
-.tag { background: var(--red); color: #fff; font-weight: 700; padding: 0.15rem 0.5rem 0.15rem 1.1rem; clip-path: polygon(0.7rem 0, 100% 0, 100% 100%, 0.7rem 100%, 0 50%); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.item { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(1.5rem, 5vw, 4rem); align-items: start; } .big { font-size: 1.6rem; font-weight: 700; margin: 0; } .item form { display: flex; gap: 0.8rem; align-items: end; } .item input { width: 6rem; }
-.receipt { list-style: none; padding: 0; margin: 0 0 1.5rem; max-width: 44rem; } .receipt li { display: flex; gap: 1rem; align-items: center; padding: 0.7rem 0; border-bottom: 1px dashed var(--rule); } .receipt li > :first-child { flex: 1; } .amount { font-variant-numeric: tabular-nums; min-width: 7rem; text-align: right; } .receipt .sum { font-weight: 750; border-bottom: 3px double var(--ink); }
-.steps { display: flex; align-items: center; gap: 0.5rem; } .steps button { width: 2.4rem; height: 2.4rem; padding: 0; } output { min-width: 1.5rem; text-align: center; }
-.counter, .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 2rem 4rem; align-items: start; } .counter > div, .two form { display: grid; gap: 0.9rem; } .counter button:last-child, .two button { justify-self: start; } .code { display: flex; gap: 0.6rem; align-items: end; } .code label { flex: 1; } .code button { background: none; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
-#notice { position: sticky; bottom: 1rem; margin: 1rem 0; background: var(--ink); color: #fff; padding: 0.8rem 1.1rem; width: fit-content; max-width: 100%; } #notice:empty { visibility: hidden; } footer { border-top: 1px solid var(--rule); padding-top: 1rem; margin-top: 2rem; }
-@media (max-width: 640px) { .item { grid-template-columns: 1fr; } .receipt li { flex-wrap: wrap; } .amount { min-width: 0; margin-left: auto; } }
+:root {
+  --green: #0f5a43;
+  --red: #c23525;
+  --ink: #1b1f1d;
+  --rule: #c9d3ce;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0 auto;
+  max-width: 76rem;
+  padding: 0 clamp(1rem, 4vw, 2.5rem) 3rem;
+  background: #fff;
+  color: var(--ink);
+  font:
+    1.0625rem / 1.6 "Public Sans Variable",
+    sans-serif;
+}
+h1,
+h2,
+.sign,
+.name {
+  font-family: "Besley Variable", serif;
+  line-height: 1.15;
+}
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+:focus-visible {
+  outline: 3px solid var(--red);
+  outline-offset: 2px;
+}
+main:focus {
+  outline: 0;
+}
+.awning {
+  height: 3.2rem;
+  margin-inline: calc(50% - 50vw);
+  background: repeating-linear-gradient(90deg, var(--green) 0 3rem, #fff 3rem 6rem);
+  -webkit-mask:
+    radial-gradient(circle at 1.5rem 1.7rem, #000 1.48rem, transparent 1.52rem) 0 0 / 3rem 100% repeat-x,
+    linear-gradient(#000 0 0) 0 0 / 100% 1.7rem no-repeat;
+  mask:
+    radial-gradient(circle at 1.5rem 1.7rem, #000 1.48rem, transparent 1.52rem) 0 0 / 3rem 100% repeat-x,
+    linear-gradient(#000 0 0) 0 0 / 100% 1.7rem no-repeat;
+  box-shadow: inset 0 0.35rem 0 var(--green);
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem 2rem;
+}
+header .awning {
+  flex: 0 0 100vw;
+}
+.sign {
+  font-size: clamp(1.5rem, 4vw, 2.3rem);
+  font-weight: 800;
+  color: var(--green);
+  text-decoration: none;
+}
+nav {
+  display: flex;
+  gap: 1.4rem;
+}
+main {
+  min-height: 55vh;
+  padding-top: 2rem;
+}
+h1 {
+  font-size: clamp(1.7rem, 4.5vw, 2.8rem);
+  font-weight: 600;
+  margin: 0 0 1.5rem;
+}
+h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+label {
+  display: grid;
+  gap: 0.2rem;
+}
+input,
+select {
+  font: inherit;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid #66756e;
+  border-radius: 0;
+  background: #fff;
+  color: inherit;
+  width: 100%;
+}
+button,
+.action {
+  font: inherit;
+  font-weight: 650;
+  background: var(--green);
+  color: #fff;
+  border: 0;
+  padding: 0.7rem 1.3rem;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+button:hover,
+.action:hover {
+  background: var(--ink);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+button.link {
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  font-weight: 400;
+  padding: 0.7rem 0;
+  margin-left: 1rem;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  align-items: end;
+}
+.filters .grow {
+  flex: 1 1 14rem;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.7rem;
+}
+.check input {
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: var(--green);
+}
+.shelf {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr));
+  gap: 2.5rem 1.25rem;
+}
+.shelf li {
+  border-bottom: 0.55rem solid var(--green);
+  padding-bottom: 1rem;
+}
+.shelf a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.7rem 0.5rem;
+  text-decoration: none;
+  align-items: start;
+}
+.shelf img {
+  grid-column: 1 / -1;
+}
+.name {
+  font-weight: 600;
+  font-size: 1.1rem;
+}
+.shelf a:hover .name {
+  text-decoration: underline;
+}
+.tag {
+  background: var(--red);
+  color: #fff;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem 0.15rem 1.1rem;
+  clip-path: polygon(0.7rem 0, 100% 0, 100% 100%, 0.7rem 100%, 0 50%);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.item {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(1.5rem, 5vw, 4rem);
+  align-items: start;
+}
+.big {
+  font-size: 1.6rem;
+  font-weight: 700;
+  margin: 0;
+}
+.item form {
+  display: flex;
+  gap: 0.8rem;
+  align-items: end;
+}
+.item input {
+  width: 6rem;
+}
+.receipt {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1.5rem;
+  max-width: 44rem;
+}
+.receipt li {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.7rem 0;
+  border-bottom: 1px dashed var(--rule);
+}
+.receipt li > :first-child {
+  flex: 1;
+}
+.amount {
+  font-variant-numeric: tabular-nums;
+  min-width: 7rem;
+  text-align: right;
+}
+.receipt .sum {
+  font-weight: 750;
+  border-bottom: 3px double var(--ink);
+}
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.steps button {
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+}
+output {
+  min-width: 1.5rem;
+  text-align: center;
+}
+.counter,
+.two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 2rem 4rem;
+  align-items: start;
+}
+.counter > div,
+.two form {
+  display: grid;
+  gap: 0.9rem;
+}
+.counter button:last-child,
+.two button {
+  justify-self: start;
+}
+.code {
+  display: flex;
+  gap: 0.6rem;
+  align-items: end;
+}
+.code label {
+  flex: 1;
+}
+.code button {
+  background: none;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+#notice {
+  position: sticky;
+  bottom: 1rem;
+  margin: 1rem 0;
+  background: var(--ink);
+  color: #fff;
+  padding: 0.8rem 1.1rem;
+  width: fit-content;
+  max-width: 100%;
+}
+#notice:empty {
+  visibility: hidden;
+}
+footer {
+  border-top: 1px solid var(--rule);
+  padding-top: 1rem;
+  margin-top: 2rem;
+}
+@media (max-width: 640px) {
+  .item {
+    grid-template-columns: 1fr;
+  }
+  .receipt li {
+    flex-wrap: wrap;
+  }
+  .amount {
+    min-width: 0;
+    margin-left: auto;
+  }
+}

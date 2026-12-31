@@ -6,16 +6,23 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CartLink } from "@/components/cart-link";
 
-export const metadata: Metadata = { title: { default: "Taana", template: "%s | Taana" }, description: "Clothes cut from cloth we can name." };
+export const metadata: Metadata = {
+  title: { default: "Taana", template: "%s | Taana" },
+  description: "Clothes cut from cloth we can name.",
+};
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body>
-        <a className="skip" href="#main">Skip to content</a>
+        <a className="skip" href="#main">
+          Skip to content
+        </a>
         <NextCommerceProvider>
           <header className="site">
-            <Link className="mark" href="/">Taana</Link>
+            <Link className="mark" href="/">
+              Taana
+            </Link>
             <nav aria-label="Main">
               <Link href="/shop">Shop</Link>
               <Link href="/account">Account</Link>

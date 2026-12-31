@@ -4,7 +4,7 @@ import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyError } from "fastify";
 import { ZodError } from "zod";
 import { adminRoutes } from "./admin-routes.js";
-import { one, sha256, type Pool } from "./db.js";
+import { one, type Pool, sha256 } from "./db.js";
 import type { EmailProvider } from "./email.js";
 import { CommerceError, fail } from "./errors.js";
 import { Payments } from "./payments.js";
@@ -37,7 +37,15 @@ export interface AppOptions {
 
 /** Trusts exactly n proxies in front of the server. */
 const trustHops = (n: number) => (_address: string, hop: number) => hop < n;
-const SECRET_HEADERS = ["authorization", "x-api-key", "x-customer-token", "x-cart-token", "x-checkout-token", "x-admin-token", "idempotency-key"];
+const SECRET_HEADERS = [
+  "authorization",
+  "x-api-key",
+  "x-customer-token",
+  "x-cart-token",
+  "x-checkout-token",
+  "x-admin-token",
+  "idempotency-key",
+];
 
 export async function buildApp(o: AppOptions) {
   const { pool } = o;
@@ -45,9 +53,14 @@ export async function buildApp(o: AppOptions) {
   if (o.enableMock && !developing) throw new Error('Mock payments need NODE_ENV to be "development" or "test"');
   if (o.allowPrivateWebhooks && !developing) throw new Error('Private webhook addresses need NODE_ENV to be "development" or "test"');
 
-  const app = Fastify({ bodyLimit: 256 * 1024, trustProxy: typeof o.trustProxy === "number" ? trustHops(o.trustProxy) : (o.trustProxy ?? false),
-    logger: o.logger ? { redact: SECRET_HEADERS.map((h) => `req.headers["${h}"]`) } : false });
-  const pluginLogger: PluginLogger = o.logger ? { info: (m) => app.log.info(m), warn: (m) => app.log.warn(m), error: (m) => app.log.error(m) } : console;
+  const app = Fastify({
+    bodyLimit: 256 * 1024,
+    trustProxy: typeof o.trustProxy === "number" ? trustHops(o.trustProxy) : (o.trustProxy ?? false),
+    logger: o.logger ? { redact: SECRET_HEADERS.map((h) => `req.headers["${h}"]`) } : false,
+  });
+  const pluginLogger: PluginLogger = o.logger
+    ? { info: (m) => app.log.info(m), warn: (m) => app.log.warn(m), error: (m) => app.log.error(m) }
+    : console;
   const plugins = new PluginHost(pluginLogger);
   plugins.payments.push(...(o.providers ?? []));
   plugins.email = o.email;
@@ -57,16 +70,28 @@ export async function buildApp(o: AppOptions) {
   const mock = o.enableMock ? new MockProvider(pool) : undefined;
   const payments = new Payments(pool, [...plugins.payments, ...(mock ? [mock] : [])]);
   const shipping = new Shipping(plugins.shipping, (m) => pluginLogger.error(m));
-  const worker = createWorker({ pool, payments, plugins, webhooks: { allowPrivate: o.allowPrivateWebhooks }, log: (e) => pluginLogger.error((e as Error)?.stack ?? String(e)) });
+  const worker = createWorker({
+    pool,
+    payments,
+    plugins,
+    webhooks: { allowPrivate: o.allowPrivateWebhooks },
+    log: (e) => pluginLogger.error((e as Error)?.stack ?? String(e)),
+  });
 
-  await app.register(helmet, { contentSecurityPolicy: { directives: { "img-src": ["'self'", "data:", "https:", "http:"], "upgrade-insecure-requests": null } } });
+  await app.register(helmet, {
+    contentSecurityPolicy: { directives: { "img-src": ["'self'", "data:", "https:", "http:"], "upgrade-insecure-requests": null } },
+  });
   await app.register(cors, { origin: o.corsOrigins ?? false, methods: ["GET", "POST", "PUT", "PATCH", "DELETE"] });
   await app.register(rateLimit, { max: o.rateLimitMax ?? 300, timeWindow: "1 minute" });
   // Keep the exact bytes: webhook signatures are computed over the raw body.
   app.addContentTypeParser("application/json", { parseAs: "buffer" }, (req, body, done) => {
     (req as unknown as { rawBody: Buffer }).rawBody = body as Buffer;
     if (req.url.startsWith("/webhooks/") || !body.length) return done(null, undefined);
-    try { done(null, JSON.parse(body.toString())); } catch { done(new CommerceError("VALIDATION_ERROR", "Invalid JSON")); }
+    try {
+      done(null, JSON.parse(body.toString()));
+    } catch {
+      done(new CommerceError("VALIDATION_ERROR", "Invalid JSON"));
+    }
   });
   app.addContentTypeParser(/^image\//, { parseAs: "buffer" }, (_req, body, done) => done(null, body));
   app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: { code: "NOT_FOUND", message: "Unknown route" } }));
@@ -74,34 +99,63 @@ export async function buildApp(o: AppOptions) {
     let e: CommerceError;
     const status = (error as FastifyError).statusCode ?? 500;
     if (error instanceof CommerceError) e = error;
-    else if (error instanceof ZodError) e = new CommerceError("VALIDATION_ERROR", "Invalid input", error.issues.map((i) => ({ path: i.path.join("."), message: i.message })));
+    else if (error instanceof ZodError)
+      e = new CommerceError(
+        "VALIDATION_ERROR",
+        "Invalid input",
+        error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+      );
     else if (error.code === "23505") e = new CommerceError("CONFLICT", "A record with these values already exists");
     else if (status === 429) e = new CommerceError("RATE_LIMITED", "Too many requests");
-    else if (status >= 400 && status < 500) e = new CommerceError("VALIDATION_ERROR", status === 413 ? "Request body is too large" : "Bad request");
-    else { request.log.error(error); e = new CommerceError("INTERNAL_ERROR", "Something went wrong"); }
+    else if (status >= 400 && status < 500)
+      e = new CommerceError("VALIDATION_ERROR", status === 413 ? "Request body is too large" : "Bad request");
+    else {
+      request.log.error(error);
+      e = new CommerceError("INTERNAL_ERROR", "Something went wrong");
+    }
     reply.status(e.status).send({ error: { code: e.code, message: e.message, details: e.details } });
   });
 
-  app.get("/health", async () => { await pool.query("SELECT 1"); return { status: "ok" }; });
+  app.get("/health", async () => {
+    await pool.query("SELECT 1");
+    return { status: "ok" };
+  });
   if (plugins.storage?.read) {
     app.get("/media/:key", { config: { rateLimit: false } }, async (req, reply) => {
       const key = param(req, "key");
       const body = (await plugins.storage!.read!(key)) ?? fail("NOT_FOUND", "Image not found");
       // Storefronts run on other origins and must be able to show these images.
-      return reply.type(mediaType(key)).header("cache-control", "public, max-age=31536000, immutable").header("cross-origin-resource-policy", "cross-origin").send(body);
+      return reply
+        .type(mediaType(key))
+        .header("cache-control", "public, max-age=31536000, immutable")
+        .header("cross-origin-resource-policy", "cross-origin")
+        .send(body);
     });
   }
 
   const context: RouteContext = {
-    app, pool, payments, plugins, shipping, mock, allowPrivateWebhooks: o.allowPrivateWebhooks ?? false,
-    strict: { config: { rateLimit: { max: Math.min(o.rateLimitMax === undefined ? 20 : o.rateLimitMax, 10_000), timeWindow: "1 minute" } } },
+    app,
+    pool,
+    payments,
+    plugins,
+    shipping,
+    mock,
+    allowPrivateWebhooks: o.allowPrivateWebhooks ?? false,
+    strict: {
+      config: { rateLimit: { max: Math.min(o.rateLimitMax === undefined ? 20 : o.rateLimitMax, 10_000), timeWindow: "1 minute" } },
+    },
     async auth(req) {
-      const row = await one(pool, "SELECT store_id FROM api_keys WHERE key_hash=$1 AND revoked_at IS NULL", [sha256(header(req, "x-api-key"))]);
+      const row = await one(pool, "SELECT store_id FROM api_keys WHERE key_hash=$1 AND revoked_at IS NULL", [
+        sha256(header(req, "x-api-key")),
+      ]);
       return row?.store_id ?? fail("UNAUTHORIZED", "Invalid API key");
     },
   };
   storefrontRoutes(context);
   await adminRoutes(context);
-  app.addHook("onClose", async () => { await worker.stop(); await plugins.close(); });
+  app.addHook("onClose", async () => {
+    await worker.stop();
+    await plugins.close();
+  });
   return { app, payments, plugins, worker };
 }

@@ -1,1 +1,11 @@
-{ "extends": "./tsconfig.base.json", "compilerOptions": { "noEmit": true, "allowJs": true, "jsx": "react-jsx", "module": "ESNext", "moduleResolution": "bundler" }, "include": ["packages/*/test/**/*.ts", "packages/*/test/**/*.tsx"] }
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowJs": true,
+    "jsx": "react-jsx",
+    "module": "ESNext",
+    "moduleResolution": "bundler"
+  },
+  "include": ["packages/*/test/**/*.ts", "packages/*/test/**/*.tsx", "tests/**/*.ts", "playwright.config.ts", "vitest.config.ts"]
+}

@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
-import { expect, type Page, test as base } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 
-export const credentials = JSON.parse(readFileSync(new URL("../../.demo/credentials.json", import.meta.url), "utf8")) as Record<string, { email: string; password: string }>;
+export const credentials = JSON.parse(readFileSync(new URL("../../.demo/credentials.json", import.meta.url), "utf8")) as Record<
+  string,
+  { email: string; password: string }
+>;
 export const TAANA = "http://localhost:3000";
 export const KILOHERTZ = "http://localhost:3001";
 export const NUKKAR = "http://localhost:3002";
@@ -13,7 +16,9 @@ export const test = base.extend<{ allowed: RegExp[] }>({
   page: async ({ page, allowed }, use) => {
     const problems: string[] = [];
     page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
-    page.on("console", (m) => { if (m.type() === "error" && !allowed.some((a) => a.test(m.text()))) problems.push(`console: ${m.text()}`); });
+    page.on("console", (m) => {
+      if (m.type() === "error" && !allowed.some((a) => a.test(m.text()))) problems.push(`console: ${m.text()}`);
+    });
     await use(page);
     expect(problems).toEqual([]);
   },

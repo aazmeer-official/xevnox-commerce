@@ -1,6 +1,12 @@
 {
   "name": "@xevnox/commerce",
   "version": "0.1.0",
+  "description": "TypeScript SDK for XEVNOX Commerce storefronts and servers",
+  "keywords": [
+    "commerce",
+    "headless",
+    "ecommerce"
+  ],
   "type": "module",
   "license": "MIT",
   "exports": {
@@ -21,6 +27,13 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json"
-  }
+    "build": "node ../../scripts/clean-dist.mjs && tsc -p tsconfig.json"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "sideEffects": false
 }

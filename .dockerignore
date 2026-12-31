@@ -1,5 +1,11 @@
-node_modules
 **/node_modules
 **/dist
-.env
+**/.next
+**/.env*
+!.env.example
 .git
+.demo
+.media
+docs
+tests
+test-results

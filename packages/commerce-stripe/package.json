@@ -1,6 +1,12 @@
 {
   "name": "@xevnox/commerce-stripe",
   "version": "0.1.0",
+  "description": "Stripe payments plugin for XEVNOX Commerce",
+  "keywords": [
+    "commerce",
+    "headless",
+    "ecommerce"
+  ],
   "type": "module",
   "license": "MIT",
   "exports": {
@@ -13,7 +19,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "node ../../scripts/clean-dist.mjs && tsc -p tsconfig.json"
   },
   "dependencies": {
     "@xevnox/commerce-server": "workspace:*",
@@ -22,5 +28,12 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.8"
-  }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "sideEffects": false
 }

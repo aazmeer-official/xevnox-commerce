@@ -1,9 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import Stripe from "stripe";
-import { buildApp, createPool, createStore, migrate } from "@xevnox/commerce-server";
-import { createCommerce, CommerceError, type Commerce } from "@xevnox/commerce";
+import { type Commerce, type CommerceError, createCommerce } from "@xevnox/commerce";
 import { createAdmin } from "@xevnox/commerce/admin";
+import { buildApp, createPool, createStore, migrate } from "@xevnox/commerce-server";
 import { stripeProvider } from "@xevnox/commerce-stripe";
+import Stripe from "stripe";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const pool = createPool(process.env.TEST_DATABASE_URL ?? "postgres://xev:xev@127.0.0.1:5432/xevnox_test");
 const webhookSecret = "whsec_test_only";
@@ -15,11 +15,26 @@ let n = 0;
 const fake = {
   webhooks: stripe.webhooks,
   paymentIntents: {
-    create: async (p: any) => { const i = { id: `pi_${++n}`, client_secret: `cs_${n}`, status: "requires_payment_method", ...p }; intents.set(i.id, i); return i; },
+    create: async (p: any) => {
+      const i = { id: `pi_${++n}`, client_secret: `cs_${n}`, status: "requires_payment_method", ...p };
+      intents.set(i.id, i);
+      return i;
+    },
     retrieve: async (id: string) => intents.get(id),
-    cancel: async (id: string) => { const i = intents.get(id); if (i.status === "succeeded") throw new Error("done"); i.status = "canceled"; return i; },
+    cancel: async (id: string) => {
+      const i = intents.get(id);
+      if (i.status === "succeeded") throw new Error("done");
+      i.status = "canceled";
+      return i;
+    },
   },
-  refunds: { create: async (p: any, o: any) => { const r = refunds.get(o.idempotencyKey) ?? { id: `re_${++n}`, status: "succeeded", ...p }; refunds.set(o.idempotencyKey, r); return r; } },
+  refunds: {
+    create: async (p: any, o: any) => {
+      const r = refunds.get(o.idempotencyKey) ?? { id: `re_${++n}`, status: "succeeded", ...p };
+      refunds.set(o.idempotencyKey, r);
+      return r;
+    },
+  },
 } as unknown as Stripe;
 
 let server: Awaited<ReturnType<typeof buildApp>>;
@@ -28,9 +43,20 @@ let keys: Awaited<ReturnType<typeof createStore>>;
 let admin: ReturnType<typeof createAdmin>;
 let shippingMethodId: string;
 const address = { name: "Test", line1: "1 Street", city: "Lahore", postalCode: "54000", country: "PK" };
-const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
+const memory = () => {
+  const m = new Map<string, string>();
+  return {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+    removeItem: (k: string) => void m.delete(k),
+  };
+};
 const shop = (publicKey = keys.publicKey): Commerce => createCommerce({ apiUrl: url, publicKey, storage: memory() });
-const code = async (p: Promise<unknown>) => p.then(() => "OK", (e: CommerceError) => e.code);
+const code = async (p: Promise<unknown>) =>
+  p.then(
+    () => "OK",
+    (e: CommerceError) => e.code,
+  );
 let sku = 0;
 async function product(stock: number, price = 1000) {
   const s = `p${++sku}`;
@@ -46,14 +72,22 @@ const count = async (sql: string, p: unknown[]) => Number((await pool.query(sql,
 beforeAll(async () => {
   await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
   await migrate(pool);
-  server = await buildApp({ pool, enableMock: true, rateLimitMax: 10_000, providers: [stripeProvider({ secretKey: "x", webhookSecret, client: fake })] });
+  server = await buildApp({
+    pool,
+    enableMock: true,
+    rateLimitMax: 10_000,
+    providers: [stripeProvider({ secretKey: "x", webhookSecret, client: fake })],
+  });
   url = await server.app.listen({ port: 0, host: "127.0.0.1" });
   keys = await createStore(pool, "A");
   admin = createAdmin({ apiUrl: url, secretKey: keys.secretKey });
   shippingMethodId = (await admin.shipping.create({ name: "Std", country: "*", price: 200 })).id;
   await admin.taxes.set({ country: "PK", rateBps: 1000 });
 });
-afterAll(async () => { await server.app.close(); await pool.end(); });
+afterAll(async () => {
+  await server.app.close();
+  await pool.end();
+});
 
 describe("customer journey through the SDK", () => {
   it("register, browse, cart, coupon, pay, order, fulfil, refund", async () => {
@@ -104,9 +138,11 @@ describe("security", () => {
   it("ignores client-supplied prices", async () => {
     const p = await product(2);
     const cartRes = await (await fetch(`${url}/v1/carts`, { method: "POST", headers: { "x-api-key": keys.publicKey } })).json();
-    const res = await fetch(`${url}/v1/carts/${cartRes.cart.id}/items`, { method: "POST",
+    const res = await fetch(`${url}/v1/carts/${cartRes.cart.id}/items`, {
+      method: "POST",
       headers: { "x-api-key": keys.publicKey, "x-cart-token": cartRes.token, "content-type": "application/json" },
-      body: JSON.stringify({ productId: p.id, quantity: 1, unitPrice: 1 }) });
+      body: JSON.stringify({ productId: p.id, quantity: 1, unitPrice: 1 }),
+    });
     expect(res.status).toBe(400);
   });
   it("isolates stores", async () => {
@@ -132,7 +168,17 @@ describe("security", () => {
   it("rate limits login", async () => {
     const limited = await buildApp({ pool, rateLimitMax: 3 });
     const statuses = [];
-    for (let i = 0; i < 5; i++) statuses.push((await limited.app.inject({ method: "POST", url: "/v1/auth/login", headers: { "x-api-key": keys.publicKey }, payload: { email: "a@example.com", password: "wrong-password" } })).statusCode);
+    for (let i = 0; i < 5; i++)
+      statuses.push(
+        (
+          await limited.app.inject({
+            method: "POST",
+            url: "/v1/auth/login",
+            headers: { "x-api-key": keys.publicKey },
+            payload: { email: "a@example.com", password: "wrong-password" },
+          })
+        ).statusCode,
+      );
     expect(statuses).toEqual([401, 401, 401, 429, 429]);
     await limited.app.close();
   });
@@ -143,7 +189,9 @@ describe("concurrency", () => {
     const p = await product(3);
     const buyers = Array.from({ length: 8 }, () => shop());
     await Promise.all(buyers.map((b) => b.cart.add(p.id)));
-    const results = await Promise.all(buyers.map((b) => code(b.checkout.create({ email: "x@example.com", shippingAddress: address, shippingMethodId }))));
+    const results = await Promise.all(
+      buyers.map((b) => code(b.checkout.create({ email: "x@example.com", shippingAddress: address, shippingMethodId }))),
+    );
     expect(results.filter((r) => r === "OK")).toHaveLength(3);
     expect(results.filter((r) => r === "INSUFFICIENT_STOCK")).toHaveLength(5);
     expect(await stock(p.id)).toMatchObject({ reserved: 3 });
@@ -165,8 +213,11 @@ async function stripeCheckout(stockCount: number) {
 }
 function webhook(ref: string, secret = webhookSecret) {
   const payload = JSON.stringify({ id: `evt_${ref}`, type: "payment_intent.succeeded", data: { object: { id: ref } } });
-  return fetch(`${url}/webhooks/stripe`, { method: "POST", body: payload,
-    headers: { "content-type": "application/json", "stripe-signature": stripe.webhooks.generateTestHeaderString({ payload, secret }) } });
+  return fetch(`${url}/webhooks/stripe`, {
+    method: "POST",
+    body: payload,
+    headers: { "content-type": "application/json", "stripe-signature": stripe.webhooks.generateTestHeaderString({ payload, secret }) },
+  });
 }
 
 describe("payments and webhooks", () => {

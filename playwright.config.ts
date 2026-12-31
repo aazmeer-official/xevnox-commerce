@@ -13,6 +13,8 @@ export default defineConfig({
   webServer: [4000, 3000, 3001, 3002].map((port, i) => ({
     command: i === 0 ? "node scripts/demo.mjs --production" : "sleep 100000",
     url: port === 4000 ? "http://localhost:4000/health" : `http://localhost:${port}`,
-    reuseExistingServer: !process.env.CI, timeout: 60_000, gracefulShutdown: { signal: "SIGTERM" as const, timeout: 5_000 },
+    reuseExistingServer: !process.env.CI,
+    timeout: 60_000,
+    gracefulShutdown: { signal: "SIGTERM" as const, timeout: 5_000 },
   })),
 });

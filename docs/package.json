@@ -1,0 +1,13 @@
+{
+  "name": "xevnox-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev --port 3100",
+    "build": "vitepress build",
+    "preview": "vitepress preview --port 3100"
+  },
+  "devDependencies": {
+    "vitepress": "^1.6.4"
+  }
+}

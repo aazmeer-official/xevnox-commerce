@@ -1,75 +1,74 @@
-# XEVNOX Commerce (v0.1, core slice)
+# XEVNOX Commerce
 
-Headless commerce backend and TypeScript SDK. You build the UI; the server owns prices, stock, payments and orders.
-Not published to npm. Not yet used in production.
+A headless commerce backend and TypeScript SDK. You build the storefront; the server owns prices, stock, payments and orders.
 
-## Run locally
+Version 0.1. Not published to npm and not yet used in production.
 
-Needs Node 22+, pnpm and PostgreSQL 16.
+## Try the demo
 
-    pnpm install && pnpm build
-    export DATABASE_URL=postgres://user:pass@127.0.0.1:5432/xevnox
-    pnpm db:migrate
-    pnpm db:seed          # prints pk_ and sk_ keys once
-    ENABLE_MOCK_PAYMENTS=true pnpm start
-    PUBLIC_KEY=pk_... node examples/quickstart.mjs
+Needs Node.js 22, pnpm 10 and PostgreSQL 16.
 
-Tests use a separate database that they **wipe**: `TEST_DATABASE_URL=... pnpm test`.
+```sh
+pnpm install
+createdb xevnox_demo
+DEMO_DATABASE_URL=postgres://user:password@127.0.0.1:5432/xevnox_demo pnpm demo:setup
+pnpm demo
+```
+
+| Address | What |
+| --- | --- |
+| http://localhost:3000 | Taana, a clothing store in Next.js |
+| http://localhost:3001 | Kilohertz, an electronics store in React |
+| http://localhost:3002 | Nukkar, a general store in plain JavaScript |
+| http://localhost:4000/admin | Admin dashboard. `demo:setup` prints the logins |
+
+Payments in the demo are simulated. No money is ever charged.
+
+## Your own store
+
+```sh
+cp .env.example .env    # then set DATABASE_URL
+pnpm build
+pnpm db:migrate
+pnpm db:seed            # prints a public and a secret key once
+ADMIN_PASSWORD='at least 12 characters' node packages/server/dist/cli.js create-admin you@example.com
+pnpm start
+```
+
+```ts
+import { createCommerce } from "@xevnox/commerce";
+
+const commerce = createCommerce({ apiUrl: "http://localhost:4000", publicKey: "pk_your_public_key" });
+await commerce.cart.add("var_id_of_a_variant", 2);
+```
+
+## Documentation
+
+`pnpm docs:dev` opens the documentation site on http://localhost:3100. Its source is in [docs](docs/guide/introduction.md).
 
 ## Layout
 
-    packages/server          API, domain logic, SQL migrations, CLI (migrate, seed, serve)
-    packages/commerce        Storefront SDK (+ /admin for server-side code)
-    packages/commerce-stripe Stripe adapter
+| Path | Contents |
+| --- | --- |
+| `packages/server` | API, dashboard, worker, migrations, `xevnox` command |
+| `packages/commerce` | SDK, with `/admin` and `/webhooks` |
+| `packages/commerce-react`, `packages/commerce-next` | Framework packages |
+| `packages/commerce-stripe` | Stripe plugin |
+| `examples` | Three storefronts, an example plugin, a short script |
+| `docs` | Documentation site |
+| `tests/e2e` | Browser tests |
 
-## Storefront
+## Commands
 
-    const commerce = createCommerce({ apiUrl, publicKey });
-    await commerce.products.list({ category: "apparel" });
-    await commerce.cart.add(variantId, 2);
-    const checkout = await commerce.checkout.create({ email, shippingAddress, shippingMethodId });
-    const payment = await commerce.payments.create({ checkoutId: checkout.id, provider: "stripe" });
-    // confirm payment.clientSecret with Stripe.js, then:
-    await commerce.payments.verify(checkout.id);
+| Command | Does |
+| --- | --- |
+| `pnpm test` | Unit and integration tests. **Wipes** the database in `TEST_DATABASE_URL` (default `xevnox_test` on localhost) |
+| `pnpm test:e2e` | Sets up the demo, builds the storefronts, runs the browser tests |
+| `pnpm check` | Lint, formatting, types, documentation examples, package contents, browser bundles |
+| `pnpm docs:build` | Builds the documentation |
 
-Money is always in integer minor units. Errors are `CommerceError` with `code` and `status`.
+## Known gaps
 
-## Stripe
+Gift cards, several stock locations, partial shipments, tax on shipping, regional tax rates, HTML emails, SMTP, digital downloads. Stripe and Resend have not been tried against live accounts. There has been no independent security audit. Tax rates are whatever you enter; this is not tax advice.
 
-Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. Point a webhook at `/webhooks/stripe` with events
-`payment_intent.succeeded`, `payment_intent.canceled`, `payment_intent.payment_failed`, `refund.updated`, `refund.failed`.
-
-## Admin dashboard
-
-    ADMIN_PASSWORD='at least 12 characters' node packages/server/dist/cli.js create-admin you@example.com
-
-Then open `/admin`. Covers overview, products, orders, refunds and coupons. One owner role only.
-
-## Email
-
-Order, refund, verification and password reset emails are queued in the database and retried up to 5 times.
-Set `RESEND_API_KEY` and `EMAIL_FROM` to send. In development they print to the console.
-Set the link target with `PATCH /v1/admin/settings {"storefrontUrl": "https://..."}`.
-
-## Payment rules
-
-1. Checkout snapshots prices and reserves stock for 30 minutes.
-2. An order is created only after the server asks the provider and sees `succeeded` with a matching amount.
-3. Row locks plus one-order-per-checkout make repeated webhooks harmless.
-4. Money arriving after expiry creates the order if stock remains, otherwise it is refunded.
-
-## Deploy
-
-`POSTGRES_PASSWORD=... docker compose up --build`. Put it behind HTTPS. Behind a proxy, configure Fastify
-`trustProxy` first, otherwise all clients share one rate limit. The rate limiter is per process.
-
-## Not built yet
-
-- Docs site, React and Next.js packages, example storefront UIs, Playwright tests in the repo
-- Account deletion, saved addresses, staff roles, editing variants, images or settings in the dashboard, charts
-- SMTP, payment failure and low stock emails, outgoing webhooks, analytics, plugin system (payment and email providers are pluggable)
-- Cart merge and recovery, collections, tags, automatic promotions, gift cards, product-specific discounts
-- Multiple stock locations, shipment records, weight based shipping, shipping tax, invoices
-- API key rotation, npm publishing setup, lint, CommonJS builds, Redis
-
-Tax rates are whatever you configure. This makes no tax or legal compliance claim.
+See [CONTRIBUTING.md](CONTRIBUTING.md) to work on the code and [RELEASING.md](RELEASING.md) to publish.

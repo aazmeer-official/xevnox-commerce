@@ -1,13 +1,33 @@
 import { CommerceError, createHttp, type HttpOptions } from "./http.js";
 import type {
-  Address, Cart, Category, Checkout, CheckoutInput, Customer, Destination, Order, Page, Payment, Product, ProductQuery, Quote, QuoteInput, SavedAddress, ShippingOption, StoreInfo,
+  Address,
+  Cart,
+  Category,
+  Checkout,
+  CheckoutInput,
+  Customer,
+  Destination,
+  Order,
+  Page,
+  Payment,
+  Product,
+  ProductQuery,
+  Quote,
+  QuoteInput,
+  SavedAddress,
+  ShippingOption,
+  StoreInfo,
 } from "./types.js";
 
-export * from "./types.js";
 export { formatMoney, minorDigits } from "./money.js";
+export * from "./types.js";
 export { CommerceError };
 
-export interface KeyValueStorage { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
+export interface KeyValueStorage {
+  getItem(k: string): string | null;
+  setItem(k: string, v: string): void;
+  removeItem(k: string): void;
+}
 export interface CommerceConfig extends Omit<HttpOptions, "apiKey"> {
   publicKey: string;
   /** Where cart, checkout and session tokens are kept. Defaults to localStorage, else memory. */
@@ -23,18 +43,26 @@ function defaultStorage(): KeyValueStorage {
   if (typeof window === "undefined") return memoryStorage();
   try {
     const ls = window.localStorage;
-    ls.setItem("xevnox:probe", "1"); ls.removeItem("xevnox:probe");
+    ls.setItem("xevnox:probe", "1");
+    ls.removeItem("xevnox:probe");
     return ls;
-  } catch { return memoryStorage(); }
+  } catch {
+    return memoryStorage();
+  }
 }
 
 export function createCommerce(config: CommerceConfig) {
-  if (!config.publicKey?.startsWith("pk_")) throw new CommerceError("CONFIG_ERROR", "publicKey must start with pk_. Never put a secret key in a storefront.", 0);
+  if (!config.publicKey?.startsWith("pk_"))
+    throw new CommerceError("CONFIG_ERROR", "publicKey must start with pk_. Never put a secret key in a storefront.", 0);
   const http = createHttp({ ...config, apiKey: config.publicKey });
   const storage = config.storage ?? defaultStorage();
   const key = (name: string) => `xevnox:${config.publicKey.slice(3, 11)}:${name}`;
   const load = <T>(name: string): T | null => {
-    try { return JSON.parse(storage.getItem(key(name)) ?? "null"); } catch { return null; }
+    try {
+      return JSON.parse(storage.getItem(key(name)) ?? "null");
+    } catch {
+      return null;
+    }
   };
   const save = (name: string, v: unknown) => storage.setItem(key(name), JSON.stringify(v));
   const forget = (name: string) => storage.removeItem(key(name));
@@ -49,8 +77,9 @@ export function createCommerce(config: CommerceConfig) {
   const cartHeaders = (ref: Ref) => ({ ...(ref.token && { "x-cart-token": ref.token }), ...session() });
   /** Drops a session the server no longer accepts, so the shop keeps working as a guest. */
   const withSession = async <T>(run: () => Promise<T>): Promise<T> => {
-    try { return await run(); }
-    catch (e) {
+    try {
+      return await run();
+    } catch (e) {
       if (!(e instanceof CommerceError && e.code === "UNAUTHORIZED") || !load("session")) throw e;
       forget("session");
       return run();
@@ -67,15 +96,20 @@ export function createCommerce(config: CommerceConfig) {
     const existing = load<Ref>("cart");
     if (existing) return Promise.resolve(existing);
     // Two parallel add() calls must share one cart.
-    return (creating ??= newCart().finally(() => { creating = undefined; }));
+    creating ??= newCart().finally(() => {
+      creating = undefined;
+    });
+    return creating;
   };
   const cartCall = async <T = Cart>(suffix: string, method = "GET", body?: unknown): Promise<T> => {
-    const run = () => withSession(async () => {
-      const ref = await cartRef();
-      return http<T>(`/v1/carts/${ref.id}${suffix}`, { method, body, headers: cartHeaders(ref) });
-    });
-    try { return await run(); }
-    catch (e) {
+    const run = () =>
+      withSession(async () => {
+        const ref = await cartRef();
+        return http<T>(`/v1/carts/${ref.id}${suffix}`, { method, body, headers: cartHeaders(ref) });
+      });
+    try {
+      return await run();
+    } catch (e) {
       // Expired or already ordered: start a fresh cart, except for item-specific operations.
       if (!(e instanceof CommerceError && e.code === "CART_NOT_FOUND") || suffix.startsWith("/items/")) throw e;
       forget("cart");
@@ -93,15 +127,19 @@ export function createCommerce(config: CommerceConfig) {
     if (c.status === "completed" && cartId && load<Ref>("cart")?.id === cartId) forget("cart");
     return c;
   };
-  const cancelCheckout = async (checkoutId: string) => http<Checkout>(`/v1/checkouts/${id(checkoutId)}/cancel`, { method: "POST", headers: checkoutRef(checkoutId) });
+  const cancelCheckout = async (checkoutId: string) =>
+    http<Checkout>(`/v1/checkouts/${id(checkoutId)}/cancel`, { method: "POST", headers: checkoutRef(checkoutId) });
 
   const signIn = async (path: string, body: unknown) => {
     const r = await http<{ customer: Customer; token: string }>(path, { method: "POST", body });
     const guest = load<Ref>("cart");
     save("session", r.token);
     try {
-      const merged = await http<{ cart: Cart | null }>("/v1/carts/merge", { method: "POST", body: guest?.token ? { cartId: guest.id } : {},
-        headers: { ...session(), ...(guest?.token && { "x-cart-token": guest.token }) } });
+      const merged = await http<{ cart: Cart | null }>("/v1/carts/merge", {
+        method: "POST",
+        body: guest?.token ? { cartId: guest.id } : {},
+        headers: { ...session(), ...(guest?.token && { "x-cart-token": guest.token }) },
+      });
       if (merged.cart) save("cart", { id: merged.cart.id, token: null });
       else forget("cart");
     } catch (e) {
@@ -110,7 +148,9 @@ export function createCommerce(config: CommerceConfig) {
     }
     return r.customer;
   };
-  const signOutLocally = () => { for (const name of ["session", "cart", "checkout"]) forget(name); };
+  const signOutLocally = () => {
+    for (const name of ["session", "cart", "checkout"]) forget(name);
+  };
   const me = "/v1/customers/me";
 
   return {
@@ -123,7 +163,8 @@ export function createCommerce(config: CommerceConfig) {
     cart: {
       get: () => cartCall(""),
       /** The id is a product id (single-variant products) or a variant id. */
-      add: (productOrVariantId: string, quantity = 1) => cartCall("/items", "POST", { [productOrVariantId.startsWith("var_") ? "variantId" : "productId"]: productOrVariantId, quantity }),
+      add: (productOrVariantId: string, quantity = 1) =>
+        cartCall("/items", "POST", { [productOrVariantId.startsWith("var_") ? "variantId" : "productId"]: productOrVariantId, quantity }),
       update: (itemId: string, input: { quantity: number }) => cartCall(`/items/${id(itemId)}`, "PATCH", input),
       remove: (itemId: string) => cartCall(`/items/${id(itemId)}`, "DELETE"),
       clear: () => cartCall("/items", "DELETE"),
@@ -142,18 +183,24 @@ export function createCommerce(config: CommerceConfig) {
           if (old && (old.status === "pending" || old.status === "awaiting_payment")) await cancelCheckout(open.id);
         }
         const cart = await cartRef();
-        const r = await http<{ token: string; checkout: Checkout }>("/v1/checkouts", { method: "POST", body: { cartId: cart.id, ...input }, headers: cartHeaders(cart) });
+        const r = await http<{ token: string; checkout: Checkout }>("/v1/checkouts", {
+          method: "POST",
+          body: { cartId: cart.id, ...input },
+          headers: cartHeaders(cart),
+        });
         save("checkout", { id: r.checkout.id, token: r.token, cartId: cart.id });
         return r.checkout;
       },
-      get: async (checkoutId: string) => settled(await http<Checkout>(`/v1/checkouts/${id(checkoutId)}`, { headers: checkoutRef(checkoutId) })),
+      get: async (checkoutId: string) =>
+        settled(await http<Checkout>(`/v1/checkouts/${id(checkoutId)}`, { headers: checkoutRef(checkoutId) })),
       cancel: cancelCheckout,
       /** The last checkout made in this browser, for example after returning from a payment page. Null when there is none. */
       async current(): Promise<Checkout | null> {
         const ref = load<{ id: string }>("checkout");
         if (!ref) return null;
-        try { return settled(await http<Checkout>(`/v1/checkouts/${id(ref.id)}`, { headers: checkoutRef(ref.id) })); }
-        catch (e) {
+        try {
+          return settled(await http<Checkout>(`/v1/checkouts/${id(ref.id)}`, { headers: checkoutRef(ref.id) }));
+        } catch (e) {
           if (!(e instanceof CommerceError && e.code === "CHECKOUT_NOT_FOUND")) throw e;
           forget("checkout");
           return null;
@@ -162,12 +209,21 @@ export function createCommerce(config: CommerceConfig) {
     },
     payments: {
       create: async (input: { checkoutId: string; provider: string }) =>
-        http<Payment>(`/v1/checkouts/${id(input.checkoutId)}/payment`, { method: "POST", body: { provider: input.provider }, headers: checkoutRef(input.checkoutId) }),
+        http<Payment>(`/v1/checkouts/${id(input.checkoutId)}/payment`, {
+          method: "POST",
+          body: { provider: input.provider },
+          headers: checkoutRef(input.checkoutId),
+        }),
       /** Asks the server to verify with the provider. Call after the provider's UI returns. */
-      verify: async (checkoutId: string) => settled(await http<Checkout>(`/v1/checkouts/${id(checkoutId)}/sync`, { method: "POST", headers: checkoutRef(checkoutId) })),
+      verify: async (checkoutId: string) =>
+        settled(await http<Checkout>(`/v1/checkouts/${id(checkoutId)}/sync`, { method: "POST", headers: checkoutRef(checkoutId) })),
       /** Development only: available when the server runs with mock payments. */
       mockComplete: async (checkoutId: string, outcome: "succeeded" | "failed" = "succeeded") =>
-        http<{ ok: true }>(`/v1/checkouts/${id(checkoutId)}/mock-pay`, { method: "POST", body: { outcome }, headers: checkoutRef(checkoutId) }),
+        http<{ ok: true }>(`/v1/checkouts/${id(checkoutId)}/mock-pay`, {
+          method: "POST",
+          body: { outcome },
+          headers: checkoutRef(checkoutId),
+        }),
     },
     auth: {
       /** Registers or signs in, and moves the guest cart into the customer's cart. */
@@ -176,17 +232,22 @@ export function createCommerce(config: CommerceConfig) {
       /** True when this browser holds a session. The server may still reject it if it has expired. */
       isSignedIn: () => load("session") !== null,
       requestPasswordReset: (email: string) => http<{ ok: true }>("/v1/auth/password-reset", { method: "POST", body: { email } }),
-      resetPassword: (input: { token: string; password: string }) => http<{ ok: true }>("/v1/auth/password-reset/confirm", { method: "POST", body: input }),
+      resetPassword: (input: { token: string; password: string }) =>
+        http<{ ok: true }>("/v1/auth/password-reset/confirm", { method: "POST", body: input }),
       verifyEmail: (token: string) => http<{ ok: true }>("/v1/auth/verify-email", { method: "POST", body: { token } }),
       async logout() {
-        try { await http("/v1/auth/logout", { method: "POST", headers: session() }); }
-        finally { signOutLocally(); }
+        try {
+          await http("/v1/auth/logout", { method: "POST", headers: session() });
+        } finally {
+          signOutLocally();
+        }
       },
     },
     customers: {
       me: (signal?: AbortSignal) => http<Customer>(me, { headers: session(), signal }),
       /** Changing the password needs currentPassword and signs out other devices. */
-      update: (input: { name?: string; currentPassword?: string; newPassword?: string }) => http<Customer>(me, { method: "PATCH", body: input, headers: session() }),
+      update: (input: { name?: string; currentPassword?: string; newPassword?: string }) =>
+        http<Customer>(me, { method: "PATCH", body: input, headers: session() }),
       async deleteAccount(password: string) {
         const r = await http<{ ok: true }>(`${me}/delete`, { method: "POST", body: { password }, headers: session() });
         signOutLocally();
@@ -194,13 +255,16 @@ export function createCommerce(config: CommerceConfig) {
       },
       addresses: {
         list: () => http<SavedAddress[]>(`${me}/addresses`, { headers: session() }),
-        create: (input: { address: Address; isDefault?: boolean }) => http<SavedAddress>(`${me}/addresses`, { method: "POST", body: input, headers: session() }),
-        update: (addressId: string, input: { address: Address; isDefault?: boolean }) => http<SavedAddress>(`${me}/addresses/${id(addressId)}`, { method: "PUT", body: input, headers: session() }),
+        create: (input: { address: Address; isDefault?: boolean }) =>
+          http<SavedAddress>(`${me}/addresses`, { method: "POST", body: input, headers: session() }),
+        update: (addressId: string, input: { address: Address; isDefault?: boolean }) =>
+          http<SavedAddress>(`${me}/addresses/${id(addressId)}`, { method: "PUT", body: input, headers: session() }),
         remove: (addressId: string) => http<{ ok: true }>(`${me}/addresses/${id(addressId)}`, { method: "DELETE", headers: session() }),
       },
     },
     orders: {
-      getMyOrders: (page: { limit?: number; offset?: number } = {}, signal?: AbortSignal) => http<Order[]>("/v1/orders/mine", { query: page, headers: session(), signal }),
+      getMyOrders: (page: { limit?: number; offset?: number } = {}, signal?: AbortSignal) =>
+        http<Order[]>("/v1/orders/mine", { query: page, headers: session(), signal }),
       get: (orderId: string, signal?: AbortSignal) => http<Order>(`/v1/orders/mine/${id(orderId)}`, { headers: session(), signal }),
     },
   };

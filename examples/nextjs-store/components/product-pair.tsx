@@ -11,7 +11,15 @@ export function ProductPair({ product, currency }: { product: Product; currency:
       <img src={product.images[0]} alt="" width={800} height={800} />
       {product.images[1] && <img src={product.images[1]} alt="" width={800} height={800} />}
       <h2>{product.title}</h2>
-      <p>{soldOut ? "Sold out" : <>{formatMoney(price, currency)} {before && <s>{formatMoney(before, currency)}</s>}</>}</p>
+      <p>
+        {soldOut ? (
+          "Sold out"
+        ) : (
+          <>
+            {formatMoney(price, currency)} {before && <s>{formatMoney(before, currency)}</s>}
+          </>
+        )}
+      </p>
     </Link>
   );
 }

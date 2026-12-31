@@ -1,9 +1,15 @@
-import { fail } from "./errors.js";
 import { newId, one, type Pool } from "./db.js";
+import { fail } from "./errors.js";
 
 export type IntentStatus = "pending" | "succeeded" | "cancelled" | "failed";
 export type RefundStatus = "pending" | "succeeded" | "failed";
-export interface Intent { ref: string; clientSecret: string; status: IntentStatus; amount: number; currency: string }
+export interface Intent {
+  ref: string;
+  clientSecret: string;
+  status: IntentStatus;
+  amount: number;
+  currency: string;
+}
 export interface ProviderEvent {
   id: string;
   /** Provider reference of the payment intent the event is about. */
@@ -41,7 +47,9 @@ export class MockProvider implements PaymentProvider {
     await this.pool.query("UPDATE mock_intents SET status='cancelled' WHERE ref=$1 AND status='pending'", [ref]);
     return (await this.retrieveIntent(ref)).status;
   }
-  async refund() { return { ref: newId("mockre"), status: "succeeded" as const }; }
+  async refund() {
+    return { ref: newId("mockre"), status: "succeeded" as const };
+  }
   async complete(ref: string, outcome: "succeeded" | "failed"): Promise<void> {
     await this.pool.query("UPDATE mock_intents SET status=$2 WHERE ref=$1 AND status='pending'", [ref, outcome]);
   }
@@ -62,6 +70,10 @@ export class FreeProvider implements PaymentProvider {
     if (amount !== 0) fail("PAYMENT_FAILED", "Only zero-total checkouts can complete without payment");
     return { ref, clientSecret: "", status: "succeeded", amount, currency };
   }
-  async cancelIntent(): Promise<IntentStatus> { return "cancelled"; }
-  async refund(): Promise<never> { return fail("PAYMENT_FAILED", "Nothing was paid"); }
+  async cancelIntent(): Promise<IntentStatus> {
+    return "cancelled";
+  }
+  async refund(): Promise<never> {
+    return fail("PAYMENT_FAILED", "Nothing was paid");
+  }
 }

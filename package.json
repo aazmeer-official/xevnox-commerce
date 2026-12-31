@@ -8,18 +8,29 @@
   },
   "scripts": {
     "build": "pnpm --filter './packages/*' run build",
-    "typecheck": "pnpm build && tsc -p tsconfig.test.json",
-    "test": "pnpm build && vitest run",
+    "build:examples": "pnpm --filter './examples/*' run build",
+    "start": "node packages/server/dist/cli.js serve",
+    "dev": "pnpm build && NODE_ENV=development node packages/server/dist/cli.js serve",
     "db:migrate": "node packages/server/dist/cli.js migrate",
     "db:seed": "node packages/server/dist/cli.js seed",
-    "start": "node packages/server/dist/cli.js serve",
-    "build:examples": "pnpm --filter './examples/*' run build",
     "demo:setup": "pnpm build && node scripts/demo-setup.mjs",
     "demo": "node scripts/demo.mjs",
-    "test:e2e": "pnpm demo:setup && pnpm build:examples && playwright test"
+    "docs:dev": "pnpm --dir docs dev",
+    "docs:build": "pnpm --dir docs build",
+    "test": "pnpm build && vitest run",
+    "test:e2e": "pnpm demo:setup && pnpm build:examples && playwright test",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "pnpm build && tsc -p tsconfig.test.json",
+    "check": "pnpm lint && pnpm typecheck && node scripts/check-docs.mjs && node scripts/check-packages.mjs && node scripts/check-boundaries.mjs",
+    "changeset": "changeset",
+    "release": "pnpm build && node scripts/check-packages.mjs && changeset publish"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@changesets/cli": "^3.2.0",
     "@playwright/test": "1.63.0",
+    "@stripe/stripe-js": "^10.5.1",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
@@ -30,11 +41,13 @@
     "@xevnox/commerce-server": "workspace:*",
     "@xevnox/commerce-stripe": "workspace:*",
     "happy-dom": "^21.0.4",
+    "publint": "^0.3.25",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "stripe": "^23.4.0",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2",
     "zod": "^4.6.7"
-  }
+  },
+  "license": "MIT"
 }

@@ -45,7 +45,10 @@ export function useQuery<T>(key: string, load: () => Promise<T>, options: QueryO
   // null is a real answer ("nobody is signed in"), only undefined means "not loaded yet".
   const data = entry.data !== undefined || entry.error ? entry.data : initialData;
   return {
-    data, error: entry.error, isLoading: enabled && data === undefined && !entry.error, isFetching: entry.isFetching,
+    data,
+    error: entry.error,
+    isLoading: enabled && data === undefined && !entry.error,
+    isFetching: entry.isFetching,
     refetch: useCallback(() => store.fetch(key, () => loader.current(), { staleTime: 0, force: true }), [store, key]),
   };
 }
@@ -76,7 +79,9 @@ export function useMutation<A extends unknown[], T>(run: (...args: A) => Promise
     }
   }, []);
   return {
-    mutateAsync, isPending: state.pending > 0, error: state.error,
+    mutateAsync,
+    isPending: state.pending > 0,
+    error: state.error,
     mutate: useCallback((...args: A) => mutateAsync(...args).catch(() => undefined), [mutateAsync]),
     reset: useCallback(() => setState((s) => ({ pending: s.pending })), []),
   };

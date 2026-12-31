@@ -1,18 +1,27 @@
 import { hashPassword } from "./customers.js";
-import { audit, newToken, one, sha256, tx, type Pool, type Q } from "./db.js";
+import { audit, newToken, one, type Pool, type Q, sha256, tx } from "./db.js";
 import { enqueue } from "./email.js";
 import { fail } from "./errors.js";
 
 export async function issueToken(q: Q, storeId: string, customerId: string, email: string, kind: "reset" | "verify") {
   const token = newToken();
   const hash = sha256(token);
-  await q.query(`INSERT INTO auth_tokens (token_hash,store_id,customer_id,kind,expires_at) VALUES ($1,$2,$3,$4, now() + $5::interval)`,
-    [hash, storeId, customerId, kind, kind === "reset" ? "1 hour" : "24 hours"]);
+  await q.query(`INSERT INTO auth_tokens (token_hash,store_id,customer_id,kind,expires_at) VALUES ($1,$2,$3,$4, now() + $5::interval)`, [
+    hash,
+    storeId,
+    customerId,
+    kind,
+    kind === "reset" ? "1 hour" : "24 hours",
+  ]);
   await enqueue(q, storeId, email, kind === "reset" ? "password_reset" : "verify_email", { token }, `${kind}:${hash}`);
 }
 async function consume(q: Q, storeId: string, token: string, kind: "reset" | "verify"): Promise<string> {
-  const row = await one(q, `UPDATE auth_tokens SET used_at=now() WHERE token_hash=$1 AND store_id=$2 AND kind=$3
-    AND used_at IS NULL AND expires_at > now() RETURNING customer_id`, [sha256(token), storeId, kind]);
+  const row = await one(
+    q,
+    `UPDATE auth_tokens SET used_at=now() WHERE token_hash=$1 AND store_id=$2 AND kind=$3
+    AND used_at IS NULL AND expires_at > now() RETURNING customer_id`,
+    [sha256(token), storeId, kind],
+  );
   return row?.customer_id ?? fail("VALIDATION_ERROR", "This link is invalid or has expired");
 }
 /** Same response whether or not the account exists. */

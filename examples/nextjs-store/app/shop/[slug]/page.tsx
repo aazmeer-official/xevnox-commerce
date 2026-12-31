@@ -17,14 +17,23 @@ export default async function ProductPage({ params }: Props) {
   return (
     <article className="product">
       <div className="gallery">
-        {product.images.map((src, i) => <img key={src} src={src} alt={i === 0 ? product.title : `The cloth of the ${product.title}, close up`} width={800} height={800} />)}
+        {product.images.map((src, i) => (
+          <img key={src} src={src} alt={i === 0 ? product.title : `The cloth of the ${product.title}, close up`} width={800} height={800} />
+        ))}
       </div>
       <div className="details">
         <h1>{product.title}</h1>
         <p>{product.description}</p>
         <BuyBox product={product} currency={currency} />
         <table>
-          <tbody>{Object.entries(product.attributes).map(([name, value]) => <tr key={name}><th scope="row">{name}</th><td>{value}</td></tr>)}</tbody>
+          <tbody>
+            {Object.entries(product.attributes).map(([name, value]) => (
+              <tr key={name}>
+                <th scope="row">{name}</th>
+                <td>{value}</td>
+              </tr>
+            ))}
+          </tbody>
         </table>
       </div>
     </article>

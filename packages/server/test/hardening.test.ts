@@ -1,9 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import Stripe from "stripe";
-import { buildApp, canTransition, createAdminUser, createStore, refundTransitions, tx } from "@xevnox/commerce-server";
-import { createAdmin } from "@xevnox/commerce/admin";
 import { createCommerce, memoryStorage } from "@xevnox/commerce";
+import { createAdmin } from "@xevnox/commerce/admin";
+import { buildApp, canTransition, createAdminUser, createStore, refundTransitions, tx } from "@xevnox/commerce-server";
 import { intentStatus, refundStatus, stripeProvider } from "@xevnox/commerce-stripe";
+import Stripe from "stripe";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { address, code, type Env, pool, setup } from "./helpers.js";
 
 const webhookSecret = "whsec_test_only";
@@ -14,15 +14,31 @@ let nextRefund: { status: string } | Error = { status: "succeeded" };
 const fake = {
   webhooks: stripe.webhooks,
   paymentIntents: {
-    create: async (p: any) => { const i = { id: `pi_${++n}`, client_secret: `cs_${n}`, status: "requires_payment_method", ...p }; intents.set(i.id, i); return i; },
+    create: async (p: any) => {
+      const i = { id: `pi_${++n}`, client_secret: `cs_${n}`, status: "requires_payment_method", ...p };
+      intents.set(i.id, i);
+      return i;
+    },
     retrieve: async (id: string) => intents.get(id),
-    cancel: async (id: string) => { const i = intents.get(id); if (["succeeded", "processing"].includes(i.status)) throw new Error("cannot cancel"); i.status = "canceled"; return i; },
+    cancel: async (id: string) => {
+      const i = intents.get(id);
+      if (["succeeded", "processing"].includes(i.status)) throw new Error("cannot cancel");
+      i.status = "canceled";
+      return i;
+    },
   },
-  refunds: { create: async (p: any) => { if (nextRefund instanceof Error) throw nextRefund; return { id: `re_${++n}`, status: nextRefund.status, ...p }; } },
+  refunds: {
+    create: async (p: any) => {
+      if (nextRefund instanceof Error) throw nextRefund;
+      return { id: `re_${++n}`, status: nextRefund.status, ...p };
+    },
+  },
 } as unknown as Stripe;
 
 let env: Env;
-beforeAll(async () => { env = await setup({ providers: [stripeProvider({ secretKey: "x", webhookSecret, client: fake })] }); });
+beforeAll(async () => {
+  env = await setup({ providers: [stripeProvider({ secretKey: "x", webhookSecret, client: fake })] });
+});
 afterAll(() => env.teardown());
 
 async function stripeOrder(price = 1000) {
@@ -37,9 +53,17 @@ async function stripeOrder(price = 1000) {
 }
 function webhook(type: string, object: object) {
   const payload = JSON.stringify({ id: `evt_${++n}`, type, data: { object } });
-  return fetch(`${env.url}/webhooks/stripe`, { method: "POST", body: payload, headers: { "content-type": "application/json", "stripe-signature": stripe.webhooks.generateTestHeaderString({ payload, secret: webhookSecret }) } });
+  return fetch(`${env.url}/webhooks/stripe`, {
+    method: "POST",
+    body: payload,
+    headers: {
+      "content-type": "application/json",
+      "stripe-signature": stripe.webhooks.generateTestHeaderString({ payload, secret: webhookSecret }),
+    },
+  });
 }
-const refundRow = async (paymentId: string) => (await pool.query("SELECT * FROM refunds WHERE payment_id=$1 ORDER BY created_at", [paymentId])).rows;
+const refundRow = async (paymentId: string) =>
+  (await pool.query("SELECT * FROM refunds WHERE payment_id=$1 ORDER BY created_at", [paymentId])).rows;
 
 describe("refund state", () => {
   it("never moves backwards and ignores duplicates", async () => {
@@ -48,10 +72,13 @@ describe("refund state", () => {
     await env.admin.payments.refund(order.paymentId, { amount: 500 }, "r-back");
     const [r] = await refundRow(order.paymentId);
     const object = { id: r.provider_ref, payment_intent: pay.providerRef, amount: 500, metadata: { refundId: r.id } };
-    for (const status of ["succeeded", "succeeded", "pending", "succeeded"]) expect((await webhook("refund.updated", { ...object, status })).status).toBe(200);
+    for (const status of ["succeeded", "succeeded", "pending", "succeeded"])
+      expect((await webhook("refund.updated", { ...object, status })).status).toBe(200);
     expect((await refundRow(order.paymentId)).map((x) => x.status)).toEqual(["succeeded"]);
     expect(await env.admin.orders.get(order.id)).toMatchObject({ paymentStatus: "partially_refunded", refunded: 500 });
-    const events = await pool.query("SELECT count(*)::int AS n FROM events WHERE type='order.refunded' AND payload #>> '{order,id}' = $1", [order.id]);
+    const events = await pool.query("SELECT count(*)::int AS n FROM events WHERE type='order.refunded' AND payload #>> '{order,id}' = $1", [
+      order.id,
+    ]);
     expect(events.rows[0].n).toBe(1);
     // A bank can still bounce a refund that was reported as successful.
     await webhook("refund.failed", { ...object, status: "failed" });
@@ -65,7 +92,13 @@ describe("refund state", () => {
     nextRefund = new Error("connection lost");
     expect(await code(env.admin.payments.refund(order.paymentId, { amount: 300 }, "r-early"))).toBe("INTERNAL_ERROR");
     const [r] = await refundRow(order.paymentId);
-    await webhook("refund.updated", { id: "re_early", payment_intent: pay.providerRef, amount: 300, status: "succeeded", metadata: { refundId: r.id } });
+    await webhook("refund.updated", {
+      id: "re_early",
+      payment_intent: pay.providerRef,
+      amount: 300,
+      status: "succeeded",
+      metadata: { refundId: r.id },
+    });
     nextRefund = { status: "succeeded" };
     expect(await refundRow(order.paymentId)).toMatchObject([{ status: "succeeded", provider_ref: "re_early" }]);
   });
@@ -118,11 +151,29 @@ describe("cancelling a paid order", () => {
 
 describe("payments", () => {
   it("maps every Stripe status", () => {
-    expect(["requires_payment_method", "requires_confirmation", "requires_action", "processing", "requires_capture", "canceled", "succeeded"].map((s) => intentStatus(s as any)))
-      .toEqual(["pending", "pending", "pending", "pending", "pending", "cancelled", "succeeded"]);
-    expect(["pending", "requires_action", "succeeded", "failed", "canceled"].map(refundStatus)).toEqual(["pending", "pending", "succeeded", "failed", "failed"]);
+    expect(
+      [
+        "requires_payment_method",
+        "requires_confirmation",
+        "requires_action",
+        "processing",
+        "requires_capture",
+        "canceled",
+        "succeeded",
+      ].map((s) => intentStatus(s as any)),
+    ).toEqual(["pending", "pending", "pending", "pending", "pending", "cancelled", "succeeded"]);
+    expect(["pending", "requires_action", "succeeded", "failed", "canceled"].map(refundStatus)).toEqual([
+      "pending",
+      "pending",
+      "succeeded",
+      "failed",
+      "failed",
+    ]);
   });
-  it.each([["amount", { amount: 1 }], ["currency", { currency: "jpy" }]])("refuses an intent whose %s differs from the checkout", async (_name, tampered) => {
+  it.each([
+    ["amount", { amount: 1 }],
+    ["currency", { currency: "jpy" }],
+  ])("refuses an intent whose %s differs from the checkout", async (_name, tampered) => {
     const c = env.shop();
     await c.cart.add((await env.product(1)).id);
     const checkout = await c.checkout.create({ email: "s@example.com", shippingAddress: address, shippingMethodId: env.shippingMethodId });
@@ -149,7 +200,12 @@ describe("payments", () => {
     await c.cart.add(product.id);
     const paid = await c.checkout.create({ email: "f@example.com", shippingAddress: address, shippingMethodId: free.id });
     expect(await code(c.payments.create({ checkoutId: paid.id, provider: "free" }))).toBe("VALIDATION_ERROR");
-    const checkout = await c.checkout.create({ email: "f@example.com", shippingAddress: address, shippingMethodId: free.id, couponCode: "allfree" });
+    const checkout = await c.checkout.create({
+      email: "f@example.com",
+      shippingAddress: address,
+      shippingMethodId: free.id,
+      couponCode: "allfree",
+    });
     expect(checkout.total).toBe(0);
     expect((await c.payments.create({ checkoutId: checkout.id, provider: "stripe" })).provider).toBe("free");
     expect((await c.payments.verify(checkout.id)).status).toBe("completed");
@@ -165,18 +221,34 @@ describe("payments", () => {
 describe("database transactions", () => {
   it("reports the original error even when ROLLBACK fails, and drops the connection", async () => {
     const released: unknown[] = [];
-    const client = { query: async (sql: string) => { if (sql === "ROLLBACK") throw new Error("connection terminated"); }, release: (e: unknown) => void released.push(e) };
-    await expect(tx({ connect: async () => client } as any, async () => { throw new Error("the real problem"); })).rejects.toThrow("the real problem");
+    const client = {
+      query: async (sql: string) => {
+        if (sql === "ROLLBACK") throw new Error("connection terminated");
+      },
+      release: (e: unknown) => void released.push(e),
+    };
+    await expect(
+      tx({ connect: async () => client } as any, async () => {
+        throw new Error("the real problem");
+      }),
+    ).rejects.toThrow("the real problem");
     expect(released[0]).toBeInstanceOf(Error);
   });
 });
 
 describe("staff permissions", () => {
-  const login = async (email: string) => (await env.raw("POST", "/v1/admin/login", {}, { email, password: "a-long-test-password" })).body.token as string;
+  const login = async (email: string) =>
+    (await env.raw("POST", "/v1/admin/login", {}, { email, password: "a-long-test-password" })).body.token as string;
   it("enforces roles on the server", async () => {
     const tokens: Record<string, string> = {};
-    for (const role of ["owner", "manager", "support"] as const) { await createAdminUser(pool, env.keys.storeId, `${role}@example.com`, "a-long-test-password", role); tokens[role] = await login(`${role}@example.com`); }
-    const statuses = async (method: string, path: string, body?: unknown) => Promise.all(["owner", "manager", "support"].map(async (r) => (await env.raw(method, path, { "x-admin-token": tokens[r]! }, body)).status));
+    for (const role of ["owner", "manager", "support"] as const) {
+      await createAdminUser(pool, env.keys.storeId, `${role}@example.com`, "a-long-test-password", role);
+      tokens[role] = await login(`${role}@example.com`);
+    }
+    const statuses = async (method: string, path: string, body?: unknown) =>
+      Promise.all(
+        ["owner", "manager", "support"].map(async (r) => (await env.raw(method, path, { "x-admin-token": tokens[r]! }, body)).status),
+      );
     expect(await statuses("GET", "/v1/admin/orders")).toEqual([200, 200, 200]);
     expect(await statuses("GET", "/v1/admin/analytics")).toEqual([200, 200, 403]);
     expect(await statuses("POST", "/v1/admin/payments/none/refunds", { amount: 1 })).toEqual([400, 400, 403]);
@@ -184,13 +256,26 @@ describe("staff permissions", () => {
     expect(await statuses("GET", "/v1/admin/staff")).toEqual([200, 403, 403]);
     expect(await statuses("GET", "/v1/admin/api-keys")).toEqual([200, 403, 403]);
     // A server key cannot create staff or keys.
-    expect((await env.raw("POST", "/v1/admin/staff", { "x-api-key": env.keys.secretKey }, { email: "x@example.com", password: "a-long-test-password", role: "owner" })).status).toBe(403);
-    expect((await env.raw("POST", "/v1/admin/api-keys", { "x-api-key": env.keys.secretKey }, { kind: "secret", name: "x" })).status).toBe(403);
+    expect(
+      (
+        await env.raw(
+          "POST",
+          "/v1/admin/staff",
+          { "x-api-key": env.keys.secretKey },
+          { email: "x@example.com", password: "a-long-test-password", role: "owner" },
+        )
+      ).status,
+    ).toBe(403);
+    expect((await env.raw("POST", "/v1/admin/api-keys", { "x-api-key": env.keys.secretKey }, { kind: "secret", name: "x" })).status).toBe(
+      403,
+    );
 
     const staff = (await env.raw("GET", "/v1/admin/staff", { "x-admin-token": tokens.owner! })).body;
     const idOf = (role: string) => staff.find((s: any) => s.role === role).id;
     expect((await env.raw("DELETE", `/v1/admin/staff/${idOf("owner")}`, { "x-admin-token": tokens.owner! })).status).toBe(409);
-    expect((await env.raw("PATCH", `/v1/admin/staff/${idOf("manager")}`, { "x-admin-token": tokens.owner! }, { role: "support" })).status).toBe(200);
+    expect(
+      (await env.raw("PATCH", `/v1/admin/staff/${idOf("manager")}`, { "x-admin-token": tokens.owner! }, { role: "support" })).status,
+    ).toBe(200);
     expect((await env.raw("GET", "/v1/admin/orders", { "x-admin-token": tokens.manager! })).status).toBe(401);
 
     const log = (await env.raw("GET", "/v1/admin/audit", { "x-admin-token": tokens.owner! })).body;
@@ -199,15 +284,58 @@ describe("staff permissions", () => {
   it("protects every admin route", async () => {
     const routes = env.app.printRoutes({ commonPrefix: false });
     expect(routes).toContain("/v1/admin/products");
-    const paths: [string, string][] = [["GET", "products"], ["POST", "products"], ["PATCH", "products/x"], ["POST", "products/x/variants"], ["PATCH", "variants/x"], ["POST", "media"], ["POST", "inventory/x"], ["GET", "inventory/x"],
-      ["GET", "coupons"], ["POST", "coupons"], ["PATCH", "coupons/x"], ["GET", "orders"], ["GET", "orders/x"], ["PATCH", "orders/x"], ["POST", "orders/x/shipment"], ["PATCH", "orders/x/shipment"], ["POST", "payments/x/refunds"],
-      ["GET", "customers"], ["GET", "carts/abandoned"], ["GET", "analytics"], ["GET", "settings"], ["PATCH", "settings"], ["POST", "shipping-methods"], ["PATCH", "shipping-methods/x"], ["PUT", "tax-rates"], ["GET", "webhooks"], ["POST", "webhooks"],
-      ["PATCH", "webhooks/x"], ["DELETE", "webhooks/x"], ["GET", "webhook-deliveries"], ["POST", "webhook-deliveries/x/replay"], ["GET", "staff"], ["POST", "staff"], ["PATCH", "staff/x"], ["DELETE", "staff/x"], ["GET", "api-keys"],
-      ["POST", "api-keys"], ["POST", "api-keys/x/revoke"], ["GET", "audit"], ["GET", "me"], ["POST", "me/password"]];
+    const paths: [string, string][] = [
+      ["GET", "products"],
+      ["POST", "products"],
+      ["PATCH", "products/x"],
+      ["POST", "products/x/variants"],
+      ["PATCH", "variants/x"],
+      ["POST", "media"],
+      ["POST", "inventory/x"],
+      ["GET", "inventory/x"],
+      ["GET", "coupons"],
+      ["POST", "coupons"],
+      ["PATCH", "coupons/x"],
+      ["GET", "orders"],
+      ["GET", "orders/x"],
+      ["PATCH", "orders/x"],
+      ["POST", "orders/x/shipment"],
+      ["PATCH", "orders/x/shipment"],
+      ["POST", "payments/x/refunds"],
+      ["GET", "customers"],
+      ["GET", "carts/abandoned"],
+      ["GET", "analytics"],
+      ["GET", "settings"],
+      ["PATCH", "settings"],
+      ["POST", "shipping-methods"],
+      ["PATCH", "shipping-methods/x"],
+      ["PUT", "tax-rates"],
+      ["GET", "webhooks"],
+      ["POST", "webhooks"],
+      ["PATCH", "webhooks/x"],
+      ["DELETE", "webhooks/x"],
+      ["GET", "webhook-deliveries"],
+      ["POST", "webhook-deliveries/x/replay"],
+      ["GET", "staff"],
+      ["POST", "staff"],
+      ["PATCH", "staff/x"],
+      ["DELETE", "staff/x"],
+      ["GET", "api-keys"],
+      ["POST", "api-keys"],
+      ["POST", "api-keys/x/revoke"],
+      ["GET", "audit"],
+      ["GET", "me"],
+      ["POST", "me/password"],
+    ];
     for (const [method, path] of paths) {
       const body = method === "GET" || method === "DELETE" ? undefined : path === "orders/x" ? { status: "cancelled" } : {};
       expect([method, path, (await env.raw(method, `/v1/admin/${path}`, {}, body)).status]).toEqual([method, path, 401]);
-      if (!path.startsWith("me")) expect([method, path, (await env.raw(method, `/v1/admin/${path}`, { "x-api-key": env.keys.publicKey }, body)).status]).toEqual([method, path, 403]);
+      if (!path.startsWith("me"))
+        expect([method, path, (await env.raw(method, `/v1/admin/${path}`, { "x-api-key": env.keys.publicKey }, body)).status]).toEqual([
+          method,
+          path,
+          403,
+        ]);
     }
   });
   it("rotates API keys without downtime", async () => {
@@ -226,7 +354,13 @@ describe("abuse limits", () => {
   it("shares login attempts between server instances", async () => {
     const other = await buildApp({ pool });
     const url = await other.app.listen({ port: 0, host: "127.0.0.1" });
-    const attempt = (base: string) => code(createCommerce({ apiUrl: base, publicKey: env.keys.publicKey, storage: memoryStorage() }).auth.login({ email: "victim@example.com", password: "wrong-password" }));
+    const attempt = (base: string) =>
+      code(
+        createCommerce({ apiUrl: base, publicKey: env.keys.publicKey, storage: memoryStorage() }).auth.login({
+          email: "victim@example.com",
+          password: "wrong-password",
+        }),
+      );
     const results: string[] = [];
     for (let i = 0; i < 12; i++) results.push(await attempt(i % 2 ? url : env.url));
     expect(results.slice(0, 10).every((r) => r === "UNAUTHORIZED")).toBe(true);

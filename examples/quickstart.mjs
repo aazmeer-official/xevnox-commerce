@@ -6,7 +6,9 @@ const [product] = (await commerce.products.list()).items;
 await commerce.cart.add(product.variants[0].id, 2);
 const [shipping] = await commerce.shipping.list("PK");
 const checkout = await commerce.checkout.create({
-  email: "buyer@example.com", shippingMethodId: shipping.id, couponCode: "WELCOME10",
+  email: "buyer@example.com",
+  shippingMethodId: shipping.id,
+  couponCode: "WELCOME10",
   shippingAddress: { name: "Buyer", line1: "1 Street", city: "Lahore", postalCode: "54000", country: "PK" },
 });
 await commerce.payments.create({ checkoutId: checkout.id, provider: "mock" });

@@ -1,17 +1,45 @@
+import { verifyWebhook } from "@xevnox/commerce/webhooks";
+import {
+  backoffSeconds,
+  buildApp,
+  type CommercePlugin,
+  definePlugin,
+  deliverWebhooks,
+  isPublicAddress,
+  MAX_WEBHOOK_ATTEMPTS,
+  PluginError,
+} from "@xevnox/commerce-server";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { backoffSeconds, buildApp, type CommercePlugin, definePlugin, deliverWebhooks, isPublicAddress, MAX_WEBHOOK_ATTEMPTS, PluginError } from "@xevnox/commerce-server";
-import { verifyWebhook } from "@xevnox/commerce/webhooks";
 import localCourier from "../../../examples/plugins/local-courier.mjs";
 import { address, code, type Env, pool, receiver, setup } from "./helpers.js";
 
 let env: Env;
 const seen: string[] = [];
 let flaky = 0;
-const spy = definePlugin({ name: "spy", version: "1.0.0", config: z.object({}), setup(ctx) { ctx.on("*", (e) => void seen.push(`${e.type}:${e.id}`)); } });
-const unreliable = definePlugin({ name: "unreliable", version: "1.0.0", config: z.object({}), setup(ctx) { ctx.on("order.paid", () => { if (flaky-- > 0) throw new Error("boom"); }); } });
+const spy = definePlugin({
+  name: "spy",
+  version: "1.0.0",
+  config: z.object({}),
+  setup(ctx) {
+    ctx.on("*", (e) => void seen.push(`${e.type}:${e.id}`));
+  },
+});
+const unreliable = definePlugin({
+  name: "unreliable",
+  version: "1.0.0",
+  config: z.object({}),
+  setup(ctx) {
+    ctx.on("order.paid", () => {
+      if (flaky-- > 0) throw new Error("boom");
+    });
+  },
+});
 beforeAll(async () => {
-  env = await setup({ plugins: [spy({}), unreliable({}), localCourier({ city: "Lahore", price: 150, blockedPostalCodes: ["99999"] })] }, { timezone: "Asia/Karachi" });
+  env = await setup(
+    { plugins: [spy({}), unreliable({}), localCourier({ city: "Lahore", price: 150, blockedPostalCodes: ["99999"] })] },
+    { timezone: "Asia/Karachi" },
+  );
 });
 afterAll(() => env.teardown());
 afterEach(() => vi.restoreAllMocks());
@@ -37,7 +65,10 @@ describe("analytics", () => {
     const r = await env.admin.analytics.get({ from: "2026-03-10", to: "2026-03-11" });
     expect(r.range).toEqual({ from: "2026-03-10", to: "2026-03-11", timezone: "Asia/Karachi" });
     expect(r.totals).toMatchObject({ orders: 2, gross: 5000, refunded: 500, net: 4500, averageOrderValue: 2500 });
-    expect(r.series).toEqual([{ date: "2026-03-10", orders: 2, gross: 5000, refunded: 0, net: 5000 }, { date: "2026-03-11", orders: 0, gross: 0, refunded: 500, net: -500 }]);
+    expect(r.series).toEqual([
+      { date: "2026-03-10", orders: 2, gross: 5000, refunded: 0, net: 5000 },
+      { date: "2026-03-11", orders: 0, gross: 0, refunded: 500, net: -500 },
+    ]);
     const utc = await env.admin.analytics.get({ from: "2026-03-09", to: "2026-03-09", timezone: "UTC" });
     expect(utc.totals.gross).toBe(3000);
   });
@@ -61,8 +92,14 @@ describe("analytics", () => {
     // The same payment, but as if no order had ever been made from it.
     await pool.query("UPDATE refunds SET created_at=now()");
     const refunded = (await env.admin.analytics.get()).totals.refunded;
-    await pool.query(`INSERT INTO checkouts SELECT 'chk_orphan',store_id,cart_id,token_hash,customer_id,email,shipping_address,billing_address,lines,currency,subtotal,discount,shipping,tax,total,coupon_id,'expired',expires_at FROM checkouts WHERE id=$1`, [checkout.id]);
-    await pool.query(`INSERT INTO payments (id,store_id,checkout_id,provider,provider_ref,amount,currency,status) SELECT 'pay_orphan',store_id,'chk_orphan','mock','orphan',amount,currency,'succeeded' FROM payments WHERE checkout_id=$1`, [checkout.id]);
+    await pool.query(
+      `INSERT INTO checkouts SELECT 'chk_orphan',store_id,cart_id,token_hash,customer_id,email,shipping_address,billing_address,lines,currency,subtotal,discount,shipping,tax,total,coupon_id,'expired',expires_at FROM checkouts WHERE id=$1`,
+      [checkout.id],
+    );
+    await pool.query(
+      `INSERT INTO payments (id,store_id,checkout_id,provider,provider_ref,amount,currency,status) SELECT 'pay_orphan',store_id,'chk_orphan','mock','orphan',amount,currency,'succeeded' FROM payments WHERE checkout_id=$1`,
+      [checkout.id],
+    );
     await env.admin.payments.refund("pay_orphan", { amount: checkout.total }, "orphan");
     expect((await env.admin.analytics.get()).totals.refunded).toBe(refunded);
   });
@@ -90,7 +127,10 @@ describe("analytics", () => {
 describe("outgoing webhooks", () => {
   it("delivers signed order events after commit, once per subscribed endpoint", async () => {
     const r = await receiver();
-    const hook = await env.admin.webhooks.create({ url: r.url, events: ["order.created", "order.paid", "order.shipped", "order.delivered", "order.refunded", "order.cancelled"] });
+    const hook = await env.admin.webhooks.create({
+      url: r.url,
+      events: ["order.created", "order.paid", "order.shipped", "order.delivered", "order.refunded", "order.cancelled"],
+    });
     const p = await env.product(5);
     const order = await env.buy(env.shop(), p.id);
     expect(r.requests).toHaveLength(0); // Nothing is sent while the customer waits.
@@ -102,8 +142,14 @@ describe("outgoing webhooks", () => {
     await env.admin.orders.update(second.id, { status: "cancelled" });
     await env.worker.runOnce();
     await env.worker.runOnce();
-    const events = await Promise.all(r.requests.map((q) => verifyWebhook<{ order: { id: string } }>(q.body, q.headers["xevnox-signature"] as string, hook.secret)));
-    const types = (id: string) => events.filter((e) => e.data.order.id === id).map((e) => e.type).sort();
+    const events = await Promise.all(
+      r.requests.map((q) => verifyWebhook<{ order: { id: string } }>(q.body, q.headers["xevnox-signature"] as string, hook.secret)),
+    );
+    const types = (id: string) =>
+      events
+        .filter((e) => e.data.order.id === id)
+        .map((e) => e.type)
+        .sort();
     expect(types(order.id)).toEqual(["order.created", "order.delivered", "order.paid", "order.refunded", "order.shipped"]);
     expect(types(second.id)).toEqual(["order.cancelled", "order.created", "order.paid", "order.refunded"]);
     expect(new Set(events.map((e) => e.id)).size).toBe(events.length);
@@ -112,7 +158,10 @@ describe("outgoing webhooks", () => {
   });
   it("sends product, inventory and coupon events", async () => {
     const r = await receiver();
-    const hook = await env.admin.webhooks.create({ url: r.url, events: ["product.created", "product.updated", "inventory.updated", "coupon.created"] });
+    const hook = await env.admin.webhooks.create({
+      url: r.url,
+      events: ["product.created", "product.updated", "inventory.updated", "coupon.created"],
+    });
     const p = await env.product(5);
     await env.admin.products.update(p.id, { title: "Changed" });
     await env.admin.inventory.adjust(p.variants[0]!.id, { delta: 2, reason: "count" });
@@ -133,12 +182,17 @@ describe("outgoing webhooks", () => {
     const [first] = await env.admin.webhooks.deliveries({ endpointId: hook.id });
     expect(first).toMatchObject({ status: "pending", attempts: 1, log: [{ attempt: 1, status: 500, error: "Receiver responded 500" }] });
     const wait = (Date.parse(first!.nextAttemptAt!) - Date.now()) / 1000;
-    expect(wait).toBeGreaterThan(25); expect(wait).toBeLessThan(31);
+    expect(wait).toBeGreaterThan(25);
+    expect(wait).toBeLessThan(31);
     expect(await deliverWebhooks(pool, { allowPrivate: true })).toBe(0); // Not due yet.
     r.state.status = 302; // Redirects are failures, they are never followed.
-    for (let i = 1; i < MAX_WEBHOOK_ATTEMPTS; i++) { await pool.query("UPDATE webhook_deliveries SET next_attempt_at=now() WHERE id=$1", [first!.id]); await deliverWebhooks(pool, { allowPrivate: true }); }
+    for (let i = 1; i < MAX_WEBHOOK_ATTEMPTS; i++) {
+      await pool.query("UPDATE webhook_deliveries SET next_attempt_at=now() WHERE id=$1", [first!.id]);
+      await deliverWebhooks(pool, { allowPrivate: true });
+    }
     const [failed] = await env.admin.webhooks.deliveries({ status: "failed" });
-    expect(failed).toMatchObject({ id: first!.id, attempts: MAX_WEBHOOK_ATTEMPTS }); expect(failed!.log).toHaveLength(MAX_WEBHOOK_ATTEMPTS);
+    expect(failed).toMatchObject({ id: first!.id, attempts: MAX_WEBHOOK_ATTEMPTS });
+    expect(failed!.log).toHaveLength(MAX_WEBHOOK_ATTEMPTS);
     r.state.status = 204;
     await env.admin.webhooks.replay(first!.id);
     await deliverWebhooks(pool, { allowPrivate: true });
@@ -162,11 +216,38 @@ describe("outgoing webhooks", () => {
     r.close();
   });
   it("cannot be pointed at internal addresses", async () => {
-    for (const ip of ["127.0.0.1", "10.1.2.3", "169.254.169.254", "192.168.1.1", "172.20.0.1", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1", "64:ff9b::7f00:1", "not-an-ip"]) expect([ip, isPublicAddress(ip)]).toEqual([ip, false]);
+    for (const ip of [
+      "127.0.0.1",
+      "10.1.2.3",
+      "169.254.169.254",
+      "192.168.1.1",
+      "172.20.0.1",
+      "100.64.0.1",
+      "0.0.0.0",
+      "::1",
+      "fd00::1",
+      "fe80::1",
+      "::ffff:127.0.0.1",
+      "64:ff9b::7f00:1",
+      "not-an-ip",
+    ])
+      expect([ip, isPublicAddress(ip)]).toEqual([ip, false]);
     for (const ip of ["8.8.8.8", "2606:4700::1111"]) expect(isPublicAddress(ip)).toBe(true);
     const strict = await buildApp({ pool, rateLimitMax: 1000 });
-    for (const url of ["http://example.com/x", "https://127.0.0.1/x", "https://[::1]/x", "https://localhost/x", "https://2130706433/x", "https://user:pw@example.com/x"]) {
-      const res = await strict.app.inject({ method: "POST", url: "/v1/admin/webhooks", headers: { "x-api-key": env.keys.secretKey }, payload: { url, events: ["order.paid"] } });
+    for (const url of [
+      "http://example.com/x",
+      "https://127.0.0.1/x",
+      "https://[::1]/x",
+      "https://localhost/x",
+      "https://2130706433/x",
+      "https://user:pw@example.com/x",
+    ]) {
+      const res = await strict.app.inject({
+        method: "POST",
+        url: "/v1/admin/webhooks",
+        headers: { "x-api-key": env.keys.secretKey },
+        payload: { url, events: ["order.paid"] },
+      });
       expect([url, res.statusCode]).toEqual([url, 400]);
     }
     await strict.app.close();
@@ -204,17 +285,24 @@ describe("plugins", () => {
     const input = { email: "p@example.com", shippingMethodId: option.id };
     expect(await code(c.checkout.create({ ...input, shippingAddress: { ...address, city: "Quetta" } }))).toBe("SHIPPING_UNAVAILABLE");
     expect(await code(c.checkout.create({ ...input, shippingAddress: { ...address, postalCode: "99999" } }))).toBe("CHECKOUT_REJECTED");
-    expect(await c.checkout.create({ ...input, shippingAddress: address })).toMatchObject({ shipping: 150, shippingLabel: "Same-day courier" });
+    expect(await c.checkout.create({ ...input, shippingAddress: address })).toMatchObject({
+      shipping: 150,
+      shippingLabel: "Same-day courier",
+    });
   });
   it("retries only the plugin whose handler failed", async () => {
     quiet();
     await env.worker.runOnce();
-    seen.length = 0; flaky = 1;
+    seen.length = 0;
+    flaky = 1;
     const order = await env.buy(env.shop(), (await env.product(1)).id);
     await env.worker.runOnce();
     await pool.query("UPDATE events SET next_attempt_at=now() WHERE handled_at IS NULL");
     await env.worker.runOnce();
-    const { rows } = await pool.query("SELECT id, attempts, handled_at IS NOT NULL AS done FROM events WHERE type='order.paid' AND payload #>> '{order,id}' = $1", [order.id]);
+    const { rows } = await pool.query(
+      "SELECT id, attempts, handled_at IS NOT NULL AS done FROM events WHERE type='order.paid' AND payload #>> '{order,id}' = $1",
+      [order.id],
+    );
     expect(rows[0]).toMatchObject({ attempts: 2, done: true });
     expect(seen.filter((s) => s === `order.paid:${rows[0].id}`)).toHaveLength(1);
   });
@@ -222,19 +310,51 @@ describe("plugins", () => {
     const strict = definePlugin({ name: "strict", version: "1", config: z.object({ apiKey: z.string().startsWith("live_") }), setup() {} });
     const error = await buildApp({ pool, plugins: [strict({ apiKey: "super-secret" })] }).catch((e) => e);
     expect(error).toBeInstanceOf(PluginError);
-    expect(error.message).toMatch(/strict.*apiKey/); expect(error.message).not.toContain("super-secret");
-    for (const bad of [plain({ name: "Bad Name" }), plain({ version: "" }), plain({ setup: undefined as any }), plain({ setup() { throw new Error("nope"); } })]) await expect(buildApp({ pool, plugins: [bad] })).rejects.toBeInstanceOf(PluginError);
+    expect(error.message).toMatch(/strict.*apiKey/);
+    expect(error.message).not.toContain("super-secret");
+    for (const bad of [
+      plain({ name: "Bad Name" }),
+      plain({ version: "" }),
+      plain({ setup: undefined as any }),
+      plain({
+        setup() {
+          throw new Error("nope");
+        },
+      }),
+    ])
+      await expect(buildApp({ pool, plugins: [bad] })).rejects.toBeInstanceOf(PluginError);
     await expect(buildApp({ pool, plugins: [plain({}), plain({})] })).rejects.toThrow("twice");
   });
   it("skips a failing optional plugin completely and closes the rest in reverse order", async () => {
     const log = quiet();
     const closed: string[] = [];
     const provider = { name: "half", quote: async () => [] };
-    const app = await buildApp({ pool, plugins: [
-      plain({ name: "a", close() { closed.push("a"); } }),
-      plain({ name: "b", optional: true, setup(ctx) { ctx.addShippingProvider(provider); throw new Error("no network"); } }),
-      plain({ name: "c", close() { closed.push("c"); throw new Error("close failed"); } }),
-    ] });
+    const app = await buildApp({
+      pool,
+      plugins: [
+        plain({
+          name: "a",
+          close() {
+            closed.push("a");
+          },
+        }),
+        plain({
+          name: "b",
+          optional: true,
+          setup(ctx) {
+            ctx.addShippingProvider(provider);
+            throw new Error("no network");
+          },
+        }),
+        plain({
+          name: "c",
+          close() {
+            closed.push("c");
+            throw new Error("close failed");
+          },
+        }),
+      ],
+    });
     expect(app.plugins.loaded.map((p) => p.name)).toEqual(["a", "c"]);
     expect(app.plugins.shipping).toEqual([]);
     await app.app.close();
@@ -243,20 +363,58 @@ describe("plugins", () => {
   });
   it("refuses reserved or duplicate providers and late registration", async () => {
     const pay = (name: string) => ({ name }) as any;
-    await expect(buildApp({ pool, plugins: [plain({ setup: (c) => c.addPaymentProvider(pay("free")) })] })).rejects.toThrow("already exists");
-    await expect(buildApp({ pool, plugins: [plain({ name: "a", setup: (c) => c.addPaymentProvider(pay("p")) }), plain({ name: "b", setup: (c) => c.addPaymentProvider(pay("p")) })] })).rejects.toThrow("already exists");
+    await expect(buildApp({ pool, plugins: [plain({ setup: (c) => c.addPaymentProvider(pay("free")) })] })).rejects.toThrow(
+      "already exists",
+    );
+    await expect(
+      buildApp({
+        pool,
+        plugins: [
+          plain({ name: "a", setup: (c) => c.addPaymentProvider(pay("p")) }),
+          plain({ name: "b", setup: (c) => c.addPaymentProvider(pay("p")) }),
+        ],
+      }),
+    ).rejects.toThrow("already exists");
     let ctx: any;
-    const app = await buildApp({ pool, plugins: [plain({ setup(c) { ctx = c; } })] });
+    const app = await buildApp({
+      pool,
+      plugins: [
+        plain({
+          setup(c) {
+            ctx = c;
+          },
+        }),
+      ],
+    });
     expect(() => ctx.on("*", () => {})).toThrow("during setup");
     await app.app.close();
   });
   it("a crashing validator blocks checkout, a crashing shipping provider only loses its own rates, and prices cannot be edited", async () => {
     quiet();
     let mode = "tamper";
-    const { app, plugins } = await buildApp({ pool, enableMock: true, rateLimitMax: 1000, plugins: [plain({ name: "rules", setup(ctx) {
-      ctx.addShippingProvider({ name: "down", quote: async () => { throw new Error("offline"); } });
-      ctx.addCheckoutValidator((c) => { if (mode === "crash") throw new Error("bug"); (c.lines[0] as any).unitPrice = 1; });
-    } })] });
+    const { app, plugins } = await buildApp({
+      pool,
+      enableMock: true,
+      rateLimitMax: 1000,
+      plugins: [
+        plain({
+          name: "rules",
+          setup(ctx) {
+            ctx.addShippingProvider({
+              name: "down",
+              quote: async () => {
+                throw new Error("offline");
+              },
+            });
+            ctx.addCheckoutValidator((c) => {
+              if (mode === "crash") throw new Error("bug");
+              (c.lines[0] as any).unitPrice = 1;
+              return undefined;
+            });
+          },
+        }),
+      ],
+    });
     expect(plugins.loaded).toHaveLength(1);
     const url = await app.listen({ port: 0, host: "127.0.0.1" });
     const { createCommerce, memoryStorage } = await import("@xevnox/commerce");

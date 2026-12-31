@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signPayload } from "@xevnox/commerce-server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 const revalidateTag = vi.hoisted(() => vi.fn());
@@ -14,15 +14,24 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_COMMERCE_PUBLIC_KEY", "pk_test_1");
   vi.stubGlobal("fetch", async (url: URL, init: any) => {
     calls.push({ url: String(url), init });
-    return url.pathname.endsWith("/missing") ? Response.json({ error: { code: "PRODUCT_NOT_FOUND", message: "no" } }, { status: 404 }) : Response.json({ items: [], total: 0 });
+    return url.pathname.endsWith("/missing")
+      ? Response.json({ error: { code: "PRODUCT_NOT_FOUND", message: "no" } }, { status: 404 })
+      : Response.json({ items: [], total: 0 });
   });
 });
-afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); revalidateTag.mockClear(); });
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  revalidateTag.mockClear();
+});
 
 describe("server helpers", () => {
   it("caches with tags, and can opt out", async () => {
     await getProducts({ category: "shoes" });
-    expect(calls[0]).toMatchObject({ url: "http://api.test/v1/products?category=shoes", init: { next: { revalidate: 60, tags: [TAGS.catalogue] }, headers: { "x-api-key": "pk_test_1" } } });
+    expect(calls[0]).toMatchObject({
+      url: "http://api.test/v1/products?category=shoes",
+      init: { next: { revalidate: 60, tags: [TAGS.catalogue] }, headers: { "x-api-key": "pk_test_1" } },
+    });
     await getProducts({}, { revalidate: 0 });
     expect(calls[1]!.init.cache).toBe("no-store");
   });
@@ -43,7 +52,10 @@ describe("server helpers", () => {
     expect(() => getProducts()).toThrow(/NEXT_PUBLIC_OOPS contains a secret key/);
   });
   it("builds metadata", () => {
-    expect(productMetadata({ title: "T", description: "x".repeat(300), images: ["a", "b"] } as any)).toMatchObject({ title: "T", openGraph: { images: ["a"] } });
+    expect(productMetadata({ title: "T", description: "x".repeat(300), images: ["a", "b"] } as any)).toMatchObject({
+      title: "T",
+      openGraph: { images: ["a"] },
+    });
   });
 });
 
@@ -51,7 +63,11 @@ describe("webhook handler", () => {
   const secret = "whsec_next";
   const request = (type: string, signedWith = secret) => {
     const body = JSON.stringify({ id: "evt_1", type, data: {} });
-    return new Request("http://shop.test/api/commerce", { method: "POST", body, headers: { "xevnox-signature": signPayload(signedWith, body, Math.floor(Date.now() / 1000)) } });
+    return new Request("http://shop.test/api/commerce", {
+      method: "POST",
+      body,
+      headers: { "xevnox-signature": signPayload(signedWith, body, Math.floor(Date.now() / 1000)) },
+    });
   };
   it("refreshes the catalogue for signed product events only", async () => {
     const onEvent = vi.fn();

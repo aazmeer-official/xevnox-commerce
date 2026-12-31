@@ -1,9 +1,24 @@
 {
-  "name": "example-nextjs-store", "private": true, "type": "module",
-  "scripts": { "dev": "next dev -p 3000", "build": "next build", "start": "next start -p 3000" },
-  "dependencies": {
-    "@fontsource-variable/anybody": "^6.0.2", "@fontsource-variable/karla": "^6.0.1",
-    "@xevnox/commerce-next": "workspace:*", "next": "^16.5.3", "react": "^19.3.1", "react-dom": "^19.3.1"
+  "name": "example-nextjs-store",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000"
   },
-  "devDependencies": { "@types/node": "^22", "@types/react": "^19", "@types/react-dom": "^19", "typescript": "^5" }
+  "dependencies": {
+    "@fontsource-variable/anybody": "^6.0.2",
+    "@fontsource-variable/karla": "^6.0.1",
+    "@xevnox/commerce-next": "workspace:*",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5"
+  }
 }

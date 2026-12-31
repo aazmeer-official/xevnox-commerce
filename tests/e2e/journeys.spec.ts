@@ -104,7 +104,10 @@ test.describe("Taana, the Next.js store", () => {
     await staff.getByRole("button", { name: "Save product" }).click();
     await expect(staff.getByText("Product saved")).toBeVisible();
     // The page is cached for 60 seconds, so only the webhook can explain a change this fast.
-    await expect(async () => { await page.reload(); await expect(page.getByRole("heading", { level: 1 })).toHaveText(title, { timeout: 500 }); }).toPass({ timeout: 15_000 });
+    await expect(async () => {
+      await page.reload();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(title, { timeout: 500 });
+    }).toPass({ timeout: 15_000 });
     await staff.getByRole("link", { name: "Webhooks" }).click();
     await expect(staff.getByRole("cell", { name: "product.updated" }).last()).toBeVisible();
     await expect(staff.getByRole("cell", { name: "delivered" }).first()).toBeVisible();
@@ -133,7 +136,14 @@ test("Kilohertz, the React store: compare, buy a variant with a coupon", async (
   await page.getByLabel(/Quantity of/).selectOption("2");
   await expect(page.getByText("Subtotal $268.00")).toBeVisible();
   await page.getByRole("button", { name: "Check out" }).click();
-  for (const [label, value] of [["Email", "k@example.com"], ["Full name", "Kim Doe"], ["Street address", "5 Main St"], ["City", "Austin"], ["ZIP or postal code", "78701"]] as const) await page.getByLabel(label).fill(value);
+  for (const [label, value] of [
+    ["Email", "k@example.com"],
+    ["Full name", "Kim Doe"],
+    ["Street address", "5 Main St"],
+    ["City", "Austin"],
+    ["ZIP or postal code", "78701"],
+  ] as const)
+    await page.getByLabel(label).fill(value);
   await page.getByRole("button", { name: "Choose shipping" }).click();
   // Over $150 ground is free. Next day costs $24.
   await page.getByLabel(/Next day/).check();
@@ -172,7 +182,12 @@ test("Nukkar, the plain JavaScript store: search, buy, order history", async ({ 
   await expect(page.getByText("Nothing yet.")).toBeVisible();
   await page.getByRole("link", { name: "Basket (5)" }).click();
   await page.getByRole("link", { name: "Go to the counter" }).click();
-  for (const [label, value] of [["Street and house", "9 Gali"], ["City", "Lahore"], ["Postal code", "54000"]] as const) await page.getByLabel(label, { exact: true }).fill(value);
+  for (const [label, value] of [
+    ["Street and house", "9 Gali"],
+    ["City", "Lahore"],
+    ["Postal code", "54000"],
+  ] as const)
+    await page.getByLabel(label, { exact: true }).fill(value);
   await page.getByLabel("Discount code").fill("KHATA");
   await page.getByRole("button", { name: "Apply" }).click();
   // 5 x 280 = 1,400 - 100 + delivery 150 + 50 for 600 g
@@ -191,10 +206,20 @@ test.describe("admin", () => {
     await page.getByRole("link", { name: "Products" }).click();
     await page.getByText("New product").click();
     // Markup in a title must stay text.
-    for (const [label, value] of [["Title", `<img src=x onerror=alert(1)> ${id}`], ["SKU", `S-${id}`], ["Price (PKR)", "12.50"], ["Stock", "3"]] as const) await page.getByLabel(label, { exact: true }).fill(value);
+    for (const [label, value] of [
+      ["Title", `<img src=x onerror=alert(1)> ${id}`],
+      ["SKU", `S-${id}`],
+      ["Price (PKR)", "12.50"],
+      ["Stock", "3"],
+    ] as const)
+      await page.getByLabel(label, { exact: true }).fill(value);
     await page.getByRole("button", { name: "Create product" }).click();
     await expect(page.getByRole("heading", { name: `<img src=x onerror=alert(1)> ${id}` })).toBeVisible();
-    await page.getByLabel(/PNG, JPEG/).setInputFiles({ name: "p.webp", mimeType: "image/webp", buffer: readFileSync(new URL("../../examples/assets/olive-soap.webp", import.meta.url)) });
+    await page.getByLabel(/PNG, JPEG/).setInputFiles({
+      name: "p.webp",
+      mimeType: "image/webp",
+      buffer: readFileSync(new URL("../../examples/assets/olive-soap.webp", import.meta.url)),
+    });
     await page.getByRole("button", { name: "Upload image" }).click();
     await expect(page.locator("figure img")).toHaveCount(1);
     await expect.poll(() => page.locator("figure img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(800);
@@ -221,7 +246,10 @@ test.describe("admin", () => {
     await page.getByLabel("Name").fill(`key ${id}`);
     await page.getByRole("button", { name: "Create key" }).click();
     await expect(page.locator(".secret")).toHaveText(/^pk_/);
-    await page.getByRole("row", { name: `key ${id}` }).getByRole("button", { name: "Revoke" }).click();
+    await page
+      .getByRole("row", { name: `key ${id}` })
+      .getByRole("button", { name: "Revoke" })
+      .click();
     await expect(page.getByRole("row", { name: `key ${id}` })).toContainText("revoked");
 
     await page.getByRole("link", { name: "Webhooks" }).click();
@@ -235,7 +263,10 @@ test.describe("admin", () => {
     await page.getByRole("button", { name: "Create discount" }).click();
     await expect(page.getByRole("cell", { name: `C${id.toUpperCase()}` })).toBeVisible();
     await page.getByRole("link", { name: "Webhooks" }).click();
-    await expect(async () => { await page.reload(); await expect(page.getByRole("cell", { name: /ECONNREFUSED/ })).toBeVisible({ timeout: 500 }); }).toPass({ timeout: 15_000 });
+    await expect(async () => {
+      await page.reload();
+      await expect(page.getByRole("cell", { name: /ECONNREFUSED/ })).toBeVisible({ timeout: 500 });
+    }).toPass({ timeout: 15_000 });
     await page.getByRole("button", { name: "Delete" }).click();
     await expect(page.getByText("No webhooks yet.")).toBeVisible();
 

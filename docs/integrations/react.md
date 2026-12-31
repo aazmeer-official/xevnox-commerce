@@ -1,0 +1,112 @@
+# React
+
+```sh
+npm install @xevnox/commerce-react
+```
+
+## Provider
+
+```tsx
+import { CommerceProvider } from "@xevnox/commerce-react";
+import type { ReactNode } from "react";
+
+const config = { apiUrl: "http://localhost:4000", publicKey: "pk_your_public_key" };
+
+export function Root({ children }: { children: ReactNode }) {
+  return <CommerceProvider config={config}>{children}</CommerceProvider>;
+}
+```
+
+The configuration is checked at once and a mistake is explained in the error. You can pass `client` instead of `config` if you create the SDK client yourself.
+
+## Reading data
+
+```tsx
+import { formatMoney, useProducts } from "@xevnox/commerce-react";
+
+export function ProductList() {
+  const { products, isLoading, error, isEmpty, refetch } = useProducts({ category: "apparel" });
+  if (isLoading) return <p>Loading</p>;
+  if (error) return <button type="button" onClick={refetch}>{error.message}. Try again</button>;
+  if (isEmpty) return <p>Nothing here yet</p>;
+  return <ul>{products.map((p) => <li key={p.id}>{p.title}, {formatMoney(p.variants[0].price, "usd")}</li>)}</ul>;
+}
+```
+
+Components that ask for the same thing share one request. Results are reused for 30 seconds; change it with `staleTime`. Data you already have from a server render goes in as `initialData`:
+
+```tsx
+import { type Product, useProduct } from "@xevnox/commerce-react";
+
+export function Stock({ initial }: { initial: Product }) {
+  const { product = initial } = useProduct(initial.slug, { initialData: initial, staleTime: 10_000 });
+  return <p>{product.variants[0].available} left</p>;
+}
+```
+
+## Changing the cart
+
+```tsx
+import { useAddToCart, useCart } from "@xevnox/commerce-react";
+
+export function AddButton({ variantId }: { variantId: string }) {
+  const add = useAddToCart();
+  const { itemCount } = useCart();
+  return (
+    <>
+      <button type="button" disabled={add.isPending} onClick={() => add.mutate(variantId, 1)}>Add to cart ({itemCount})</button>
+      {add.error && <p role="alert">{add.error.message}</p>}
+    </>
+  );
+}
+```
+
+`mutate` never throws, it puts the failure in `error`. `mutateAsync` throws, for use with `try`. Cart changes run one after another, so fast clicks end with the right number.
+
+## Checkout
+
+```tsx
+import { useCheckout, useCoupons, useQuote, useShippingOptions } from "@xevnox/commerce-react";
+
+export function Pay({ address }: { address: { name: string; line1: string; city: string; postalCode: string; country: string } }) {
+  const shipping = useShippingOptions({ country: address.country });
+  const method = shipping.options[0];
+  const { quote } = useQuote({ country: address.country, shippingMethodId: method?.id });
+  const coupon = useCoupons();
+  const checkout = useCheckout();
+
+  async function submit() {
+    const created = await checkout.create.mutate({ email: "sana@example.com", shippingAddress: address, shippingMethodId: method.id, expectedTotal: quote?.total });
+    if (created) await checkout.pay.mutate("stripe"); // Then show the provider's form, and call checkout.verify.mutate()
+  }
+  return (
+    <>
+      <button type="button" onClick={() => coupon.apply.mutate("WELCOME10")}>Use code</button>
+      <button type="button" disabled={!quote || !method} onClick={submit}>Pay</button>
+      {checkout.create.error && <p role="alert">{checkout.create.error.message}</p>}
+    </>
+  );
+}
+```
+
+The coupon from `useCoupons` is used by `useQuote` and `useCheckout` automatically.
+
+## All hooks
+
+| Hook | Gives you |
+| --- | --- |
+| `useProducts(query, options)` | `products`, `total`, `isEmpty` |
+| `useProduct(idOrSlug, options)` | `product`, `notFound` |
+| `useCategories()` | `categories` |
+| `useCart()` | `cart`, `items`, `itemCount`, `subtotal`, `isEmpty`, `clear` |
+| `useAddToCart()`, `useUpdateCartItem()`, `useRemoveFromCart()` | `mutate`, `isPending`, `error`, `reset` |
+| `useCoupons()` | `code`, `apply`, `remove` |
+| `useQuote(input)` | `quote` |
+| `useShippingOptions(destination)` | `options` |
+| `useCheckout()` | `checkout`, `create`, `pay`, `verify`, `cancel`, `resume` |
+| `useAuth()` | `customer`, `isSignedIn`, `login`, `register`, `logout`, `requestPasswordReset`, `resetPassword`, `verifyEmail` |
+| `useCustomer()` | `customer`, `addresses`, `update`, `saveAddress`, `removeAddress`, `deleteAccount` |
+| `useOrders(page)`, `useOrder(id)` | `orders` or `order` |
+| `useCommerce()` | The SDK client itself |
+
+Reading hooks also return `data`, `error`, `isLoading`, `isFetching` and `refetch`. A complete app is in `examples/react-store`.
