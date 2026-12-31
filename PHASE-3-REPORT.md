@@ -27,7 +27,7 @@ Choices the contract left open:
 
 ### Bugs found in the earlier phases and fixed
 
-Each has a regression test.
+All have a regression test except number 11, which is checked by listing the packed files by hand.
 
 1. A late or repeated Stripe message could move a refund backwards, from succeeded to pending.
 2. A refund message that arrived before our own API answer was lost.
@@ -55,7 +55,7 @@ It is needed and stays in the payment service, not in the provider adapter. It i
 
 ## D. Files
 
-171 files added, 44 changed, 1 removed (`admin-auth.ts`, replaced by `staff.ts`).
+173 files added, 44 changed, 1 removed (`admin-auth.ts`, replaced by `staff.ts`).
 
 - New packages: `commerce-react`, `commerce-next`
 - New server modules: `events`, `plugins`, `shipping`, `storage`, `analytics`, `staff`, `worker`, `limits`, `money`, `routes`, `storefront-routes`, `admin-routes`
@@ -71,7 +71,7 @@ All of this was run, last in a fresh folder unpacked from the delivered archive.
 | --- | --- |
 | Build, 5 packages | pass |
 | Type check | pass |
-| Unit and integration tests, real PostgreSQL | 101 of 101 pass |
+| Unit and integration tests, real PostgreSQL | 102 of 102 pass |
 | Playwright, Chromium | 6 of 6 pass |
 | Storefront builds | 3 of 3 pass |
 | Documentation build | pass |

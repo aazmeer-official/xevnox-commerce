@@ -1,6 +1,6 @@
 import { createCommerce, memoryStorage } from "@xevnox/commerce";
 import { createAdmin } from "@xevnox/commerce/admin";
-import { buildApp, canTransition, createAdminUser, createStore, refundTransitions, tx } from "@xevnox/commerce-server";
+import { buildApp, canTransition, createAdminUser, createStore, deliverDue, refundTransitions, tx } from "@xevnox/commerce-server";
 import { intentStatus, refundStatus, stripeProvider } from "@xevnox/commerce-stripe";
 import Stripe from "stripe";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -350,6 +350,22 @@ describe("staff permissions", () => {
   });
 });
 
+describe("background email", () => {
+  it("holds no transaction open while a slow provider sends", async () => {
+    await env.shop().auth.register({ email: "slow@example.com", password: "long-password-1", name: "Slow" });
+    let open = -1;
+    await deliverDue(pool, {
+      send: async () => {
+        const { rows } = await pool.query(
+          "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND state LIKE 'idle in transaction%'",
+        );
+        open = Math.max(open, rows[0].n);
+      },
+    });
+    expect(open).toBe(0);
+  });
+});
+
 describe("abuse limits", () => {
   it("shares login attempts between server instances", async () => {
     const other = await buildApp({ pool });
@@ -392,6 +408,21 @@ describe("store isolation for new features", () => {
     expect(await code(b.orders.ship(order.id))).toBe("ORDER_NOT_FOUND");
     expect(await code(b.orders.update(order.id, { status: "cancelled" }))).toBe("ORDER_NOT_FOUND");
     expect((await b.analytics.get()).totals).toMatchObject({ orders: 0, gross: 0 });
+    // Each store counts its own orders, so numbers say nothing about the neighbours.
+    expect(order.number).toBeGreaterThan(1001);
+    const other1 = await b.products.create({
+      title: "o",
+      slug: "o",
+      status: "active",
+      variants: [{ sku: "o", title: "Default", price: 1000, stock: 1 }],
+    });
+    const pickup = await b.shipping.create({ name: "Pickup", country: "*", price: 0 });
+    const c = env.shop(other.publicKey);
+    await c.cart.add(other1.id);
+    const first = await c.checkout.create({ email: "b@example.com", shippingAddress: address, shippingMethodId: pickup.id });
+    await c.payments.create({ checkoutId: first.id, provider: "mock" });
+    await c.payments.mockComplete(first.id);
+    expect((await c.payments.verify(first.id)).order!.number).toBe(1001);
     expect(await b.customers.list()).toEqual([]);
     await env.admin.webhooks.remove(hook.id);
   });
