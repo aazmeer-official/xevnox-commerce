@@ -1,0 +1,6 @@
+{
+  "name": "example-react-store", "private": true, "type": "module",
+  "scripts": { "dev": "vite --port 3001 --strictPort", "build": "tsc && vite build", "start": "vite preview --port 3001 --strictPort" },
+  "dependencies": { "@fontsource-variable/saira": "^6.0.2", "@xevnox/commerce-react": "workspace:*", "react": "^19.3.1", "react-dom": "^19.3.1" },
+  "devDependencies": { "@types/react": "^19", "@types/react-dom": "^19", "@vitejs/plugin-react": "^6.4.0", "typescript": "^5", "vite": "^8.4.6" }
+}

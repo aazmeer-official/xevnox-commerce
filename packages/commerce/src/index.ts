@@ -87,6 +87,12 @@ export function createCommerce(config: CommerceConfig) {
     if (!ref || ref.id !== checkoutId) throw new CommerceError("CHECKOUT_NOT_FOUND", "This browser does not hold that checkout", 404);
     return { "x-checkout-token": ref.token };
   };
+  /** An ordered cart no longer exists on the server, so stop asking for it. A newer cart is left alone. */
+  const settled = (c: Checkout) => {
+    const cartId = load<{ id: string; cartId?: string }>("checkout")?.cartId;
+    if (c.status === "completed" && cartId && load<Ref>("cart")?.id === cartId) forget("cart");
+    return c;
+  };
   const cancelCheckout = async (checkoutId: string) => http<Checkout>(`/v1/checkouts/${id(checkoutId)}/cancel`, { method: "POST", headers: checkoutRef(checkoutId) });
 
   const signIn = async (path: string, body: unknown) => {
@@ -137,16 +143,16 @@ export function createCommerce(config: CommerceConfig) {
         }
         const cart = await cartRef();
         const r = await http<{ token: string; checkout: Checkout }>("/v1/checkouts", { method: "POST", body: { cartId: cart.id, ...input }, headers: cartHeaders(cart) });
-        save("checkout", { id: r.checkout.id, token: r.token });
+        save("checkout", { id: r.checkout.id, token: r.token, cartId: cart.id });
         return r.checkout;
       },
-      get: async (checkoutId: string) => http<Checkout>(`/v1/checkouts/${id(checkoutId)}`, { headers: checkoutRef(checkoutId) }),
+      get: async (checkoutId: string) => settled(await http<Checkout>(`/v1/checkouts/${id(checkoutId)}`, { headers: checkoutRef(checkoutId) })),
       cancel: cancelCheckout,
       /** The last checkout made in this browser, for example after returning from a payment page. Null when there is none. */
       async current(): Promise<Checkout | null> {
         const ref = load<{ id: string }>("checkout");
         if (!ref) return null;
-        try { return await http<Checkout>(`/v1/checkouts/${id(ref.id)}`, { headers: checkoutRef(ref.id) }); }
+        try { return settled(await http<Checkout>(`/v1/checkouts/${id(ref.id)}`, { headers: checkoutRef(ref.id) })); }
         catch (e) {
           if (!(e instanceof CommerceError && e.code === "CHECKOUT_NOT_FOUND")) throw e;
           forget("checkout");
@@ -158,7 +164,7 @@ export function createCommerce(config: CommerceConfig) {
       create: async (input: { checkoutId: string; provider: string }) =>
         http<Payment>(`/v1/checkouts/${id(input.checkoutId)}/payment`, { method: "POST", body: { provider: input.provider }, headers: checkoutRef(input.checkoutId) }),
       /** Asks the server to verify with the provider. Call after the provider's UI returns. */
-      verify: async (checkoutId: string) => http<Checkout>(`/v1/checkouts/${id(checkoutId)}/sync`, { method: "POST", headers: checkoutRef(checkoutId) }),
+      verify: async (checkoutId: string) => settled(await http<Checkout>(`/v1/checkouts/${id(checkoutId)}/sync`, { method: "POST", headers: checkoutRef(checkoutId) })),
       /** Development only: available when the server runs with mock payments. */
       mockComplete: async (checkoutId: string, outcome: "succeeded" | "failed" = "succeeded") =>
         http<{ ok: true }>(`/v1/checkouts/${id(checkoutId)}/mock-pay`, { method: "POST", body: { outcome }, headers: checkoutRef(checkoutId) }),

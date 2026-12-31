@@ -1,4 +1,13 @@
 node_modules
 dist
+.next
 .env
+.env.local
+.env.demo
+.demo
 *.log
+*.tsbuildinfo
+next-env.d.ts
+test-results
+playwright-report
+docs/.vitepress/cache

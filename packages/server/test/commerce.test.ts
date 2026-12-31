@@ -94,6 +94,18 @@ describe("cart", () => {
     await env.worker.runOnce();
     expect((await pool.query("SELECT status FROM carts WHERE id=$1", [old])).rows[0].status).toBe("expired");
   });
+  it("starts a new cart after an order without touching a newer one", async () => {
+    const p = await env.product(5);
+    const storage = memoryStorage();
+    const c = env.shop(undefined, storage);
+    await env.buy(c, p.id);
+    const done = (await c.checkout.current())!;
+    expect(done.status).toBe("completed");
+    expect(storage.getItem(`xevnox:${env.keys.publicKey.slice(3, 11)}:cart`)).toBeNull();
+    await c.cart.add(p.id, 2);
+    await c.payments.verify(done.id); // Looking at the old order again keeps the new cart.
+    expect((await c.cart.get()).items[0]!.quantity).toBe(2);
+  });
   it("lists abandoned carts of known customers only", async () => {
     await pool.query("UPDATE carts SET updated_at=now() - interval '3 days' WHERE status='active'");
     const carts = await env.admin.customers.abandonedCarts({ idleHours: 48 });

@@ -7,14 +7,19 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "pnpm -r run build",
-    "typecheck": "pnpm -r run build && tsc -p tsconfig.test.json",
+    "build": "pnpm --filter './packages/*' run build",
+    "typecheck": "pnpm build && tsc -p tsconfig.test.json",
     "test": "pnpm build && vitest run",
     "db:migrate": "node packages/server/dist/cli.js migrate",
     "db:seed": "node packages/server/dist/cli.js seed",
-    "start": "node packages/server/dist/cli.js serve"
+    "start": "node packages/server/dist/cli.js serve",
+    "build:examples": "pnpm --filter './examples/*' run build",
+    "demo:setup": "pnpm build && node scripts/demo-setup.mjs",
+    "demo": "node scripts/demo.mjs",
+    "test:e2e": "pnpm demo:setup && pnpm build:examples && playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
