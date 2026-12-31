@@ -14,16 +14,19 @@ export const sha256 = (v: string): string => createHash("sha256").update(v).dige
 
 export async function tx<T>(pool: Pool, fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
+  let broken: Error | undefined;
   try {
     await client.query("BEGIN");
     const result = await fn(client);
     await client.query("COMMIT");
     return result;
-  } catch (e) {
-    await client.query("ROLLBACK");
-    throw e;
+  } catch (error) {
+    // A failing ROLLBACK (for example a dropped connection) must never replace the error that caused it.
+    await client.query("ROLLBACK").catch((e: Error) => { broken = e; });
+    throw error;
   } finally {
-    client.release();
+    // Passing an error makes the pool discard the connection instead of reusing it mid-transaction.
+    client.release(broken);
   }
 }
 export async function one<T = any>(q: Q, sql: string, params: unknown[] = []): Promise<T | undefined> {
@@ -49,13 +52,24 @@ export async function migrate(pool: Pool): Promise<string[]> {
   return applied;
 }
 
-export async function createStore(pool: Pool, name: string, currency = "usd", taxInclusive = false) {
+export interface StoreOptions { currency?: string; taxInclusive?: boolean; timezone?: string }
+export async function createStore(pool: Pool, name: string, options: StoreOptions = {}) {
   const storeId = newId("store");
-  const publicKey = `pk_${newToken()}`;
-  const secretKey = `sk_${newToken()}`;
-  await tx(pool, async (c) => {
-    await c.query("INSERT INTO stores (id,name,currency,tax_inclusive) VALUES ($1,$2,$3,$4)", [storeId, name, currency, taxInclusive]);
-    await c.query("INSERT INTO api_keys (key_hash,store_id,kind) VALUES ($1,$2,'public'),($3,$2,'secret')", [sha256(publicKey), storeId, sha256(secretKey)]);
+  return tx(pool, async (c) => {
+    await c.query("INSERT INTO stores (id,name,currency,tax_inclusive,timezone) VALUES ($1,$2,$3,$4,$5)",
+      [storeId, name, options.currency ?? "usd", options.taxInclusive ?? false, options.timezone ?? "UTC"]);
+    return { storeId, publicKey: (await createApiKey(c, storeId, "public")).key, secretKey: (await createApiKey(c, storeId, "secret")).key };
   });
-  return { storeId, publicKey, secretKey };
+}
+
+/** The full key is returned once. Only its hash and last four characters are stored. */
+export async function createApiKey(q: Q, storeId: string, kind: "public" | "secret", name = "default") {
+  const key = `${kind === "public" ? "pk" : "sk"}_${newToken()}`;
+  const id = newId("key");
+  await q.query("INSERT INTO api_keys (id,key_hash,store_id,kind,name,hint) VALUES ($1,$2,$3,$4,$5,$6)", [id, sha256(key), storeId, kind, name, key.slice(-4)]);
+  return { id, key, kind, name };
+}
+
+export async function audit(q: Q, storeId: string, actor: string, action: string, target: string, data: object = {}) {
+  await q.query("INSERT INTO audit_logs (store_id,actor,action,target,data) VALUES ($1,$2,$3,$4,$5)", [storeId, actor, action, target, data]);
 }

@@ -1,9 +1,26 @@
 {
-  "name": "@xevnox/commerce", "version": "0.1.0", "type": "module", "license": "MIT",
+  "name": "@xevnox/commerce",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-    "./admin": { "types": "./dist/admin.d.ts", "default": "./dist/admin.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./admin": {
+      "types": "./dist/admin.d.ts",
+      "default": "./dist/admin.js"
+    },
+    "./webhooks": {
+      "types": "./dist/webhooks.d.ts",
+      "default": "./dist/webhooks.js"
+    }
   },
-  "files": ["dist"],
-  "scripts": { "build": "tsc -p tsconfig.json" }
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
 }

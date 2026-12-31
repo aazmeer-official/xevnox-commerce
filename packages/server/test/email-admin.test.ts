@@ -54,8 +54,8 @@ describe("staff login", () => {
     const login = (password: string) => fetch(`${url}/v1/admin/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "owner@example.com", password }) });
     expect((await login("wrong")).status).toBe(401);
     const { token } = await (await login("a-long-test-password")).json();
-    const stats = () => fetch(`${url}/v1/admin/stats`, { headers: { "x-admin-token": token } });
-    expect((await (await stats()).json()).orders).toBe(0);
+    const stats = () => fetch(`${url}/v1/admin/analytics`, { headers: { "x-admin-token": token } });
+    expect((await (await stats()).json()).totals.orders).toBe(0);
     await fetch(`${url}/v1/admin/logout`, { method: "POST", headers: { "x-admin-token": token } });
     expect((await stats()).status).toBe(401);
   });

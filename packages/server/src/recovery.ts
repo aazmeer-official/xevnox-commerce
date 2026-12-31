@@ -1,5 +1,5 @@
 import { hashPassword } from "./customers.js";
-import { newToken, one, sha256, tx, type Pool, type Q } from "./db.js";
+import { audit, newToken, one, sha256, tx, type Pool, type Q } from "./db.js";
 import { enqueue } from "./email.js";
 import { fail } from "./errors.js";
 
@@ -30,6 +30,7 @@ export async function confirmReset(pool: Pool, storeId: string, token: string, p
     // A reset signs out every device and kills other reset links.
     await c.query("DELETE FROM sessions WHERE store_id=$1 AND customer_id=$2", [storeId, id]);
     await c.query("UPDATE auth_tokens SET used_at=now() WHERE customer_id=$1 AND kind='reset' AND used_at IS NULL", [id]);
+    await audit(c, storeId, "customer", "customer.password_reset", id);
   });
 }
 export async function verifyEmail(pool: Pool, storeId: string, token: string) {

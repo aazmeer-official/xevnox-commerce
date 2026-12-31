@@ -5,7 +5,7 @@ export class CommerceError extends Error {
   }
 }
 export interface HttpOptions { apiUrl: string; apiKey: string; timeoutMs?: number; retries?: number; fetch?: typeof fetch }
-export interface RequestOptions { method?: string; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal; query?: object }
+export interface RequestOptions { method?: string; body?: unknown; /** Sent as is, without JSON encoding. */ raw?: Uint8Array | Blob; headers?: Record<string, string>; signal?: AbortSignal; query?: object }
 
 export function createHttp(o: HttpOptions) {
   if (!/^https?:\/\//.test(o.apiUrl ?? "")) throw new CommerceError("CONFIG_ERROR", "apiUrl must be an http(s) URL", 0);
@@ -23,11 +23,13 @@ export function createHttp(o: HttpOptions) {
         res = await doFetch(url, {
           method, signal: r.signal ? AbortSignal.any([r.signal, timeout]) : timeout,
           headers: { "x-api-key": o.apiKey, ...(r.body !== undefined && { "content-type": "application/json" }), ...r.headers },
-          body: r.body === undefined ? undefined : JSON.stringify(r.body),
+          body: (r.raw as BodyInit | undefined) ?? (r.body === undefined ? undefined : JSON.stringify(r.body)),
         });
       } catch (e) {
-        if (r.signal?.aborted || attempt >= attempts) throw new CommerceError(timeout.aborted ? "TIMEOUT" : "NETWORK_ERROR", (e as Error).message, 0);
+        if (r.signal?.aborted) throw new CommerceError("ABORTED", "Request was cancelled", 0);
+        if (attempt >= attempts) throw new CommerceError(timeout.aborted ? "TIMEOUT" : "NETWORK_ERROR", (e as Error).message, 0);
         await new Promise((done) => setTimeout(done, 200 * attempt));
+        if (r.signal?.aborted) throw new CommerceError("ABORTED", "Request was cancelled", 0);
         continue;
       }
       if (res.ok) return (await res.json()) as T;
