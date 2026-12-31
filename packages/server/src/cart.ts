@@ -157,11 +157,13 @@ export async function removeItems(pool: Pool, storeId: string, cartId: string, a
  */
 export async function mergeCart(pool: Pool, storeId: string, customerId: string, guest: { id: string; token: string } | null) {
   return tx(pool, async (c) => {
+    // One merge per customer at a time. Without this, two devices signing in together could both adopt their guest cart.
+    await c.query("SELECT 1 FROM customers WHERE store_id=$1 AND id=$2 FOR NO KEY UPDATE", [storeId, customerId]);
     await c.query("UPDATE carts SET status='expired' WHERE store_id=$1 AND customer_id=$2 AND status='active' AND expires_at <= now()", [
       storeId,
       customerId,
     ]);
-    // Both rows are locked in id order so two devices logging in together cannot deadlock.
+    // Locked in id order, so this cannot deadlock with changes to the same carts.
     const rows = await many(
       c,
       `SELECT id, customer_id FROM carts WHERE store_id=$1 AND status='active' AND expires_at > now()

@@ -41,6 +41,8 @@ All have a regression test except number 11, which is checked by listing the pac
 10. Sign-in limits were counted per process, so more servers meant more attempts.
 11. Files of deleted modules stayed in `dist` and would have been published.
 
+The final check also caught a bug in the new code: a customer signing in on two devices in the same moment could end up with two carts. The sign-in now locks the customer first. The test for it was repeated 60 times.
+
 ### The `settle()` question
 
 It is needed and stays in the payment service, not in the provider adapter. It is renamed to `reconcile()`, because *settlement* means the bank paying out the merchant, which it does not do. The full reasoning is in `docs/architecture/payment-reconciliation.md`.
