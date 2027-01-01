@@ -22,7 +22,8 @@
     "bin",
     "dist",
     "migrations",
-    "admin"
+    "admin",
+    "openapi.json"
   ],
   "scripts": {
     "build": "node ../../scripts/clean-dist.mjs && tsc -p tsconfig.json"

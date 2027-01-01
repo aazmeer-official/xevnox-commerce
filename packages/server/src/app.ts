@@ -1,4 +1,5 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
@@ -244,6 +245,8 @@ export async function buildApp(o: AppOptions) {
 
   // ---- Operations ----
   const open = { config: { rateLimit: false as const } };
+  const description = await readFile(new URL("../openapi.json", import.meta.url));
+  app.get("/v1/openapi.json", open, async (_req, reply) => reply.type("application/json; charset=utf-8").send(description));
   app.get("/health/live", open, async () => ({ status: "ok" }));
   const ready = async () => {
     const missing = await pendingMigrations(pool);

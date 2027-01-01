@@ -4,6 +4,8 @@ The [SDK](docs/guide/quick-start.md) and the [admin SDK](docs/admin/sdk.md) cove
 
 `pnpm check` compares this page with the source: every route that exists is listed, and no other.
 
+**For programs:** `GET /v1/openapi.json` on every server, or [the same file here](packages/server/openapi.json), describes all routes with the types of their fields (OpenAPI 3.1). It is generated, and the tests compare it with what the server really answers.
+
 ## Headers
 
 | Header | Meaning |
@@ -39,7 +41,7 @@ Lists take `limit` (at most 100) and `offset`. Unknown fields in a body are refu
 | `GET /v1/products/:id/reviews` | Approved reviews, average, distribution |
 | `PUT /v1/products/:id/review` | `{ rating, title, body }`. For customers whose order was sent out |
 | `DELETE /v1/products/:id/review` | Removes the customer's own review |
-| `GET /v1/categories` | Category names with product counts |
+| `GET /v1/categories` | Categories in which there is something to buy, with the one above and product counts |
 | `GET /v1/collections` | Active collections |
 | `GET /v1/collections/:id` | One collection by id or slug |
 | `GET /v1/shipping` | The store's own methods for `country` and `region` |
@@ -145,6 +147,10 @@ Send a secret key or a staff session. Which role may do what is under [Roles](do
 | `POST /v1/admin/variants/:id/files` | `catalog:write` | A file for sale as the body, `?filename=`, up to 50 MB |
 | `DELETE /v1/admin/files/:id` | `catalog:write` | Removes it |
 | `POST /v1/admin/media` | `catalog:write` | An image as the body, up to 5 MB, returns `{ url }` |
+| `GET /v1/admin/categories` | `catalog:read` | All categories, also empty ones. The counts include drafts |
+| `POST /v1/admin/categories` | `catalog:write` | `{ name, parentId, description, image, position }`. At most five levels |
+| `PATCH /v1/admin/categories/:id` | `catalog:write` | The same fields. A new name reaches products and discounts by itself |
+| `DELETE /v1/admin/categories/:id` | `catalog:write` | Only when nothing uses it |
 | `GET /v1/admin/collections` | `catalog:read` | All collections |
 | `POST /v1/admin/collections` | `catalog:write` | Creates one |
 | `PATCH /v1/admin/collections/:id` | `catalog:write` | Changes it |
@@ -258,14 +264,38 @@ Send a secret key or a staff session. Which role may do what is under [Roles](do
 | `PUT /v1/admin/roles/:name` | `staff:write` | `{ permissions }` |
 | `DELETE /v1/admin/roles/:name` | `staff:write` | Only when nobody has it |
 | `GET /v1/admin/api-keys` | `keys:write` | Keys without their secrets |
-| `POST /v1/admin/api-keys` | `keys:write` | `{ kind, name }`, returns the key once |
+| `POST /v1/admin/api-keys` | `keys:write` | `{ kind, name, permissions, expiresAt }`, returns the key once. Without `permissions` a secret key has all rights of a server key |
 | `POST /v1/admin/api-keys/:id/revoke` | `keys:write` | Revokes it at once |
 | `GET /v1/admin/audit` | `audit:read` | Activity log: `action`, `actor`, `target` |
+
+## Platform
+
+For a service that runs stores for other people. These routes exist only when `PLATFORM_TOKEN` is set, and take that token as a bearer token. See [Hosted service](docs/operate/hosted.md).
+
+| Route | What it does |
+| --- | --- |
+| `GET /v1/platform/overview` | Accounts, stores, subscriptions, open invoices and the state of the server |
+| `GET /v1/platform/plans` | All plans |
+| `POST /v1/platform/plans` | `{ id, name, price, currency, trialDays, limits }` |
+| `PATCH /v1/platform/plans/:id` | `{ name, price, trialDays, limits, active }` |
+| `GET /v1/platform/accounts` | `search` |
+| `POST /v1/platform/accounts` | `{ name, email, planId }`, starts the subscription |
+| `GET /v1/platform/accounts/:id` | One account with subscription, use of the plan, stores and invoices |
+| `PUT /v1/platform/accounts/:id/plan` | `{ planId }`. Limits change at once, the price with the next invoice |
+| `POST /v1/platform/accounts/:id/cancel` | Ends the subscription at the end of the month |
+| `POST /v1/platform/accounts/:id/resume` | Takes that back |
+| `GET /v1/platform/stores` | `search` |
+| `POST /v1/platform/stores` | `{ accountId, name, currency, timezone, taxInclusive, owner }`, returns the keys once |
+| `PATCH /v1/platform/stores/:id` | `{ status }`: `active` or `suspended` |
+| `GET /v1/platform/invoices` | `status` |
+| `POST /v1/platform/invoices/:id/settle` | `{ status, reference }`: reports that it was paid, or is `void`. Moves no money |
+| `GET /v1/platform/log` | What was done to accounts, stores and invoices |
 
 ## Server
 
 | Route | What it does |
 | --- | --- |
+| `GET /v1/openapi.json` | This API for programs |
 | `GET /health/live` | 200 while the process runs |
 | `GET /health/ready` | 200 when the database answers and is up to date, otherwise 503 |
 | `GET /health` | The same as `/health/ready` |

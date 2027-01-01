@@ -439,15 +439,17 @@ export function storefrontRoutes({ app, pool, payments, plugins, shipping, mock,
     const order = await orders.getOrder(pool, s, param(req, "id"), me.id);
     return openFile(reply, await orders.useDownload(pool, { storeId: s, orderId: order.id, fileId: param(req, "fileId") }));
   });
+  /** What the system suggests to pay back is for staff. They decide, and the customer should not read it as a promise. */
+  const forCustomer = ({ suggestedRefund: _forStaff, ...r }: Awaited<ReturnType<typeof returns.getReturn>>) => r;
   app.post("/v1/orders/mine/:id/returns", strict, async (req) => {
     const { s, me } = await signedIn(req);
     const order = await orders.getOrder(pool, s, param(req, "id"), me.id);
-    return returns.requestReturn(pool, s, order.id, returns.returnInput.parse(req.body), "customer");
+    return forCustomer(await returns.requestReturn(pool, s, order.id, returns.returnInput.parse(req.body), "customer"));
   });
   app.post("/v1/orders/mine/:id/returns/:returnId/cancel", async (req) => {
     const { s, me } = await signedIn(req);
     const order = await orders.getOrder(pool, s, param(req, "id"), me.id);
-    return returns.cancelReturn(pool, s, param(req, "returnId"), order.id, "customer");
+    return forCustomer(await returns.cancelReturn(pool, s, param(req, "returnId"), order.id, "customer"));
   });
 
   // The same for guests, with the link from their email instead of a session.
@@ -472,7 +474,7 @@ export function storefrontRoutes({ app, pool, payments, plugins, shipping, mock,
   });
   app.post("/v1/orders/track/returns", strict, async (req) => {
     const { s, orderId } = await linked(req);
-    return returns.requestReturn(pool, s, orderId, returns.returnInput.parse(req.body), "customer");
+    return forCustomer(await returns.requestReturn(pool, s, orderId, returns.returnInput.parse(req.body), "customer"));
   });
   /** The link in the order email. It needs no API key, because people open it from their inbox. */
   app.get("/v1/downloads/:token", strict, async (req, reply) =>

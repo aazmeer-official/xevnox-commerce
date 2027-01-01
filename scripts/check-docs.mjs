@@ -67,7 +67,14 @@ function same(what, real, documented) {
 }
 const src = (f) => read(`packages/server/src/${f}`);
 const routes = new Map();
-for (const f of ["app.ts", "storefront-routes.ts", "admin-routes.ts", "admin-orders-routes.ts", "admin-settings-routes.ts"]) {
+for (const f of [
+  "app.ts",
+  "storefront-routes.ts",
+  "admin-routes.ts",
+  "admin-orders-routes.ts",
+  "admin-settings-routes.ts",
+  "platform-routes.ts",
+]) {
   const source = await src(f);
   const found = [...source.matchAll(/app\.(get|post|put|patch|delete)\(\s*"(\/[^"]+)"/g)];
   found.forEach((m, i) => {

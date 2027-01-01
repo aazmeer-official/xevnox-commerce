@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { type CheckoutInput, type Commerce, type CommerceError, createCommerce, memoryStorage } from "@xevnox/commerce";
 import { createAdmin } from "@xevnox/commerce/admin";
 import { type AppOptions, buildApp, createPool, createStore, migrate, type Permission, type StoreOptions } from "@xevnox/commerce-server";
+import { Ajv } from "ajv";
 
 export const pool = createPool(process.env.TEST_DATABASE_URL ?? "postgres://xev:xev@127.0.0.1:5432/xevnox_test");
 export const address = { name: "Test", line1: "1 Street", city: "Lahore", postalCode: "54000", country: "PK" };
@@ -36,6 +37,40 @@ function routesIn(files: string[], prefix: string) {
 export const adminRoutes = () => routesIn(["admin-routes", "admin-orders-routes", "admin-settings-routes"], "/v1/admin");
 export const storefrontRoutes = () => routesIn(["storefront-routes"], "/v1/");
 
+const description = JSON.parse(readFileSync(new URL("../openapi.json", import.meta.url), "utf8"));
+/** Every field that the server sends has to be in openapi.json, and every promised field has to be sent. */
+const strictly = (s: any): any =>
+  Array.isArray(s)
+    ? s.map(strictly)
+    : s && typeof s === "object"
+      ? {
+          ...(s.type === "object" && s.properties && !s.additionalProperties && { additionalProperties: false }),
+          ...Object.fromEntries(Object.entries(s).map(([k, v]) => [k, strictly(v)])),
+        }
+      : s;
+const ajv = new Ajv({ strict: false, allErrors: true });
+ajv.addSchema({ $id: "api", components: strictly(description.components) });
+const mismatches = new Set<string>();
+const checks = new Map<string, ReturnType<typeof ajv.compile> | undefined>();
+/** The answers of all tests are compared with the description of the API that other programs are written from. */
+function compareWithDescription(app: Awaited<ReturnType<typeof buildApp>>["app"]) {
+  app.addHook("onSend", async (req, reply, payload) => {
+    const route = req.routeOptions.url;
+    if (!route || reply.statusCode !== 200 || typeof payload !== "string" || !String(reply.getHeader("content-type")).includes("json"))
+      return;
+    const key = `${req.method} ${route}`;
+    if (!checks.has(key)) {
+      const schema =
+        description.paths[route.replace(/:(\w+)/g, "{$1}")]?.[req.method.toLowerCase()]?.responses[200].content?.["application/json"]
+          ?.schema;
+      checks.set(key, schema && ajv.compile(JSON.parse(JSON.stringify(strictly(schema)).replaceAll('"#/', '"api#/'))));
+    }
+    const check = checks.get(key);
+    if (check && !check(JSON.parse(payload)))
+      mismatches.add(`${key}: ${check.errors!.map((e) => `${e.instancePath} ${e.message} ${JSON.stringify(e.params)}`).join("; ")}`);
+  });
+}
+
 export async function setup(options: Omit<AppOptions, "pool"> = {}, store: StoreOptions = {}) {
   await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
   await migrate(pool);
@@ -47,6 +82,7 @@ export async function setup(options: Omit<AppOptions, "pool"> = {}, store: Store
     allowPrivateWebhooks: true,
     ...options,
   });
+  compareWithDescription(server.app);
   const url = await server.app.listen({ port: 0, host: "127.0.0.1" });
   const keys = await createStore(pool, "Test Store", store);
   const admin = createAdmin({ apiUrl: url, secretKey: keys.secretKey });
@@ -97,6 +133,7 @@ export async function setup(options: Omit<AppOptions, "pool"> = {}, store: Store
     async teardown() {
       await server.app.close();
       await pool.end();
+      if (mismatches.size) throw new Error(`The server answers something else than openapi.json says:\n${[...mismatches].join("\n")}`);
     },
   };
 }

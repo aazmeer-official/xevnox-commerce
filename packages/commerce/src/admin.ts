@@ -372,6 +372,22 @@ export interface Analytics {
   lowStock: { variantId: string; title: string; variantTitle: string; sku: string; available: number }[];
   lowStockThreshold: number;
 }
+export interface Discount extends Omit<NewDiscount, "code" | "title"> {
+  id: string;
+  /** null for automatic promotions, which have a title instead. */
+  code: string | null;
+  title: string | null;
+  active: boolean;
+  used: number;
+}
+/** suggestedRefund is what the items cost after discounts and with tax, or what is left to refund. */
+export type AdminReturn = Return & { suggestedRefund: number };
+export type AdminCustomerDetails = AdminCustomer & {
+  totalSpent: number;
+  metadata: Record<string, string>;
+  addresses: SavedAddress[];
+  recentOrders: Order[];
+};
 export type ReportName =
   | "sales"
   | "orders"
@@ -418,7 +434,8 @@ export interface BankDetails {
 export interface StoreSettings {
   name: string;
   /** Once it is set, only a signed-in member of staff can change it: password reset links point there. */
-  storefrontUrl: string;
+  /** null until it is set. */
+  storefrontUrl: string | null;
   timezone: string;
   lowStockThreshold: number;
   lowStockAlerts: boolean;
@@ -538,7 +555,10 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
     },
     inventory: {
       adjust: (variantId: string, body: { delta: number; reason: string; locationId?: string }) =>
-        post<{ variantId: string; onHand: number; reserved: number; available: number }>(`${admin}/inventory/${id(variantId)}`, body),
+        post<{ variantId: string; productId: string; sku: string; onHand: number; reserved: number; available: number }>(
+          `${admin}/inventory/${id(variantId)}`,
+          body,
+        ),
       history: (variantId: string, query: Paging = {}) =>
         http<{ delta: number; reason: string; reference: string | null; location: string | null; createdAt: string }[]>(
           `${admin}/inventory/${id(variantId)}`,
@@ -557,7 +577,7 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
         patch<Ok>(`${admin}/locations/${id(locationId)}`, body),
     },
     discounts: {
-      list: () => http<(NewDiscount & { id: string; active: boolean; used: number })[]>(`${admin}/coupons`),
+      list: () => http<Discount[]>(`${admin}/coupons`),
       create: (body: NewDiscount) => post<{ id: string }>(`${admin}/coupons`, body),
       update: (discountId: string, body: Partial<Omit<NewDiscount, "code" | "automatic" | "type">>) =>
         patch<Ok>(`${admin}/coupons/${id(discountId)}`, body),
@@ -601,20 +621,20 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
     },
     returns: {
       list: (query: Paging & { status?: Return["status"]; orderId?: string } = {}) => http<Return[]>(`${admin}/returns`, { query }),
-      get: (returnId: string) => http<Return & { suggestedRefund: number }>(`${admin}/returns/${id(returnId)}`),
+      get: (returnId: string) => http<AdminReturn>(`${admin}/returns/${id(returnId)}`),
       /** For a customer who asks by phone. Staff are not bound to the return window. */
-      create: (orderId: string, body: ReturnInput) => post<Return>(`${admin}/orders/${id(orderId)}/returns`, body),
+      create: (orderId: string, body: ReturnInput) => post<AdminReturn>(`${admin}/orders/${id(orderId)}/returns`, body),
       decide: (returnId: string, body: { decision: "approved" | "rejected"; note?: string }) =>
-        post<Return>(`${admin}/returns/${id(returnId)}/decision`, body),
+        post<AdminReturn>(`${admin}/returns/${id(returnId)}/decision`, body),
       /** restock lists the orderItemIds that can be sold again. */
       receive: (returnId: string, body: { restock?: string[]; note?: string } = {}) =>
-        post<Return>(`${admin}/returns/${id(returnId)}/receive`, body),
+        post<AdminReturn>(`${admin}/returns/${id(returnId)}/receive`, body),
       /**
        * Without an amount the customer gets what the items cost after discounts and with tax, or what is left to refund. Shipping is not included.
        * Zero closes the return without paying, for example when the order was refunded already. `refund` is null then.
        */
       refund: (returnId: string, body: { amount?: number } = {}) =>
-        post<{ return: Return; refund: RefundResult | null; order: Order }>(`${admin}/returns/${id(returnId)}/refund`, body),
+        post<{ return: AdminReturn; refund: RefundResult | null; order: Order }>(`${admin}/returns/${id(returnId)}/refund`, body),
     },
     payments: {
       list: (query: Paging & { status?: PaymentStatus; provider?: string; search?: string } = {}) =>
@@ -678,13 +698,10 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
     customers: {
       list: (query: Paging & { search?: string } = {}) => http<AdminCustomer[]>(`${admin}/customers`, { query }),
       /** recentOrders is empty for staff who may not read orders. */
-      get: (customerId: string) =>
-        http<AdminCustomer & { totalSpent: number; metadata: Record<string, string>; addresses: SavedAddress[]; recentOrders: Order[] }>(
-          `${admin}/customers/${id(customerId)}`,
-        ),
+      get: (customerId: string) => http<AdminCustomerDetails>(`${admin}/customers/${id(customerId)}`),
       /** disabled signs the customer out everywhere and stops new sign-ins. */
       update: (customerId: string, body: { name?: string; disabled?: boolean; taxExempt?: boolean; metadata?: Record<string, string> }) =>
-        patch<AdminCustomer>(`${admin}/customers/${id(customerId)}`, body),
+        patch<Omit<AdminCustomerDetails, "recentOrders">>(`${admin}/customers/${id(customerId)}`, body),
       /** Deletes the account and removes personal data from past orders. */
       remove: (customerId: string) => remove(`${admin}/customers/${id(customerId)}`),
       exportData: (customerId: string) => http<Record<string, unknown>>(`${admin}/customers/${id(customerId)}/export`),

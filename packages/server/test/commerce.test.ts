@@ -39,7 +39,7 @@ describe("catalogue", () => {
     // Small is cheap but sold out, Large is in stock but costs more: no single variant matches both.
     expect(await slugs({ tag: "gift", maxPrice: 1500, inStock: true })).toEqual([]);
     expect(await slugs({ tag: "gift", maxPrice: 2000, inStock: true })).toEqual(["stone-mug"]);
-    expect((await c.categories.list()).find((x) => x.name === "kitchen")).toEqual({ name: "kitchen", products: 1 });
+    expect((await c.categories.list()).find((x) => x.name === "kitchen")).toMatchObject({ name: "kitchen", products: 1, totalProducts: 1 });
 
     const small = mug.variants[0]!;
     await env.admin.products.updateVariant(small.id, { active: false });
