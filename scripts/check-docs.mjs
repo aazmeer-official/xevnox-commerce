@@ -180,14 +180,18 @@ for (const [file, text] of pages)
   }
 console.log(`${links} links checked`);
 
-// ---- 4. Evidence in the master checklist ----
+// ---- 4. Evidence in the checklists ----
+const short = new Map();
+for (const f of tracked.filter((x) => /\.(ts|tsx|mjs|js|sql|yml|json|md|sh|txt)$/.test(x))) {
+  const name = f.split("/").at(-1);
+  short.set(name, [...(short.get(name) ?? []), f]);
+}
+for (const [file, text] of pages)
+  if (file.startsWith("project/"))
+    for (const [, named] of text.matchAll(/`([\w./-]+\.(?:tsx?|mjs|js|sql|yml|json|md|sh|txt))`/g))
+      if (!existsSync(join(root, named)) && !short.has(named)) problems.push(`${file}: ${named} does not exist`);
 const checklist = pages.get("MASTER_CHECKLIST.md");
 if (checklist) {
-  const short = new Map();
-  for (const f of tracked.filter((x) => /\.(ts|tsx|mjs|js|sql|yml|json|md|sh)$/.test(x))) {
-    const name = f.split("/").at(-1);
-    short.set(name, [...(short.get(name) ?? []), f]);
-  }
   let proofs = 0;
   for (const line of checklist.split("\n").filter((l) => /^\| [A-Z]?-?\d/.test(l))) {
     const [, id, , status, evidence = ""] = line.split(/(?<!\\)\|/).map((c) => c.trim());

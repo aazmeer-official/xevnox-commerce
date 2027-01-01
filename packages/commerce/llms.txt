@@ -48,9 +48,24 @@ if (c?.status === "completed") show(`Order ${c.order!.number}`, formatMoney(c.to
 
 With simulated payments (provider `mock`, development only) call `commerce.payments.mockComplete(checkoutId, "succeeded" | "failed")` before `verify`.
 
+Payment declined: the checkout stays open (`awaiting_payment`, `payment.status === "failed"`) and keeps its stock. Call `payments.create` again with the same checkout id.
+
 Accounts: `commerce.auth.register/login/logout/isSignedIn`, `commerce.customers.me()`, `commerce.orders.getMyOrders()`, `commerce.orders.get(id)`. Signing in joins the guest's cart to the account.
 
 React has the same as hooks: useProducts, useProduct, useCategories, useCart, useAddToCart, useUpdateCartItem, useRemoveFromCart, useQuote, useShippingOptions, useCoupons, useCheckout (create, pay, follow, verify, resume), useAuth, useOrders, useOrder, useGuestOrder, useStore. Changes return `{ mutate, mutateAsync, isPending, error }`. `useCheckout().create` uses the code from useCoupons by itself.
+
+## A server for development
+
+Folder with `.env`: NODE_ENV=development, DATABASE_URL, PORT=4000, PUBLIC_URL=http://localhost:4000, CORS_ORIGINS=http://localhost:3000. Start with `npx xevnox dev` (migrates, simulated payments on, dashboard at /admin). Automatic tests share one address: raise RATE_LIMIT_MAX (300 a minute) and RATE_LIMIT_STRICT_MAX (20).
+
+A script that fills an empty database (complete in llms-full.txt, "The server in your own project"): `createPool`, `migrate`, `createStore(pool, name, { currency })` and `createAdminUser` from `@xevnox/commerce-server`, then `buildApp({ pool })`, `app.listen` and the admin SDK:
+
+```js
+await admin.products.create({ title: "Mug", slug: "mug", category: "Kitchen", status: "active", variants: [{ sku: "MUG", title: "Default", price: 1200, stock: 10 }] });
+await admin.shipping.create({ name: "Standard", country: "*", price: 500 });
+await admin.discounts.create({ code: "SAVE10", type: "percent", value: 10 });
+await admin.settings.update({ storefrontUrl, paymentReturnUrl });
+```
 
 ## Rules
 
@@ -59,4 +74,4 @@ React has the same as hooks: useProducts, useProduct, useCategories, useCart, us
 3. Every failure is a `CommerceError` with `code` and a `message` that customers may read. Common codes: INSUFFICIENT_STOCK, INVALID_COUPON, PRICE_CHANGED, SHIPPING_UNAVAILABLE, CART_EMPTY, UNAUTHORIZED, RATE_LIMITED.
 4. Do not call the API with fetch in a website; the SDK keeps the secrets of cart and checkout.
 5. Emails link to `/track?token=`, `/reset-password?token=` and `/verify-email?token=` of the website. Make these pages: `commerce.guestOrders.get(token)`, `commerce.auth.resetPassword({ token, password })`, `commerce.auth.verifyEmail(token)` (after a click, not on load).
-6. Images are plain URLs in `product.images`. Stock, prices and products are changed in the dashboard at `/admin` of the server or with the admin SDK, never from the website.
+6. Every product has at least one variant; a product without choices has one titled "Default". An address needs a country (two letters). Passwords of customers have at least 10 characters. Images are complete URLs in `product.images`. Stock, prices and products are changed in the dashboard at `/admin` of the server or with the admin SDK, never from the website.

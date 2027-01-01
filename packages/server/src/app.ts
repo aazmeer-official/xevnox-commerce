@@ -209,7 +209,7 @@ export async function buildApp(o: AppOptions) {
     else if (error instanceof ZodError)
       e = new CommerceError(
         "VALIDATION_ERROR",
-        "Invalid input",
+        `Please check: ${[...new Set(error.issues.map((i) => i.path.join(".") || "the whole input"))].join(", ")}`,
         error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
       );
     else if (code === "23505") e = new CommerceError("CONFLICT", "A record with these values already exists");

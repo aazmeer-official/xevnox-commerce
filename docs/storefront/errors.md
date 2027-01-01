@@ -16,7 +16,7 @@ try {
 
 | Code | Status | Meaning |
 | --- | --- | --- |
-| `VALIDATION_ERROR` | 400 | Wrong input. `details` lists the fields |
+| `VALIDATION_ERROR` | 400 | Wrong input. `message` names the fields, `details` has `{ path, message }` for each |
 | `INVALID_PRODUCT_VARIANT` | 400 | Not sold any more, or a variant must be chosen |
 | `CART_EMPTY` | 400 | Nothing to check out |
 | `INVALID_COUPON` | 400 | Unknown, expired, used up or not applicable |

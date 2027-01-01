@@ -41,7 +41,7 @@ export function useQuery<T>(key: string, load: () => Promise<T>, options: QueryO
     const current = store.get(key);
     if (seed.current !== undefined && !current.updatedAt && current.data === undefined) store.set(key, seed.current);
     else if (stale || Date.now() - current.updatedAt >= staleTime) void store.fetch(key, () => loader.current(), { staleTime });
-  }, [store, key, enabled, stale, staleTime]);
+  }, [store, key, enabled, stale, entry.round, staleTime]);
   // null is a real answer ("nobody is signed in"), only undefined means "not loaded yet".
   const data = entry.data !== undefined || entry.error ? entry.data : initialData;
   return {

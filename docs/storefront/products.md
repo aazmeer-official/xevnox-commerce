@@ -23,6 +23,12 @@ Every filter is optional. There are also `collection`, `featured` and `kind`.
 
 `sort` is `newest` (default), `title`, `price_asc`, `price_desc`, `rating` or, in a collection, `manual`. `limit` goes up to 100.
 
+## Variants and pictures
+
+Every product has at least one variant, and the variant has the price, the SKU and the stock. A product without choices has a single one, by custom called `Default`; show its title only when `variants.length > 1`. `options`, such as `{ Size: "M" }`, name the choices.
+
+`images` are complete web addresses. Uploads in the dashboard become such addresses. Pictures in the folder of your website work too, as `http://localhost:3000/mug.webp`.
+
 ## One product
 
 ```ts

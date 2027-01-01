@@ -5,6 +5,8 @@ export interface Entry<T = unknown> {
   error?: CommerceError;
   isFetching: boolean;
   updatedAt: number;
+  /** How often this was declared out of date. A second time can come while the answer to the first is still on its way. */
+  round?: number;
 }
 const EMPTY: Entry = Object.freeze({ isFetching: false, updatedAt: 0 });
 export const toCommerceError = (e: unknown): CommerceError =>
@@ -41,7 +43,7 @@ export class QueryStore {
   }
   set<T>(key: string, data: T, updatedAt = Date.now()): void {
     this.bump(key);
-    this.write(key, { data, isFetching: false, updatedAt });
+    this.write(key, { data, isFetching: false, updatedAt, round: this.get(key).round });
   }
 
   /** Resolves when the data is fresh. Never rejects: failures are stored in the entry. */
@@ -63,7 +65,7 @@ export class QueryStore {
       .then((entry) => {
         if (this.versions.get(key) !== version) return;
         this.inFlight.delete(key);
-        this.write(key, entry);
+        this.write(key, { ...entry, round: this.get(key).round });
       });
     this.inFlight.set(key, run);
     await run;
@@ -74,7 +76,7 @@ export class QueryStore {
     for (const [key, entry] of this.entries) {
       if (key !== prefix && !key.startsWith(`${prefix}:`)) continue;
       this.bump(key);
-      this.write(key, { ...entry, isFetching: false, updatedAt: 0 });
+      this.write(key, { ...entry, isFetching: false, updatedAt: 0, round: (entry.round ?? 0) + 1 });
     }
   }
   /** Forgets matching entries completely, for example after signing out. */

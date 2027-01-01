@@ -65,6 +65,42 @@ describe("queries", () => {
     expect(result.current[0]).toMatchObject({ isLoading: false, isEmpty: false, total: 1 });
     expect(t.calls).toHaveLength(1);
   });
+  it("asks again when something changes while it is still asking", async () => {
+    // Found by an assistant that built a shop: verify() and then resume() after a payment left the old number in the cart.
+    let sold = false;
+    const storage = memoryStorage();
+    const done = () => ({
+      id: "chk_1",
+      status: sold ? "completed" : "awaiting_payment",
+      order: sold ? { id: "ord_1", number: 1 } : null,
+      lines: [],
+    });
+    storage.setItem("xevnox:test_123:checkout", JSON.stringify({ id: "chk_1", token: "t" }));
+    const t = setup(
+      {
+        "POST /v1/carts": () => ({ token: "t", cart: cartWith(2) }),
+        "GET /v1/carts/cart_1": async () => {
+          const now = cartWith(sold ? 0 : 2);
+          await delay(30);
+          return now;
+        },
+        "POST /v1/checkouts/chk_1/sync": () => {
+          sold = true;
+          return done();
+        },
+        "GET /v1/checkouts/chk_1": done,
+      },
+      storage,
+    );
+    const { result } = renderHook(() => ({ cart: h.useCart(), checkout: h.useCheckout() }), { wrapper: t.wrapper });
+    await waitFor(() => expect(result.current.cart.itemCount).toBe(2));
+    await act(async () => {
+      await result.current.checkout.resume.mutateAsync();
+      await result.current.checkout.verify.mutateAsync();
+      await result.current.checkout.resume.mutateAsync();
+    });
+    await waitFor(() => expect(result.current.cart.itemCount).toBe(0), { timeout: 1000 });
+  });
   it("uses server data without a request and shows it in the server render", async () => {
     const t = setup({ "GET /v1/products/a": () => product("fresh") });
     const Title = () => <b>{h.useProduct("a", { initialData: product("server") }).product?.title}</b>;

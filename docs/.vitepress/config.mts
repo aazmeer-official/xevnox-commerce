@@ -21,6 +21,7 @@ export default defineConfig({
         items: [
           docs("What it is", "guide/introduction"),
           docs("A new shop in one command", "guide/new-shop"),
+          docs("The server in your project", "guide/server-in-your-project"),
           page("Environment setup", "/ENVIRONMENT_SETUP"),
           docs("Quick start", "guide/quick-start"),
           docs("AI assistants", "guide/ai-assistants"),

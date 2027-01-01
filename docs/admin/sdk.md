@@ -54,6 +54,17 @@ const { id } = await admin.collections.create({ title: "Summer", slug: "summer" 
 await admin.collections.setProducts(id, ["prod_2", "prod_1"]); // In the order of the shop
 ```
 
+## Shipping, taxes and discounts
+
+```ts
+await admin.shipping.create({ name: "Standard", country: "*", price: 500, freeOver: 10_000 }); // "*" is every country
+await admin.shipping.create({ name: "Express", country: "PK", price: 1500 });
+await admin.taxes.set({ country: "PK", rateBps: 1800, name: "GST" }); // 1800 is 18 percent
+await admin.discounts.create({ code: "SAVE10", type: "percent", value: 10, minSubtotal: 2000, usageLimit: 100 });
+await admin.discounts.create({ title: "Summer week", automatic: true, type: "fixed", value: 500, category: "Clothing" }); // Needs no code
+await admin.settings.update({ storefrontUrl: "https://shop.example", paymentReturnUrl: "https://shop.example/order" });
+```
+
 ## Orders
 
 ```ts

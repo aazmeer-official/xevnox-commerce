@@ -36,6 +36,16 @@ const checkout = await commerce.payments.verify(checkoutId);
 
 [Payments](../../PAYMENTS.md#use-it-in-a-shop) shows the whole way, with payment pages, bank transfers and wallets.
 
+**When a payment fails,** the checkout stays open with its stock: `status` is still `awaiting_payment`, and `payment.status` is `failed` with the reason in `payment.failure`. Call `payments.create` again with the same checkout, with the same or another method. Never create a second checkout for it.
+
+```ts
+const again = await commerce.checkout.current();
+if (again?.status === "awaiting_payment" && again.payment?.status === "failed")
+  await commerce.payments.create({ checkoutId: again.id, provider: "mock" });
+```
+
+In React the same is `useCheckout().pay.mutate(provider)`. `useCheckout().checkout` shows what the server said last, so call `verify` or `resume` to see the new state.
+
 When gift cards or a full discount cover everything, call `payments.create` all the same. The order is created at once and no provider is asked.
 
 ## States
