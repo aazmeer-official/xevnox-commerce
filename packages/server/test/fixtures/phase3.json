@@ -1,0 +1,15 @@
+{
+  "storeId": "store_b0e32ecf8d49d1e3d628c6bd",
+  "orders": {
+    "plain": "ord_0f8caf67a1bca0427977329e",
+    "coupon": "ord_9b9e32950e9d093c4cf51a8a",
+    "partly": "ord_d1712c64764a0f6031b70ba2",
+    "refunded": "ord_0386569366a154fb542cb10d",
+    "cancelled": "ord_4eff32e220b470a259bd757c",
+    "delivered": "ord_1d52e0ca59b6db7f98b8d7c2",
+    "member": "ord_d95c4e22fa448cc1d9486f92",
+    "stuck": "ord_0ceb900057f5eb27bb3e0c54"
+  },
+  "waiting": "chk_98e0eba639f7a111aa071e68",
+  "notStarted": "chk_e5ce9d5005bc7422831f8198"
+}

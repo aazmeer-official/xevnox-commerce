@@ -37,6 +37,11 @@ export async function tx<T>(pool: Pool, fn: (c: pg.PoolClient) => Promise<T>): P
   for (let attempt = 1; ; attempt++) {
     const client = await pool.connect();
     let broken: Error | undefined;
+    // A connection can die between two queries, for example when the database restarts. Without a listener that would end the whole process.
+    const dropped = (e: Error) => {
+      broken = e;
+    };
+    client.on("error", dropped);
     try {
       await client.query("BEGIN");
       const result = await fn(client);
@@ -49,6 +54,7 @@ export async function tx<T>(pool: Pool, fn: (c: pg.PoolClient) => Promise<T>): P
       });
       if (broken || attempt >= 4 || !RETRYABLE.has((error as { code?: string })?.code ?? "")) throw error;
     } finally {
+      client.off("error", dropped);
       // Passing an error makes the pool discard the connection instead of reusing it mid-transaction.
       client.release(broken);
     }

@@ -213,6 +213,8 @@ describe("database transactions", () => {
         if (sql === "ROLLBACK") throw new Error("connection terminated");
       },
       release: (e: unknown) => void released.push(e),
+      on: () => undefined,
+      off: () => undefined,
     };
     await expect(
       tx({ connect: async () => client } as any, async () => {

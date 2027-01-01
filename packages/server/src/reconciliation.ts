@@ -42,6 +42,9 @@ interface Found {
 /** A payment that is a few minutes old may simply not have been reported yet. */
 const SETTLE_MINUTES = 15;
 
+/** A lost connection also gives up its lock. The query that notices it reports the error. */
+const ignore = () => undefined;
+
 export class Reconciliation {
   constructor(
     private pool: Pool,
@@ -324,6 +327,7 @@ export class Reconciliation {
     for (const d of due) {
       if (!this.payments.names().includes(d.provider)) continue;
       const client = await this.pool.connect();
+      client.on("error", ignore);
       try {
         // The lock lives on this connection, so it ends with the work or with the process.
         const key = `reconcile:${d.store_id}:${d.provider}`;
@@ -345,6 +349,7 @@ export class Reconciliation {
       } catch (e) {
         this.log(`reconciliation of ${d.provider} failed: ${(e as Error).message}`);
       } finally {
+        client.off("error", ignore);
         client.release();
       }
     }

@@ -141,6 +141,16 @@ export async function buildApp(o: AppOptions) {
       metrics.observe(req.method, req.routeOptions.url ?? "unknown", reply.statusCode, reply.elapsedTime / 1000),
     );
 
+  // A request that is still open when the server stops gets its answer, and then its connection ends. Otherwise a client that
+  // keeps connections alive would hold up the shutdown for more than a minute.
+  let closing = false;
+  app.addHook("preClose", async () => {
+    closing = true;
+  });
+  app.addHook("onSend", async (_req, reply) => {
+    if (closing) reply.header("connection", "close");
+  });
+
   // Keep the exact bytes: webhook signatures are computed over the raw body.
   const fromProvider = (url: string) => url.startsWith("/webhooks/") || url.startsWith("/payments/");
   app.addContentTypeParser("application/json", { parseAs: "buffer" }, (req, body, done) => {
