@@ -171,8 +171,19 @@ describe("concurrency", () => {
   it("enforces a coupon usage limit under contention", async () => {
     const p = await product(10);
     await admin.discounts.create({ code: "ONCE", type: "fixed", value: 100, usageLimit: 1 });
-    const results = await Promise.all([0, 1, 2, 3].map(() => code(checkout(shop(), p.id, { couponCode: "ONCE" }))));
-    expect(results.filter((r) => r === "OK")).toHaveLength(1);
+    // Nobody gets past the stock until all four are waiting, so all of them would have counted no uses yet.
+    const gate = await pool.connect();
+    try {
+      await gate.query("BEGIN");
+      await gate.query("SELECT 1 FROM variants WHERE product_id=$1 FOR UPDATE", [p.id]);
+      const all = Promise.all([0, 1, 2, 3].map(() => code(checkout(shop(), p.id, { couponCode: "ONCE" }))));
+      const waiting = "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'";
+      await expect.poll(async () => (await pool.query(waiting)).rows[0].n, { timeout: 5000 }).toBe(4);
+      await gate.query("COMMIT");
+      expect((await all).sort()).toEqual(["INVALID_COUPON", "INVALID_COUPON", "INVALID_COUPON", "OK"]);
+    } finally {
+      gate.release();
+    }
   });
 });
 
