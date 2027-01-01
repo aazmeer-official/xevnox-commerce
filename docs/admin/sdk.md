@@ -79,8 +79,8 @@ Refunds, bank transfers and the comparison with the provider are described under
 const [request] = await admin.returns.list({ status: "requested" });
 await admin.returns.decide(request.id, { decision: "approved", note: "Please send it back within a week" });
 await admin.returns.receive(request.id, { restock: request.items.map((i) => i.orderItemId) }); // What can be sold again
-const { refund } = await admin.returns.refund(request.id); // What the items cost, or { amount }. 0 closes the return without paying
-console.log(refund.status);
+const done = await admin.returns.refund(request.id); // What the items cost, or { amount }. 0 closes the return without paying
+console.log(done.return.status, done.refund?.status);
 ```
 
 ## Customers and reviews
