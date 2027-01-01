@@ -17,7 +17,7 @@
 | Scan of the whole source | CodeQL, `security-extended` | 13 findings, judged in [Security review](SECURITY_REVIEW.md#what-codeql-found) |
 | Load, with 50,000 orders, measured on 1 January and not again | `node scripts/load-test.mjs 10` | 54 to 58 purchases a second, see [Testing](../TESTING.md#performance) |
 | Four shops made by AI assistants | `node benchmark/acceptance.mjs` | 17 of 17 each, see [Benchmark](../BENCHMARK.md) |
-| The workflows on GitHub | run pending | **All jobs passed** |
+| The workflows on GitHub | [ci](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53207799992), [systems](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53207800008), [codeql](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53207799972), commit `90750c4` | **All jobs passed** |
 
 ## What failed on the way
 
@@ -25,7 +25,9 @@
 | --- | --- | --- |
 | `BACKUP_VERIFY=1` | It took every order that is not paid yet for a damaged backup, and would have stopped the backups of every shop with cash on delivery | Corrected before release, with a test |
 | Two backups in the same second | The second one ended up inside the first | An error now |
-| Firefox, first two runs | Two or three journeys waited for ever on the dashboard, other ones each time. It only happened with the header that separates the page from other sites, so it is taken for a fault of the test browser | The header stays; the test browser ignores it. Nobody has tried an ordinary Firefox |
+| Firefox, first two runs | Two or three journeys waited for ever on the dashboard, other ones each time. Without the header that separates the page from other sites it did not happen again in 15 runs, so it is taken for a fault of the test browser | The header stays; the test browser ignores it. Nobody has tried an ordinary Firefox |
+| Firefox, once in 15 runs after that | The last step of the checkout did not appear in one journey. The reason is **not known**, and it did not come back | The next time the log shows what the page looked like |
+| Container test, once | It asked for the page before the certificate was made | The test waits |
 | Windows, first run | One template did not load in a folder with a shortened name (`RUNNER~1`) | The test uses the full name. In such a folder the template still fails |
 | Container test with pinned images | The new file with the image names was copied into the image | Left out |
 | First two runs of this branch on GitHub | Documents pointed to this page before it was written, then to a folder that the website does not have. Tests, browsers, templates and containers had passed both times | Corrected |
