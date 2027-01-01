@@ -86,6 +86,8 @@ One small machine for everything: two processors (Intel Xeon, 2.3 GHz), 8 GB. Th
 
 **Purchases** stop at 50 to 58 per second in five runs, whether 50 or 200 people buy. Orders of one store take their number one after the other, and the two processors are busy. More buyers wait longer; nothing breaks. The rule that one cart cannot become two orders costs a part of it: measured in turns on this machine, the version before that rule was 3 to 11% faster.
 
+After the second review only purchases were measured again: 39, 48, 49 and 48 per second with 10, 50, 100 and 200 buyers. Each payment now notes in one more statement whether it was answered.
+
 **Signing in** is slow on purpose, because passwords are hashed with an expensive function. It uses one processor here, so a flood of sign-ins cannot stop the shop: while 60 people signed in at the same moment, product pages still took 6 ms (p50) and 12 ms (p99), and the last of the 60 waited 15 seconds.
 
 **Everything mixed**, 40 people for the same time: 188 requests and 26 purchases per second, half of all requests under 8 ms.

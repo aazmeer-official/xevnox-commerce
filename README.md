@@ -51,7 +51,7 @@ Catalogue with variants, collections, search and reviews. Guest and customer car
 | Run the store | [Dashboard](docs/admin/dashboard.md), [Admin SDK](docs/admin/sdk.md) |
 | Extend it | [Webhooks](WEBHOOKS.md), [Plugins](docs/extend/plugins.md) |
 | Go live | [Deployment](DEPLOYMENT.md), [Docker](DOCKER.md), [Database](DATABASE.md), [Security](SECURITY.md), [Troubleshooting](TROUBLESHOOTING.md) |
-| Judge the project | [Scope](FINAL_PROJECT_SCOPE.md), [Master checklist](MASTER_CHECKLIST.md), [Testing](TESTING.md), [Architecture](ARCHITECTURE.md), [Release notes](RELEASE_NOTES.md) |
+| Judge the project | [Remediation report](XEVNOX-REMEDIATION-REPORT.md), [Scope](FINAL_PROJECT_SCOPE.md), [Master checklist](MASTER_CHECKLIST.md), [Testing](TESTING.md), [Architecture](ARCHITECTURE.md), [Release notes](RELEASE_NOTES.md) |
 
 ## Layout
 
