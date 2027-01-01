@@ -1,0 +1,35 @@
+# @xevnox/commerce-easypaisa
+
+Easypaisa payments in PKR for `@xevnox/commerce-server`.
+
+```ts
+import { easypaisaPlugin } from "@xevnox/commerce-easypaisa";
+
+export default {
+  plugins: [
+    easypaisaPlugin({
+      storeId: process.env.EASYPAISA_STORE_ID!,
+      accountNumber: process.env.EASYPAISA_ACCOUNT_NUMBER!,
+      username: process.env.EASYPAISA_USERNAME!,
+      password: process.env.EASYPAISA_PASSWORD!,
+      environment: "staging", // or "production"
+      methods: ["account"], // add "shop" for cash at an Easypaisa shop
+    }),
+  ],
+};
+```
+
+| Method | Provider name | What the customer does |
+| --- | --- | --- |
+| `account` | `easypaisa` | Enters the mobile number and confirms in the Easypaisa app |
+| `shop` | `easypaisa-shop` | Gets a token and pays cash at a shop. Goods stay reserved for 24 hours |
+
+## How sure we are
+
+Easypaisa's Merchant Integration Guide (version 4.1.2) is given to merchants and is not a public page any more. The requests, answers and codes come from excerpts of that guide and agree with two independent open source integrations. **Nothing was tested with a real merchant account.** Ask Easypaisa for the current guide, compare it with `src/index.ts`, and run payments in the staging environment first. Use `baseUrl` if your address differs.
+
+## Good to know
+
+- Easypaisa has no signed webhook that could be checked, so the server accepts none. It asks for the state of every open payment itself, every 30 seconds to 10 minutes.
+- There is no refund request in the guide. Your staff send the money and confirm it in the dashboard with the bank reference.
+- An answer the code does not know counts as "still waiting" and never as paid.

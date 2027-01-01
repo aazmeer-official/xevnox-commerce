@@ -1,0 +1,14 @@
+# HTTPS in front of the API. Caddy gets and renews the certificate by itself when API_DOMAIN points to this machine.
+{$API_DOMAIN} {
+	encode zstd gzip
+	# The dashboard is for staff. Uncomment to open it only from your own addresses:
+	# @outside {
+	#	path /admin* /v1/admin*
+	#	not remote_ip 203.0.113.0/24
+	# }
+	# respond @outside 403
+	reverse_proxy api:4000 {
+		health_uri /health/ready
+		health_interval 10s
+	}
+}

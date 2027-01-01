@@ -87,6 +87,24 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  deploy:
+    dependencies:
+      '@xevnox/commerce-easypaisa':
+        specifier: workspace:*
+        version: link:../packages/commerce-easypaisa
+      '@xevnox/commerce-jazzcash':
+        specifier: workspace:*
+        version: link:../packages/commerce-jazzcash
+      '@xevnox/commerce-server':
+        specifier: workspace:*
+        version: link:../packages/server
+      '@xevnox/commerce-smtp':
+        specifier: workspace:*
+        version: link:../packages/commerce-smtp
+      '@xevnox/commerce-stripe':
+        specifier: workspace:*
+        version: link:../packages/commerce-stripe
+
   docs:
     devDependencies:
       vitepress:

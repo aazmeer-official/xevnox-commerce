@@ -1,0 +1,13 @@
+{
+  "name": "xevnox-api",
+  "private": true,
+  "type": "module",
+  "description": "What goes into the Docker image: the server and the provider plugins that xevnox.config.mjs can turn on",
+  "dependencies": {
+    "@xevnox/commerce-easypaisa": "workspace:*",
+    "@xevnox/commerce-jazzcash": "workspace:*",
+    "@xevnox/commerce-server": "workspace:*",
+    "@xevnox/commerce-smtp": "workspace:*",
+    "@xevnox/commerce-stripe": "workspace:*"
+  }
+}
