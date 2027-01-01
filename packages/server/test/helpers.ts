@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
-import { type Commerce, type CommerceError, createCommerce, memoryStorage } from "@xevnox/commerce";
+import { type CheckoutInput, type Commerce, type CommerceError, createCommerce, memoryStorage } from "@xevnox/commerce";
 import { createAdmin } from "@xevnox/commerce/admin";
-import { type AppOptions, buildApp, createPool, createStore, migrate, type StoreOptions } from "@xevnox/commerce-server";
+import { type AppOptions, buildApp, createPool, createStore, migrate, type Permission, type StoreOptions } from "@xevnox/commerce-server";
 
 export const pool = createPool(process.env.TEST_DATABASE_URL ?? "postgres://xev:xev@127.0.0.1:5432/xevnox_test");
 export const address = { name: "Test", line1: "1 Street", city: "Lahore", postalCode: "54000", country: "PK" };
@@ -11,6 +12,26 @@ export const code = async (p: Promise<unknown>) =>
     () => "OK",
     (e: CommerceError) => e.code ?? e.message,
   );
+
+/** Every admin route in the source, with the permission it asks for. A new route is tested without anybody having to remember it. */
+export function adminRoutes(): { method: string; path: string; url: string; permission: Permission | undefined }[] {
+  return ["admin-routes", "admin-orders-routes", "admin-settings-routes"].flatMap((file) => {
+    const source = readFileSync(new URL(`../src/${file}.ts`, import.meta.url), "utf8");
+    const parts = source.split(/(?=\bapp\.(?:get|post|put|patch|delete)\()/).slice(1);
+    return parts.flatMap((part) => {
+      const [, method, path] = part.match(/^app\.(get|post|put|patch|delete)\(\s*"(\/v1\/admin[^"]*)"/) ?? [];
+      if (!method || !path) return [];
+      return [
+        {
+          method: method.toUpperCase(),
+          path,
+          url: path.replace(/:\w+/g, "x"),
+          permission: part.match(/authorize\(req, "([^"]+)"\)/)?.[1] as Permission | undefined,
+        },
+      ];
+    });
+  });
+}
 
 export async function setup(options: Omit<AppOptions, "pool"> = {}, store: StoreOptions = {}) {
   await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
@@ -40,13 +61,14 @@ export async function setup(options: Omit<AppOptions, "pool"> = {}, store: Store
       });
     },
     /** Buys through the public SDK with the mock provider and returns the order. */
-    async buy(c: Commerce, id: string, quantity = 1, extra: { couponCode?: string; email?: string } = {}) {
+    async buy(c: Commerce, id: string, quantity = 1, extra: Partial<CheckoutInput> = {}) {
       await c.cart.add(id, quantity);
       const checkout = await c.checkout.create({ email: "buyer@example.com", shippingAddress: address, shippingMethodId, ...extra });
       await c.payments.create({ checkoutId: checkout.id, provider: "mock" });
       await c.payments.mockComplete(checkout.id).catch(() => undefined); // zero-total checkouts have no mock payment
       const done = await c.payments.verify(checkout.id);
-      return admin.orders.get(done.order!.id);
+      const order = await admin.orders.get(done.order!.id);
+      return { ...order, paymentId: order.paymentId! };
     },
     stock: async (productId: string) =>
       (await pool.query("SELECT on_hand, reserved FROM variants WHERE product_id=$1", [productId])).rows[0] as {

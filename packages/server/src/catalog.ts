@@ -1,42 +1,55 @@
 import { z } from "zod";
+import { AVAILABLE } from "./cart.js";
 import { audit, many, newId, one, type Pool, type Q, tx } from "./db.js";
 import { fail } from "./errors.js";
 import { emit } from "./events.js";
+import { openStock } from "./inventory.js";
 
 const price = z.number().int().min(0).max(1_000_000_000);
+const size = z.number().int().min(1).max(100_000).nullable();
+const slug = z
+  .string()
+  .regex(/^[a-z0-9-]+$/)
+  .max(200);
+const variantFields = {
+  sku: z.string().min(1).max(64),
+  title: z.string().min(1).max(200),
+  options: z.record(z.string(), z.string()),
+  price,
+  compareAtPrice: price.nullable(),
+  weightGrams: z.number().int().min(0).max(1_000_000),
+  barcode: z.string().trim().min(1).max(64).nullable(),
+  lengthMm: size,
+  widthMm: size,
+  heightMm: size,
+};
 export const variantInput = z
   .object({
-    sku: z.string().min(1).max(64),
-    title: z.string().min(1).max(200),
-    options: z.record(z.string(), z.string()).default({}),
-    price,
+    ...variantFields,
+    options: variantFields.options.default({}),
     compareAtPrice: price.nullable().default(null),
-    weightGrams: z.number().int().min(0).max(1_000_000).default(0),
+    weightGrams: variantFields.weightGrams.default(0),
+    barcode: variantFields.barcode.default(null),
+    lengthMm: size.default(null),
+    widthMm: size.default(null),
+    heightMm: size.default(null),
     stock: z.number().int().min(0).max(1_000_000).default(0),
   })
   .strict();
 /** Stock is changed only through inventory adjustments, so every change leaves a transaction record. */
 export const variantPatch = z
-  .object({
-    sku: z.string().min(1).max(64),
-    title: z.string().min(1).max(200),
-    options: z.record(z.string(), z.string()),
-    price,
-    compareAtPrice: price.nullable(),
-    weightGrams: z.number().int().min(0).max(1_000_000),
-    active: z.boolean(),
-  })
+  .object({ ...variantFields, active: z.boolean() })
   .partial()
   .strict();
 const tag = z.string().regex(/^[a-z0-9-]{1,50}$/, "Tags use lowercase letters, digits and dashes");
+const status = z.enum(["draft", "active", "archived"]);
 export const productInput = z
   .object({
     title: z.string().min(1).max(200),
-    slug: z
-      .string()
-      .regex(/^[a-z0-9-]+$/)
-      .max(200),
+    slug,
     description: z.string().max(20_000).default(""),
+    /** physical goods have stock and are shipped. digital products are files. A gift_card variant is worth its price. */
+    kind: z.enum(["physical", "digital", "gift_card"]).default("physical"),
     category: z.string().max(100).nullable().default(null),
     tags: z.array(tag).max(50).default([]),
     attributes: z.record(z.string().max(100), z.string().max(500)).default({}),
@@ -44,56 +57,96 @@ export const productInput = z
       .array(z.url({ protocol: /^https?$/ }))
       .max(20)
       .default([]),
-    status: z.enum(["draft", "active", "archived"]).default("draft"),
+    featured: z.boolean().default(false),
+    seoTitle: z.string().max(200).nullable().default(null),
+    seoDescription: z.string().max(500).nullable().default(null),
+    taxClass: z
+      .string()
+      .regex(/^[a-z0-9-]{1,40}$/)
+      .default("standard"),
+    /** For your own use. Shown to staff and in webhooks, never to shoppers. */
+    metadata: z.record(z.string().max(100), z.string().max(1000)).default({}),
+    status: status.default("draft"),
     variants: z.array(variantInput).min(1).max(100),
   })
   .strict();
-export const productPatch = productInput.omit({ variants: true }).partial();
+export const productPatch = productInput.omit({ variants: true, kind: true }).partial();
 export const listQuery = z.object({
   category: z.string().optional(),
+  collection: z.string().optional(),
   tag: z.string().optional(),
   search: z.string().max(100).optional(),
+  kind: z.enum(["physical", "digital", "gift_card"]).optional(),
   minPrice: z.coerce.number().int().min(0).optional(),
   maxPrice: z.coerce.number().int().min(0).optional(),
   inStock: z.enum(["true", "false"]).optional(),
-  status: z.enum(["draft", "active", "archived"]).optional(),
-  sort: z.enum(["newest", "title", "price_asc", "price_desc"]).default("newest"),
+  featured: z.enum(["true", "false"]).optional(),
+  status: status.optional(),
+  /** Inside a collection the default is the order chosen by the store. */
+  sort: z.enum(["newest", "title", "price_asc", "price_desc", "rating", "manual"]).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   offset: z.coerce.number().int().min(0).default(0),
 });
 
-const select = (admin: boolean) => `SELECT p.id, p.title, p.slug, p.description, p.category, p.tags, p.attributes, p.images, p.status,
-  p.created_at AS "createdAt",
-  COALESCE((SELECT json_agg(json_build_object('id',v.id,'sku',v.sku,'title',v.title,'options',v.options,'price',v.price,
-    'compareAtPrice',v.compare_at_price,'weightGrams',v.weight_grams,'available',v.on_hand - v.reserved
-    ${admin ? ",'active',v.active,'onHand',v.on_hand,'reserved',v.reserved" : ""}) ORDER BY v.position, v.id)
-    FROM variants v WHERE v.store_id=p.store_id AND v.product_id=p.id ${admin ? "" : "AND v.active"}),'[]') AS variants
-  FROM products p`;
+const RATING = `(SELECT json_build_object('average', round(avg(r.rating),1)::float8, 'count', count(*)::int) FROM reviews r WHERE r.product_id=p.id AND r.status='approved')`;
+const select = (
+  admin: boolean,
+) => `SELECT p.id, p.title, p.slug, p.description, p.kind, p.category, p.tags, p.attributes, p.images, p.featured, p.seo_title AS "seoTitle", p.seo_description AS "seoDescription", p.status,
+  p.created_at AS "createdAt", ${RATING} AS rating, ${admin ? `p.tax_class AS "taxClass", p.metadata,` : ""}
+  COALESCE((SELECT json_agg(json_build_object('id',v.id,'sku',v.sku,'title',v.title,'options',v.options,'price',v.price,'compareAtPrice',v.compare_at_price,'weightGrams',v.weight_grams,'barcode',v.barcode,
+    'available',${AVAILABLE} ${
+      admin
+        ? `,'active',v.active,'onHand',v.on_hand,'reserved',v.reserved,'lengthMm',v.length_mm,'widthMm',v.width_mm,'heightMm',v.height_mm,
+    'files',(SELECT COALESCE(json_agg(json_build_object('id',f.id,'filename',f.filename,'size',f.size) ORDER BY f.filename),'[]') FROM digital_files f WHERE f.variant_id=v.id)`
+        : ""
+    }) ORDER BY v.position, v.id)
+    FROM variants v WHERE v.store_id=p.store_id AND v.product_id=p.id ${admin ? "" : "AND v.active"}),'[]') AS variants FROM products p`;
 
-export async function listProducts(q: Q, storeId: string, f: z.infer<typeof listQuery>, admin = false) {
+/** For an outside search service. It returns product ids, best match first; filters and visibility are still applied here. */
+export interface SearchProvider {
+  readonly name: string;
+  search(request: { storeId: string; query: string }): Promise<string[]>;
+}
+
+export async function listProducts(q: Q, storeId: string, f: z.infer<typeof listQuery>, admin = false, found?: string[]) {
   const params: unknown[] = [storeId];
   let where = " WHERE p.store_id=$1";
   if (!admin) where += " AND p.status='active'";
   else if (f.status) where += ` AND p.status=$${params.push(f.status)}`;
   if (f.category) where += ` AND p.category=$${params.push(f.category)}`;
+  if (f.kind) where += ` AND p.kind=$${params.push(f.kind)}`;
+  if (f.featured) where += ` AND p.featured=${f.featured === "true"}`;
   if (f.tag) where += ` AND p.tags @> ARRAY[$${params.push(f.tag)}]::text[]`;
-  // Every word must appear somewhere in the title, description, tags or category.
-  for (const word of (f.search ?? "").split(/\s+/).filter(Boolean).slice(0, 8)) {
-    const n = params.push(`%${word.replace(/[\\%_]/g, "\\$&")}%`);
-    where += ` AND (p.title ILIKE $${n} OR p.description ILIKE $${n} OR p.category ILIKE $${n} OR array_to_string(p.tags,' ') ILIKE $${n})`;
-  }
+  const collection = f.collection ? params.push(f.collection) : 0;
+  const inCollection = `FROM collection_products cp JOIN collections co ON co.id=cp.collection_id WHERE cp.product_id=p.id AND co.store_id=p.store_id AND (co.slug=$${collection} OR co.id=$${collection}) ${admin ? "" : "AND co.active"}`;
+  if (collection) where += ` AND EXISTS (SELECT 1 ${inCollection})`;
+  const ranked = found ? params.push(found) : 0;
+  if (ranked) where += ` AND p.id = ANY($${ranked})`;
+  // Every word must appear somewhere in the title, description, tags, category or a SKU.
+  else
+    for (const word of (f.search ?? "").split(/\s+/).filter(Boolean).slice(0, 8)) {
+      const n = params.push(`%${word.replace(/[\\%_]/g, "\\$&")}%`);
+      where += ` AND (p.title ILIKE $${n} OR p.description ILIKE $${n} OR p.category ILIKE $${n} OR array_to_string(p.tags,' ') ILIKE $${n} OR EXISTS (SELECT 1 FROM variants v WHERE v.product_id=p.id AND (v.sku ILIKE $${n} OR v.barcode ILIKE $${n})))`;
+    }
   const variantFilters: string[] = [];
   if (f.minPrice !== undefined) variantFilters.push(`v.price >= $${params.push(f.minPrice)}`);
   if (f.maxPrice !== undefined) variantFilters.push(`v.price <= $${params.push(f.maxPrice)}`);
-  if (f.inStock === "true") variantFilters.push("v.on_hand > v.reserved");
+  if (f.inStock === "true") variantFilters.push(`${AVAILABLE} > 0`);
   // All conditions must hold for the same variant: "in stock under 50" means one variant that is both.
   if (variantFilters.length)
     where += ` AND EXISTS (SELECT 1 FROM variants v WHERE v.product_id=p.id AND v.active AND ${variantFilters.join(" AND ")})`;
   const total = (await one(q, `SELECT count(*)::int AS n FROM products p${where}`, params)).n as number;
   const min = "(SELECT min(price) FROM variants v WHERE v.product_id=p.id AND v.active)";
-  const order = { newest: "p.created_at DESC", title: "p.title", price_asc: `${min} ASC NULLS LAST`, price_desc: `${min} DESC NULLS LAST` }[
-    f.sort
-  ];
+  const sort = f.sort ?? (ranked ? "found" : collection ? "manual" : "newest");
+  const order = {
+    newest: "p.created_at DESC",
+    title: "p.title",
+    price_asc: `${min} ASC NULLS LAST`,
+    price_desc: `${min} DESC NULLS LAST`,
+    found: `array_position($${ranked}::text[], p.id)`,
+    rating: "(SELECT avg(rating) FROM reviews r WHERE r.product_id=p.id AND r.status='approved') DESC NULLS LAST",
+    manual: collection ? `(SELECT min(cp.position) ${inCollection})` : "p.created_at DESC",
+  }[sort];
   const items = await many(
     q,
     `${select(admin)}${where} ORDER BY ${order}, p.id LIMIT $${params.push(f.limit)} OFFSET $${params.push(f.offset)}`,
@@ -107,43 +160,84 @@ export async function getProduct(q: Q, storeId: string, id: string, admin = fals
   if (!row || (!admin && row.status !== "active")) fail("PRODUCT_NOT_FOUND", "Product not found");
   return row;
 }
-export async function categories(q: Q, storeId: string) {
-  return many(
+/** Other products that share the most with this one: collections first, then the category, then tags. */
+export async function relatedProducts(q: Q, storeId: string, id: string, limit: number) {
+  const { id: self } = await getProduct(q, storeId, id);
+  const ids = await many(
+    q,
+    `SELECT id FROM (SELECT p.id, p.created_at, 3 * (SELECT count(*) FROM collection_products a JOIN collection_products b ON b.collection_id=a.collection_id AND b.product_id=me.id WHERE a.product_id=p.id)
+      + CASE WHEN p.category=me.category THEN 2 ELSE 0 END + cardinality(ARRAY(SELECT unnest(p.tags) INTERSECT SELECT unnest(me.tags))) AS score
+    FROM products p JOIN products me ON me.id=$2 WHERE p.store_id=$1 AND p.status='active' AND p.id<>me.id) x WHERE score > 0 ORDER BY score DESC, created_at DESC, id LIMIT $3`,
+    [storeId, self, limit],
+  );
+  if (!ids.length) return [];
+  return many(q, `${select(false)} WHERE p.store_id=$1 AND p.id = ANY($2) ORDER BY array_position($2::text[], p.id)`, [
+    storeId,
+    ids.map((r) => r.id),
+  ]);
+}
+export const categories = (q: Q, storeId: string) =>
+  many(
     q,
     "SELECT category AS name, count(*)::int AS products FROM products WHERE store_id=$1 AND status='active' AND category IS NOT NULL GROUP BY 1 ORDER BY 1",
     [storeId],
   );
-}
 
-async function insertVariant(q: Q, storeId: string, productId: string, v: z.infer<typeof variantInput>, position: number) {
+async function insertVariant(c: Q, storeId: string, productId: string, kind: string, v: z.infer<typeof variantInput>, position: number) {
   const id = newId("var");
-  await q.query(
-    `INSERT INTO variants (id,store_id,product_id,sku,title,options,price,compare_at_price,weight_grams,on_hand,position)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-    [id, storeId, productId, v.sku, v.title, v.options, v.price, v.compareAtPrice, v.weightGrams, v.stock, position],
+  await c.query(
+    `INSERT INTO variants (id,store_id,product_id,sku,title,options,price,compare_at_price,weight_grams,barcode,length_mm,width_mm,height_mm,position) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+    [
+      id,
+      storeId,
+      productId,
+      v.sku,
+      v.title,
+      v.options,
+      v.price,
+      v.compareAtPrice,
+      v.weightGrams,
+      v.barcode,
+      v.lengthMm,
+      v.widthMm,
+      v.heightMm,
+      position,
+    ],
   );
-  await q.query("INSERT INTO inventory_transactions (store_id,variant_id,delta,reason) VALUES ($1,$2,$3,'initial')", [
-    storeId,
-    id,
-    v.stock,
-  ]);
+  if (kind === "gift_card" && v.price < 1) fail("VALIDATION_ERROR", "A gift card needs a price: that is what it is worth");
+  if (kind === "physical") await openStock(c, storeId, id, v.stock);
 }
-
 export async function createProduct(pool: Pool, storeId: string, p: z.infer<typeof productInput>, actor = "system") {
   const id = newId("prod");
   return tx(pool, async (c) => {
     await c.query(
-      "INSERT INTO products (id,store_id,title,slug,description,category,images,status,tags,attributes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
-      [id, storeId, p.title, p.slug, p.description, p.category, JSON.stringify(p.images), p.status, p.tags, p.attributes],
+      `INSERT INTO products (id,store_id,title,slug,description,kind,category,images,status,tags,attributes,featured,seo_title,seo_description,tax_class,metadata) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+      [
+        id,
+        storeId,
+        p.title,
+        p.slug,
+        p.description,
+        p.kind,
+        p.category,
+        JSON.stringify(p.images),
+        p.status,
+        p.tags,
+        p.attributes,
+        p.featured,
+        p.seoTitle,
+        p.seoDescription,
+        p.taxClass,
+        p.metadata,
+      ],
     );
-    for (const [i, v] of p.variants.entries()) await insertVariant(c, storeId, id, v, i);
+    for (const [i, v] of p.variants.entries()) await insertVariant(c, storeId, id, p.kind, v, i);
     const product = await getProduct(c, storeId, id, true);
     await emit(c, storeId, "product.created", { product });
-    await audit(c, storeId, actor, "product.created", id);
+    await audit(c, storeId, actor, "product.created", id, { title: p.title });
     return product;
   });
 }
-
 async function changed(c: Q, storeId: string, productId: string, actor: string, data: object) {
   await c.query("UPDATE products SET updated_at=now() WHERE store_id=$1 AND id=$2", [storeId, productId]);
   const product = await getProduct(c, storeId, productId, true);
@@ -151,11 +245,27 @@ async function changed(c: Q, storeId: string, productId: string, actor: string, 
   await audit(c, storeId, actor, "product.updated", productId, data);
   return product;
 }
-async function requireProduct(c: Q, storeId: string, id: string) {
-  if (!(await one(c, "SELECT 1 FROM products WHERE store_id=$1 AND id=$2 FOR UPDATE", [storeId, id])))
-    fail("PRODUCT_NOT_FOUND", "Product not found");
+async function requireProduct(c: Q, storeId: string, id: string): Promise<{ kind: string }> {
+  return (
+    (await one(c, "SELECT kind FROM products WHERE store_id=$1 AND id=$2 FOR UPDATE", [storeId, id])) ??
+    fail("PRODUCT_NOT_FOUND", "Product not found")
+  );
 }
-
+const PRODUCT_COLUMN: Record<string, string> = {
+  title: "title",
+  slug: "slug",
+  description: "description",
+  category: "category",
+  tags: "tags",
+  attributes: "attributes",
+  images: "images",
+  featured: "featured",
+  seoTitle: "seo_title",
+  seoDescription: "seo_description",
+  taxClass: "tax_class",
+  metadata: "metadata",
+  status: "status",
+};
 export async function updateProduct(
   pool: Pool,
   storeId: string,
@@ -165,87 +275,164 @@ export async function updateProduct(
   actor = "system",
 ) {
   // Only fields the caller actually sent are written; schema defaults must not overwrite data.
-  const entries = sent.filter((k) => k in productPatch.shape).map((k) => [k, patch[k as keyof typeof patch]] as const);
+  const entries = sent
+    .filter((k) => k in productPatch.shape && k in PRODUCT_COLUMN)
+    .map((k) => [k, patch[k as keyof typeof patch]] as const);
   return tx(pool, async (c) => {
     await requireProduct(c, storeId, id);
     if (!entries.length) return getProduct(c, storeId, id, true);
-    const sets = entries.map(([k], i) => `${k}=$${i + 3}`).join(",");
-    await c.query(`UPDATE products SET ${sets} WHERE store_id=$1 AND id=$2`, [
-      storeId,
-      id,
-      ...entries.map(([k, v]) => (k === "images" ? JSON.stringify(v) : v)),
-    ]);
+    await c.query(
+      `UPDATE products SET ${entries.map(([k], i) => `${PRODUCT_COLUMN[k]}=$${i + 3}`).join(",")} WHERE store_id=$1 AND id=$2`,
+      [storeId, id, ...entries.map(([k, v]) => (k === "images" ? JSON.stringify(v) : v))],
+    );
     return changed(c, storeId, id, actor, { fields: entries.map(([k]) => k) });
+  });
+}
+/** Only for products nobody has bought. Everything else is archived, because orders and reports still need it. */
+export async function deleteProduct(pool: Pool, storeId: string, id: string, actor = "system") {
+  await tx(pool, async (c) => {
+    await requireProduct(c, storeId, id);
+    const ids = (await many(c, "SELECT id FROM variants WHERE store_id=$1 AND product_id=$2 ORDER BY id FOR UPDATE", [storeId, id])).map(
+      (v) => v.id as string,
+    );
+    const used = await one(
+      c,
+      `SELECT 1 FROM order_items WHERE store_id=$1 AND (product_id=$2 OR variant_id = ANY($3)) UNION ALL
+      SELECT 1 FROM checkouts k, jsonb_array_elements(k.lines) l WHERE k.store_id=$1 AND k.status IN ('pending','awaiting_payment') AND l->>'variantId' = ANY($3) LIMIT 1`,
+      [storeId, id, ids],
+    );
+    if (used) fail("CONFLICT", "This product has been ordered. Archive it instead, so that past orders stay complete.");
+    await c.query("DELETE FROM inventory_transactions WHERE store_id=$1 AND variant_id = ANY($2)", [storeId, ids]);
+    await c.query("DELETE FROM products WHERE store_id=$1 AND id=$2", [storeId, id]);
+    await audit(c, storeId, actor, "product.deleted", id);
+    await emit(c, storeId, "product.deleted", { productId: id });
   });
 }
 
 export async function addVariant(pool: Pool, storeId: string, productId: string, v: z.infer<typeof variantInput>, actor = "system") {
   return tx(pool, async (c) => {
-    await requireProduct(c, storeId, productId);
+    const { kind } = await requireProduct(c, storeId, productId);
     const { n } = await one(c, "SELECT count(*)::int AS n FROM variants WHERE store_id=$1 AND product_id=$2", [storeId, productId]);
     if (n >= 100) fail("VALIDATION_ERROR", "A product can have at most 100 variants");
-    await insertVariant(c, storeId, productId, v, n);
+    await insertVariant(c, storeId, productId, kind, v, n);
     return changed(c, storeId, productId, actor, { variantAdded: v.sku });
   });
 }
-const COLUMN = {
+const VARIANT_COLUMN = {
   sku: "sku",
   title: "title",
   options: "options",
   price: "price",
   compareAtPrice: "compare_at_price",
   weightGrams: "weight_grams",
+  barcode: "barcode",
+  lengthMm: "length_mm",
+  widthMm: "width_mm",
+  heightMm: "height_mm",
   active: "active",
 } as const;
 export async function updateVariant(pool: Pool, storeId: string, variantId: string, patch: z.infer<typeof variantPatch>, actor = "system") {
-  const entries = Object.entries(patch) as [keyof typeof COLUMN, unknown][];
+  const entries = Object.entries(patch) as [keyof typeof VARIANT_COLUMN, unknown][];
   return tx(pool, async (c) => {
     const row = await one(c, "SELECT product_id FROM variants WHERE store_id=$1 AND id=$2", [storeId, variantId]);
     if (!row) fail("INVALID_PRODUCT_VARIANT", "Variant not found");
     await requireProduct(c, storeId, row.product_id);
     if (!entries.length) return getProduct(c, storeId, row.product_id, true);
-    await c.query(`UPDATE variants SET ${entries.map(([k], i) => `${COLUMN[k]}=$${i + 3}`).join(",")} WHERE store_id=$1 AND id=$2`, [
-      storeId,
-      variantId,
-      ...entries.map(([, v]) => v),
-    ]);
+    await c.query(
+      `UPDATE variants SET ${entries.map(([k], i) => `${VARIANT_COLUMN[k]}=$${i + 3}`).join(",")} WHERE store_id=$1 AND id=$2`,
+      [storeId, variantId, ...entries.map(([, v]) => v)],
+    );
     return changed(c, storeId, row.product_id, actor, { variantId, ...patch });
   });
 }
 
-/** Records the movement and emits inventory.updated. The caller has already changed the variant row in this transaction. */
-export async function recordStock(
-  c: Q,
-  storeId: string,
-  variantId: string,
-  delta: number,
-  reason: string,
-  reference: string | null = null,
-) {
-  await c.query("INSERT INTO inventory_transactions (store_id,variant_id,delta,reason,reference) VALUES ($1,$2,$3,$4,$5)", [
-    storeId,
-    variantId,
-    delta,
-    reason,
-    reference,
-  ]);
-  const v = await one(
-    c,
-    `SELECT id AS "variantId", product_id AS "productId", sku, on_hand AS "onHand", reserved, on_hand - reserved AS available FROM variants WHERE store_id=$1 AND id=$2`,
-    [storeId, variantId],
+// ---- Collections ----
+export const collectionInput = z
+  .object({
+    title: z.string().min(1).max(200),
+    slug,
+    description: z.string().max(5000).default(""),
+    image: z
+      .url({ protocol: /^https?$/ })
+      .nullable()
+      .default(null),
+    active: z.boolean().default(true),
+    position: z.number().int().min(0).max(100_000).default(0),
+  })
+  .strict();
+export const collectionPatch = collectionInput.partial();
+export const listCollections = (q: Q, storeId: string, admin = false) =>
+  many(
+    q,
+    `SELECT c.id, c.slug, c.title, c.description, c.image, ${admin ? "c.active, c.position, (SELECT COALESCE(json_agg(product_id ORDER BY position, product_id),'[]') FROM collection_products x WHERE x.collection_id=c.id) AS \"productIds\"," : ""}
+    (SELECT count(*)::int FROM collection_products x JOIN products p ON p.id=x.product_id WHERE x.collection_id=c.id AND p.status='active') AS products FROM collections c WHERE c.store_id=$1 ${admin ? "" : "AND c.active"} ORDER BY c.position, c.title, c.id`,
+    [storeId],
   );
-  await emit(c, storeId, "inventory.updated", { ...v, delta, reason, reference });
-  return v;
-}
-export async function adjustStock(pool: Pool, storeId: string, variantId: string, delta: number, reason: string, actor = "system") {
-  return tx(pool, async (c) => {
-    const row = await one(c, "UPDATE variants SET on_hand=on_hand+$3 WHERE store_id=$1 AND id=$2 AND on_hand+$3 >= reserved RETURNING id", [
+export async function getCollection(q: Q, storeId: string, id: string) {
+  return (
+    (await one(q, "SELECT id, slug, title, description, image FROM collections WHERE store_id=$1 AND (id=$2 OR slug=$2) AND active", [
       storeId,
-      variantId,
-      delta,
+      id,
+    ])) ?? fail("NOT_FOUND", "Collection not found")
+  );
+}
+export async function createCollection(pool: Pool, storeId: string, b: z.infer<typeof collectionInput>, actor: string) {
+  const id = newId("col");
+  await tx(pool, async (c) => {
+    await c.query("INSERT INTO collections (id,store_id,slug,title,description,image,active,position) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)", [
+      id,
+      storeId,
+      b.slug,
+      b.title,
+      b.description,
+      b.image,
+      b.active,
+      b.position,
     ]);
-    if (!row) fail("INSUFFICIENT_STOCK", "Adjustment would drop stock below reservations, or variant does not exist");
-    await audit(c, storeId, actor, "inventory.adjusted", variantId, { delta, reason });
-    return recordStock(c, storeId, variantId, delta, reason);
+    await audit(c, storeId, actor, "collection.created", id, { title: b.title });
   });
+  return { id };
+}
+export async function updateCollection(
+  pool: Pool,
+  storeId: string,
+  id: string,
+  patch: z.infer<typeof collectionPatch>,
+  sent: string[],
+  actor: string,
+) {
+  const fields = sent.filter((k): k is keyof typeof patch => k in collectionPatch.shape);
+  await tx(pool, async (c) => {
+    if (!(await one(c, "SELECT 1 FROM collections WHERE store_id=$1 AND id=$2 FOR UPDATE", [storeId, id])))
+      fail("NOT_FOUND", "Collection not found");
+    // The names of the fields and of the columns are the same here, and they come from the schema above.
+    if (fields.length)
+      await c.query(`UPDATE collections SET ${fields.map((k, i) => `${k}=$${i + 3}`).join(",")} WHERE store_id=$1 AND id=$2`, [
+        storeId,
+        id,
+        ...fields.map((k) => patch[k]),
+      ]);
+    await audit(c, storeId, actor, "collection.updated", id, { fields });
+  });
+}
+/** Replaces the products of a collection. Their order here is the order in the shop. */
+export async function setCollectionProducts(pool: Pool, storeId: string, id: string, productIds: string[], actor: string) {
+  const unique = [...new Set(productIds)];
+  await tx(pool, async (c) => {
+    if (!(await one(c, "SELECT 1 FROM collections WHERE store_id=$1 AND id=$2 FOR UPDATE", [storeId, id])))
+      fail("NOT_FOUND", "Collection not found");
+    const known = (await one(c, "SELECT count(*)::int AS n FROM products WHERE store_id=$1 AND id = ANY($2)", [storeId, unique]))!.n;
+    if (known !== unique.length) fail("PRODUCT_NOT_FOUND", "One of these products does not exist");
+    await c.query("DELETE FROM collection_products WHERE collection_id=$1", [id]);
+    await c.query(
+      "INSERT INTO collection_products (store_id,collection_id,product_id,position) SELECT $1,$2,x.id,x.n FROM unnest($3::text[]) WITH ORDINALITY x(id,n)",
+      [storeId, id, unique],
+    );
+    await audit(c, storeId, actor, "collection.updated", id, { products: unique.length });
+  });
+}
+export async function deleteCollection(pool: Pool, storeId: string, id: string, actor: string) {
+  const res = await pool.query("DELETE FROM collections WHERE store_id=$1 AND id=$2", [storeId, id]);
+  if (!res.rowCount) fail("NOT_FOUND", "Collection not found");
+  await audit(pool, storeId, actor, "collection.deleted", id);
 }

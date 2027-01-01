@@ -1,15 +1,19 @@
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyError } from "fastify";
 import { ZodError } from "zod";
 import { adminRoutes } from "./admin-routes.js";
-import { one, type Pool, sha256 } from "./db.js";
+import { one, type Pool, pendingMigrations, sha256 } from "./db.js";
 import type { EmailProvider } from "./email.js";
 import { CommerceError, fail } from "./errors.js";
+import { clientKey } from "./limits.js";
+import { Metrics } from "./metrics.js";
 import { Payments } from "./payments.js";
 import { type CommercePlugin, PluginHost, type PluginLogger } from "./plugins.js";
 import { MockProvider, type PaymentProvider } from "./providers.js";
+import { Reconciliation } from "./reconciliation.js";
 import { header, param, type RouteContext } from "./routes.js";
 import { Shipping } from "./shipping.js";
 import { mediaType, type StorageProvider } from "./storage.js";
@@ -23,6 +27,8 @@ export interface AppOptions {
   providers?: PaymentProvider[];
   email?: EmailProvider;
   storage?: StorageProvider;
+  /** The address under which the internet reaches this API. Needed for download links and for payment pages that send the customer back. */
+  publicUrl?: string;
   /** Only accepted when NODE_ENV is explicitly "development" or "test": anyone holding a checkout token could mark it paid. */
   enableMock?: boolean;
   corsOrigins?: string[];
@@ -32,6 +38,10 @@ export interface AppOptions {
   trustProxy?: boolean | number | string;
   /** Lets webhooks reach http and private addresses. Development and tests only. */
   allowPrivateWebhooks?: boolean;
+  /** Turns on GET /metrics for whoever sends this token. */
+  metricsToken?: string;
+  /** Called for every unexpected error, for example to forward it to an error tracker. It receives no request body and no headers. */
+  onError?: (error: unknown, info: { requestId: string; method: string; route: string } | { job: string }) => void;
   logger?: boolean;
 }
 
@@ -43,8 +53,11 @@ const SECRET_HEADERS = [
   "x-customer-token",
   "x-cart-token",
   "x-checkout-token",
+  "x-order-token",
   "x-admin-token",
   "idempotency-key",
+  "stripe-signature",
+  "cookie",
 ];
 
 export async function buildApp(o: AppOptions) {
@@ -52,52 +65,107 @@ export async function buildApp(o: AppOptions) {
   const developing = process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";
   if (o.enableMock && !developing) throw new Error('Mock payments need NODE_ENV to be "development" or "test"');
   if (o.allowPrivateWebhooks && !developing) throw new Error('Private webhook addresses need NODE_ENV to be "development" or "test"');
+  if (o.metricsToken !== undefined && o.metricsToken.length < 16) throw new Error("The metrics token needs at least 16 characters");
 
   const app = Fastify({
     bodyLimit: 256 * 1024,
+    requestTimeout: 30_000,
+    genReqId: () => randomUUID(),
     trustProxy: typeof o.trustProxy === "number" ? trustHops(o.trustProxy) : (o.trustProxy ?? false),
-    logger: o.logger ? { redact: SECRET_HEADERS.map((h) => `req.headers["${h}"]`) } : false,
+    // Download links carry their token in the address, so the address is cut before it is logged.
+    logger: o.logger
+      ? {
+          redact: SECRET_HEADERS.map((h) => `req.headers["${h}"]`),
+          serializers: {
+            req: (r) => ({ method: r.method, url: r.url.replace(/(\/v1\/downloads\/)[^/?]+/, "$1...").split("?")[0], ip: r.ip }),
+          },
+        }
+      : false,
   });
-  const pluginLogger: PluginLogger = o.logger
+  const logger: PluginLogger = o.logger
     ? { info: (m) => app.log.info(m), warn: (m) => app.log.warn(m), error: (m) => app.log.error(m) }
     : console;
-  const plugins = new PluginHost(pluginLogger);
+  const log = (m: string) => logger.error(m);
+  const plugins = new PluginHost(logger);
   plugins.payments.push(...(o.providers ?? []));
   plugins.email = o.email;
   plugins.storage = o.storage;
   await plugins.load(o.plugins ?? []);
 
   const mock = o.enableMock ? new MockProvider(pool) : undefined;
-  const payments = new Payments(pool, [...plugins.payments, ...(mock ? [mock] : [])]);
-  const shipping = new Shipping(plugins.shipping, (m) => pluginLogger.error(m));
+  const disabled = (storeId: string) => plugins.disabledProviders(pool, storeId);
+  const payments = new Payments(pool, [...plugins.payments, ...(mock ? [mock] : [])], { publicUrl: o.publicUrl, disabled, log });
+  const reconciliation = new Reconciliation(pool, payments, log);
+  const shipping = new Shipping(plugins.shipping, disabled, log);
+
+  // Counted in memory and written once a minute, so counting costs no query per request.
+  const usage = new Map<string, number>();
+  const flushUsage = async () => {
+    for (const [storeId, n] of [...usage]) {
+      usage.delete(storeId);
+      await pool.query(
+        "INSERT INTO store_usage VALUES ($1, current_date, $2) ON CONFLICT (store_id,day) DO UPDATE SET requests=store_usage.requests+EXCLUDED.requests",
+        [storeId, n],
+      );
+    }
+  };
   const worker = createWorker({
     pool,
     payments,
+    reconciliation,
     plugins,
+    flushUsage,
     webhooks: { allowPrivate: o.allowPrivateWebhooks },
-    log: (e) => pluginLogger.error((e as Error)?.stack ?? String(e)),
+    log: (e) => {
+      log((e as Error)?.stack ?? String(e));
+      o.onError?.(e, { job: "worker" });
+    },
   });
+  const metrics = o.metricsToken ? new Metrics(pool) : undefined;
 
   await app.register(helmet, {
     contentSecurityPolicy: { directives: { "img-src": ["'self'", "data:", "https:", "http:"], "upgrade-insecure-requests": null } },
   });
-  await app.register(cors, { origin: o.corsOrigins ?? false, methods: ["GET", "POST", "PUT", "PATCH", "DELETE"] });
-  await app.register(rateLimit, { max: o.rateLimitMax ?? 300, timeWindow: "1 minute" });
+  await app.register(cors, {
+    origin: o.corsOrigins ?? false,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+    exposedHeaders: ["x-request-id", "content-disposition"],
+    maxAge: 600,
+  });
+  await app.register(rateLimit, { max: o.rateLimitMax ?? 300, timeWindow: "1 minute", keyGenerator: (req) => clientKey(req.ip) });
+  app.addHook("onRequest", async (req, reply) => {
+    reply.header("x-request-id", req.id);
+  });
+  if (metrics)
+    app.addHook("onResponse", async (req, reply) =>
+      metrics.observe(req.method, req.routeOptions.url ?? "unknown", reply.statusCode, reply.elapsedTime / 1000),
+    );
+
   // Keep the exact bytes: webhook signatures are computed over the raw body.
+  const fromProvider = (url: string) => url.startsWith("/webhooks/") || url.startsWith("/payments/");
   app.addContentTypeParser("application/json", { parseAs: "buffer" }, (req, body, done) => {
     (req as unknown as { rawBody: Buffer }).rawBody = body as Buffer;
-    if (req.url.startsWith("/webhooks/") || !body.length) return done(null, undefined);
+    if (fromProvider(req.url) || !body.length) return done(null, undefined);
     try {
-      done(null, JSON.parse(body.toString()));
+      const text = body.toString();
+      if (text.includes('"__proto__"')) throw new Error("not allowed");
+      done(null, JSON.parse(text));
     } catch {
       done(new CommerceError("VALIDATION_ERROR", "Invalid JSON"));
     }
   });
-  app.addContentTypeParser(/^image\//, { parseAs: "buffer" }, (_req, body, done) => done(null, body));
+  app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "buffer" }, (req, body, done) => {
+    if (!fromProvider(req.url)) return done(new CommerceError("VALIDATION_ERROR", "Send JSON"));
+    (req as unknown as { rawBody: Buffer }).rawBody = body as Buffer;
+    done(null, undefined);
+  });
+  for (const type of [/^image\//, "application/octet-stream"])
+    app.addContentTypeParser(type, { parseAs: "buffer" }, (_req, body, done) => done(null, body));
   app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: { code: "NOT_FOUND", message: "Unknown route" } }));
   app.setErrorHandler((error: FastifyError | CommerceError | ZodError, request, reply) => {
     let e: CommerceError;
     const status = (error as FastifyError).statusCode ?? 500;
+    const code = (error as { code?: string }).code;
     if (error instanceof CommerceError) e = error;
     else if (error instanceof ZodError)
       e = new CommerceError(
@@ -105,23 +173,47 @@ export async function buildApp(o: AppOptions) {
         "Invalid input",
         error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
       );
-    else if (error.code === "23505") e = new CommerceError("CONFLICT", "A record with these values already exists");
+    else if (code === "23505") e = new CommerceError("CONFLICT", "A record with these values already exists");
+    else if (code === "40P01" || code === "40001")
+      e = new CommerceError("CONFLICT", "Too many changes at the same moment, please try again");
     else if (status === 429) e = new CommerceError("RATE_LIMITED", "Too many requests");
     else if (status >= 400 && status < 500)
       e = new CommerceError("VALIDATION_ERROR", status === 413 ? "Request body is too large" : "Bad request");
     else {
       request.log.error(error);
-      e = new CommerceError("INTERNAL_ERROR", "Something went wrong");
+      if (!o.logger) log((error as Error).stack ?? String(error));
+      o.onError?.(error, { requestId: request.id, method: request.method, route: request.routeOptions.url ?? "unknown" });
+      // No details leave the server. The id leads from a customer's message to the log line.
+      const busy = /timeout exceeded when trying to connect|ECONNREFUSED|Connection terminated/.test((error as Error).message ?? "");
+      e = new CommerceError(
+        busy ? "UNAVAILABLE" : "INTERNAL_ERROR",
+        busy ? "The service is busy, please try again in a moment" : "Something went wrong",
+        { requestId: request.id },
+      );
     }
     reply.status(e.status).send({ error: { code: e.code, message: e.message, details: e.details } });
   });
 
-  app.get("/health", async () => {
-    await pool.query("SELECT 1");
+  // ---- Operations ----
+  const open = { config: { rateLimit: false as const } };
+  app.get("/health/live", open, async () => ({ status: "ok" }));
+  const ready = async () => {
+    const missing = await pendingMigrations(pool);
+    if (missing.length) fail("UNAVAILABLE", "Database migrations are missing", { missing });
     return { status: "ok" };
-  });
+  };
+  app.get("/health/ready", open, ready);
+  app.get("/health", open, ready);
+  if (metrics) {
+    const expected = Buffer.from(sha256(o.metricsToken!));
+    app.get("/metrics", open, async (req, reply) => {
+      const given = Buffer.from(sha256(header(req, "authorization").replace(/^Bearer /, "")));
+      if (!timingSafeEqual(given, expected)) fail("UNAUTHORIZED", "Send the metrics token as a bearer token");
+      return reply.type("text/plain; version=0.0.4; charset=utf-8").send(await metrics.text(worker));
+    });
+  }
   if (plugins.storage?.read) {
-    app.get("/media/:key", { config: { rateLimit: false } }, async (req, reply) => {
+    app.get("/media/:key", open, async (req, reply) => {
       const key = param(req, "key");
       const body = (await plugins.storage!.read!(key)) ?? fail("NOT_FOUND", "Image not found");
       // Storefronts run on other origins and must be able to show these images.
@@ -137,25 +229,34 @@ export async function buildApp(o: AppOptions) {
     app,
     pool,
     payments,
+    reconciliation,
     plugins,
     shipping,
     mock,
+    log,
     allowPrivateWebhooks: o.allowPrivateWebhooks ?? false,
     strict: {
       config: { rateLimit: { max: Math.min(o.rateLimitMax === undefined ? 20 : o.rateLimitMax, 10_000), timeWindow: "1 minute" } },
     },
     async auth(req) {
-      const row = await one(pool, "SELECT store_id FROM api_keys WHERE key_hash=$1 AND revoked_at IS NULL", [
-        sha256(header(req, "x-api-key")),
-      ]);
-      return row?.store_id ?? fail("UNAUTHORIZED", "Invalid API key");
+      const row = await one(
+        pool,
+        "SELECT k.store_id, s.status FROM api_keys k JOIN stores s ON s.id=k.store_id WHERE k.key_hash=$1 AND k.revoked_at IS NULL",
+        [sha256(header(req, "x-api-key"))],
+      );
+      if (!row) fail("UNAUTHORIZED", "Invalid API key");
+      if (row.status === "suspended") fail("STORE_SUSPENDED", "This store is not available at the moment");
+      usage.set(row.store_id, (usage.get(row.store_id) ?? 0) + 1);
+      return row.store_id;
     },
   };
   storefrontRoutes(context);
   await adminRoutes(context);
   app.addHook("onClose", async () => {
     await worker.stop();
+    await flushUsage().catch(log);
+    metrics?.close();
     await plugins.close();
   });
-  return { app, payments, plugins, worker };
+  return { app, payments, reconciliation, plugins, worker };
 }

@@ -1,28 +1,59 @@
+import { z } from "zod";
 import { DUMMY_HASH, hashPassword, verifyPassword } from "./customers.js";
 import { audit, many, newId, newToken, one, type Pool, type Q, sha256, tx } from "./db.js";
 import { fail } from "./errors.js";
 
+/** Roles that always exist. A store can add its own, see createRole. */
 export const ROLES = ["owner", "manager", "support"] as const;
 export type Role = (typeof ROLES)[number];
-export type Permission =
-  | "catalog:read"
-  | "catalog:write"
-  | "orders:read"
-  | "orders:fulfil"
-  | "orders:cancel"
-  | "refunds:write"
-  | "customers:read"
-  | "discounts:write"
-  | "analytics:read"
-  | "settings:write"
-  | "webhooks:write"
-  | "staff:write"
-  | "keys:write"
-  | "audit:read";
+export const PERMISSION_LIST = [
+  "catalog:read",
+  "catalog:write",
+  "orders:read",
+  "orders:fulfil",
+  "orders:cancel",
+  "returns:write",
+  "payments:read",
+  "payments:write",
+  "refunds:write",
+  "gift_cards:read",
+  "gift_cards:write",
+  "customers:read",
+  "customers:write",
+  "reviews:write",
+  "discounts:write",
+  "analytics:read",
+  "settings:write",
+  "plugins:write",
+  "webhooks:write",
+  "staff:write",
+  "keys:write",
+  "audit:read",
+] as const;
+export type Permission = (typeof PERMISSION_LIST)[number];
 
-const support: Permission[] = ["catalog:read", "orders:read", "orders:fulfil", "customers:read"];
-const manager: Permission[] = [...support, "catalog:write", "orders:cancel", "refunds:write", "discounts:write", "analytics:read"];
-const owner: Permission[] = [...manager, "settings:write", "webhooks:write", "staff:write", "keys:write", "audit:read"];
+const support: Permission[] = [
+  "catalog:read",
+  "orders:read",
+  "orders:fulfil",
+  "returns:write",
+  "payments:read",
+  "gift_cards:read",
+  "customers:read",
+  "reviews:write",
+];
+const manager: Permission[] = [
+  ...support,
+  "catalog:write",
+  "orders:cancel",
+  "payments:write",
+  "refunds:write",
+  "gift_cards:write",
+  "customers:write",
+  "discounts:write",
+  "analytics:read",
+];
+const owner: Permission[] = [...PERMISSION_LIST];
 export const PERMISSIONS: Record<Role | "secret_key", readonly Permission[]> = {
   owner,
   manager,
@@ -31,20 +62,83 @@ export const PERMISSIONS: Record<Role | "secret_key", readonly Permission[]> = {
   secret_key: owner.filter((p) => p !== "staff:write" && p !== "keys:write"),
 };
 export const can = (role: Role | "secret_key", permission: Permission): boolean => PERMISSIONS[role].includes(permission);
+const isBuiltIn = (role: string): role is Role => (ROLES as readonly string[]).includes(role);
 
+// ---- Roles ----
+/** Undefined when the store has no such role. */
+export async function rolePermissions(q: Q, storeId: string, role: string): Promise<readonly Permission[] | undefined> {
+  if (isBuiltIn(role)) return PERMISSIONS[role];
+  return (await one(q, "SELECT permissions FROM staff_roles WHERE store_id=$1 AND name=$2", [storeId, role]))?.permissions;
+}
+export const roleInput = z
+  .object({
+    name: z
+      .string()
+      .regex(/^[a-z][a-z0-9-]{1,39}$/, "Use lowercase letters, digits and dashes")
+      .refine((n) => !isBuiltIn(n) && n !== "secret_key", "This name is taken"),
+    permissions: z.array(z.enum(PERMISSION_LIST)).min(1),
+  })
+  .strict();
+export async function listRoles(q: Q, storeId: string) {
+  const own = await many(
+    q,
+    "SELECT name, permissions, (SELECT count(*)::int FROM admin_users u WHERE u.store_id=r.store_id AND u.role=r.name) AS members FROM staff_roles r WHERE store_id=$1 ORDER BY name",
+    [storeId],
+  );
+  return [
+    ...ROLES.map((name) => ({ name: name as string, permissions: PERMISSIONS[name], builtIn: true })),
+    ...own.map((r) => ({ ...r, builtIn: false })),
+  ];
+}
+/** Nobody can hand out a right they do not have themselves. Without this, "may manage staff" would mean "may become owner". */
+function assertCovers(actor: readonly Permission[], needed: readonly Permission[]) {
+  const missing = needed.filter((p) => !actor.includes(p));
+  if (missing.length) fail("FORBIDDEN", `You cannot grant rights you do not have: ${missing.join(", ")}`);
+}
+export async function saveRole(
+  pool: Pool,
+  storeId: string,
+  input: z.infer<typeof roleInput>,
+  actor: { name: string; permissions: readonly Permission[] },
+) {
+  await tx(pool, async (c) => {
+    const before = await one(c, "SELECT permissions FROM staff_roles WHERE store_id=$1 AND name=$2 FOR UPDATE", [storeId, input.name]);
+    assertCovers(actor.permissions, [...input.permissions, ...(before?.permissions ?? [])]);
+    await c.query(
+      "INSERT INTO staff_roles (store_id,name,permissions) VALUES ($1,$2,$3) ON CONFLICT (store_id,name) DO UPDATE SET permissions=EXCLUDED.permissions",
+      [storeId, input.name, [...new Set(input.permissions)]],
+    );
+    await audit(c, storeId, actor.name, before ? "role.updated" : "role.created", input.name, {
+      permissions: input.permissions,
+      before: before?.permissions,
+    });
+  });
+}
+export async function deleteRole(pool: Pool, storeId: string, name: string, actor: string) {
+  await tx(pool, async (c) => {
+    if (await one(c, "SELECT 1 FROM admin_users WHERE store_id=$1 AND role=$2", [storeId, name]))
+      fail("CONFLICT", "Give the people with this role another one first");
+    const res = await c.query("DELETE FROM staff_roles WHERE store_id=$1 AND name=$2", [storeId, name]);
+    if (!res.rowCount) fail("NOT_FOUND", "Role not found");
+    await audit(c, storeId, actor, "role.deleted", name);
+  });
+}
+
+// ---- People ----
 function assertPassword(password: string) {
   if (password.length < 12) fail("VALIDATION_ERROR", "Staff passwords need at least 12 characters");
 }
-
 export async function createAdminUser(
   pool: Pool,
   storeId: string,
   email: string,
   password: string,
-  role: Role = "owner",
-  actor = "system",
+  role = "owner",
+  actor: string | { name: string; permissions: readonly Permission[] } = "system",
 ) {
   assertPassword(password);
+  const needed = (await rolePermissions(pool, storeId, role)) ?? fail("VALIDATION_ERROR", `There is no role "${role}"`);
+  if (typeof actor === "object") assertCovers(actor.permissions, needed);
   const id = newId("adm");
   const passwordHash = await hashPassword(password);
   await tx(pool, async (c) => {
@@ -55,7 +149,7 @@ export async function createAdminUser(
       passwordHash,
       role,
     ]);
-    await audit(c, storeId, actor, "staff.created", id, { email: email.toLowerCase(), role });
+    await audit(c, storeId, typeof actor === "object" ? actor.name : actor, "staff.created", id, { email: email.toLowerCase(), role });
   });
   return id;
 }
@@ -72,16 +166,19 @@ export interface StaffSession {
   storeId: string;
   id: string;
   email: string;
-  role: Role;
+  role: string;
+  permissions: readonly Permission[];
 }
 export async function staffSession(q: Q, token: string): Promise<StaffSession> {
   const row = await one(
     q,
-    `SELECT u.store_id AS "storeId", u.id, u.email, u.role FROM admin_sessions s JOIN admin_users u ON u.store_id=s.store_id AND u.id=s.admin_id
-    WHERE s.token_hash=$1 AND s.expires_at > now()`,
+    `SELECT u.store_id AS "storeId", u.id, u.email, u.role, r.permissions FROM admin_sessions s JOIN admin_users u ON u.store_id=s.store_id AND u.id=s.admin_id
+    LEFT JOIN staff_roles r ON r.store_id=u.store_id AND r.name=u.role WHERE s.token_hash=$1 AND s.expires_at > now()`,
     [sha256(token)],
   );
-  return (row as StaffSession | undefined) ?? fail("UNAUTHORIZED", "Session is invalid or expired");
+  if (!row) fail("UNAUTHORIZED", "Session is invalid or expired");
+  const role = row.role as string;
+  return { ...row, permissions: isBuiltIn(role) ? PERMISSIONS[role] : (row.permissions ?? []) };
 }
 export async function changeStaffPassword(pool: Pool, s: StaffSession, token: string, current: string, next: string) {
   assertPassword(next);
@@ -98,16 +195,24 @@ export const listStaff = (q: Q, storeId: string) =>
   many(q, `SELECT id, email, role, created_at AS "createdAt" FROM admin_users WHERE store_id=$1 ORDER BY created_at`, [storeId]);
 
 /** role null removes the person. Either way they are signed out at once, and a store always keeps one owner. */
-export async function changeStaff(pool: Pool, storeId: string, id: string, role: Role | null, actor: string) {
+export async function changeStaff(
+  pool: Pool,
+  storeId: string,
+  id: string,
+  role: string | null,
+  actor: { name: string; permissions: readonly Permission[] },
+) {
   await tx(pool, async (c) => {
     // Locking every row of the store stops two owners from demoting each other at the same moment.
     const all = await many(c, "SELECT id, role FROM admin_users WHERE store_id=$1 ORDER BY id FOR UPDATE", [storeId]);
     const target = all.find((u) => u.id === id) ?? fail("NOT_FOUND", "Staff member not found");
+    const next = role ? ((await rolePermissions(c, storeId, role)) ?? fail("VALIDATION_ERROR", `There is no role "${role}"`)) : [];
+    assertCovers(actor.permissions, [...next, ...((await rolePermissions(c, storeId, target.role)) ?? [])]);
     if (target.role === "owner" && role !== "owner" && all.filter((u) => u.role === "owner").length === 1)
       fail("CONFLICT", "A store needs at least one owner");
     if (role) await c.query("UPDATE admin_users SET role=$2 WHERE id=$1", [id, role]);
     else await c.query("DELETE FROM admin_users WHERE id=$1", [id]);
     await c.query("DELETE FROM admin_sessions WHERE admin_id=$1", [id]);
-    await audit(c, storeId, actor, role ? "staff.role_changed" : "staff.removed", id, role ? { from: target.role, to: role } : {});
+    await audit(c, storeId, actor.name, role ? "staff.role_changed" : "staff.removed", id, role ? { from: target.role, to: role } : {});
   });
 }

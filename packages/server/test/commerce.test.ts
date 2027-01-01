@@ -2,7 +2,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { formatMoney, memoryStorage } from "@xevnox/commerce";
-import { bestPromotion, computeTotals, diskStorage, type Promotion } from "@xevnox/commerce-server";
+import { bestPromotions, computeTotals, diskStorage, type Promotion } from "@xevnox/commerce-server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { address, code, type Env, pool, setup } from "./helpers.js";
 
@@ -224,13 +224,20 @@ describe("promotions", () => {
     expect(() => computeTotals({ lines, coupon: promo({ category: "socks", minSubtotal: 600 }) })).toThrow("minimum");
     expect(() => computeTotals({ lines, coupon: promo({ startsAt: new Date(Date.now() + 1000) }) })).toThrow("not active");
   });
-  it("applies the single best promotion and never stacks", () => {
+  it("applies the single best promotion, and combines only those that allow it", () => {
     const [small, big] = [promo({ value: 10 }), promo({ value: 30 })];
-    expect(bestPromotion({ lines }, small, [big]).promotion).toBe(big);
-    expect(bestPromotion({ lines }, big, [small]).promotion).toBe(big);
-    expect(bestPromotion({ lines }, small, [promo({ value: 10 })]).promotion).toBe(small);
-    expect(bestPromotion({ lines }, null, [promo({ category: "hats" })]).promotion).toBeNull();
-    expect(() => bestPromotion({ lines }, promo({ active: false }), [big])).toThrow("not active");
+    const best = (coupon: Promotion | null, automatic: Promotion[]) => bestPromotions({ lines }, coupon, automatic);
+    expect(best(small, [big]).promotions).toEqual([big]);
+    expect(best(big, [small]).promotions).toEqual([big]);
+    expect(best(small, [promo({ value: 10 })]).promotions[0]).toBe(small);
+    expect(best(null, [promo({ category: "hats" })]).promotions).toEqual([]);
+    expect(() => best(promo({ active: false }), [big])).toThrow("not active");
+    // 2500: first 10% (250), then 500 off what is left.
+    const [a, b] = [promo({ value: 10, combinable: true }), promo({ type: "fixed", value: 500, combinable: true })];
+    expect(best(a, [b]).result).toMatchObject({ discount: 750, total: 1750 });
+    expect(best(a, [promo({ type: "fixed", value: 500 })]).result.discount).toBe(500);
+    // A strong promotion that stands alone still wins over a weak combination.
+    expect(best(a, [b, promo({ value: 50 })]).result.discount).toBe(1250);
   });
   it("enforces per-customer limits and expiry through the API", async () => {
     await env.admin.discounts.create({ code: "ONEEACH", type: "fixed", value: 100, perCustomerLimit: 1 });

@@ -1,9 +1,13 @@
 import type pg from "pg";
+import { z } from "zod";
 import { many, newId, newToken, one, type Pool, type Q, sha256, tx } from "./db.js";
 import { CommerceError, fail } from "./errors.js";
-import { bestPromotion, type PriceLine, type Promotion, type Totals } from "./pricing.js";
-import type { Shipping, ShippingOption, ShippingRequest } from "./shipping.js";
+import { emit } from "./events.js";
+import { findCards, previewCards } from "./gift-cards.js";
+import { bestPromotions, type Calculation, type PriceLine, type Promotion, type TaxRate } from "./pricing.js";
+import type { Destination, Shipping, ShippingOption, ShippingRequest } from "./shipping.js";
 import { storeMethods } from "./shipping.js";
+import { providerTaxRates, storeTaxRates, type TaxProvider } from "./tax.js";
 
 /** Proof that the caller may use a cart: its secret token, or the session of the customer who owns it. */
 export interface CartAccess {
@@ -49,6 +53,7 @@ export async function requireCart(q: Q, storeId: string, cartId: string, access:
   return row as { id: string; customer_id: string | null };
 }
 
+export type ProductKind = "physical" | "digital" | "gift_card";
 export interface CartLine extends PriceLine {
   id: string;
   variantId: string;
@@ -61,55 +66,102 @@ export interface CartLine extends PriceLine {
   available: number;
   weightGrams: number;
   status: string;
+  kind: ProductKind;
+  metadata: Record<string, string>;
+  lengthMm: number | null;
+  widthMm: number | null;
+  heightMm: number | null;
 }
+/** Files and gift cards never run out. */
+export const AVAILABLE = "CASE WHEN p.kind='physical' THEN v.on_hand - v.reserved ELSE 999999 END";
 export async function cartLines(q: Q, storeId: string, cartId: string): Promise<CartLine[]> {
   return many<CartLine>(
     q,
-    `SELECT i.id, v.id AS "variantId", p.id AS "productId", p.slug, p.images->>0 AS image, v.sku, p.title, v.title AS "variantTitle", v.price AS "unitPrice",
-      i.quantity, v.on_hand - v.reserved AS available, v.weight_grams AS "weightGrams", p.category, p.tags, CASE WHEN v.active THEN p.status ELSE 'archived' END AS status
-    FROM cart_items i JOIN variants v ON v.store_id=i.store_id AND v.id=i.variant_id
-    JOIN products p ON p.store_id=v.store_id AND p.id=v.product_id
-    WHERE i.store_id=$1 AND i.cart_id=$2 ORDER BY v.sku`,
+    `SELECT i.id, i.metadata, v.id AS "variantId", p.id AS "productId", p.slug, p.images->>0 AS image, v.sku, p.title, v.title AS "variantTitle", v.price AS "unitPrice",
+      i.quantity, ${AVAILABLE} AS available, CASE WHEN p.kind='physical' THEN v.weight_grams ELSE 0 END AS "weightGrams", v.length_mm AS "lengthMm", v.width_mm AS "widthMm", v.height_mm AS "heightMm",
+      p.category, p.tags, p.kind, p.kind='gift_card' AS plain, p.tax_class AS "taxClass", CASE WHEN v.active THEN p.status ELSE 'archived' END AS status
+    FROM cart_items i JOIN variants v ON v.store_id=i.store_id AND v.id=i.variant_id JOIN products p ON p.store_id=v.store_id AND p.id=v.product_id
+    WHERE i.store_id=$1 AND i.cart_id=$2 ORDER BY v.sku, i.id`,
     [storeId, cartId],
   );
 }
-const publicLine = ({ category: _c, tags: _t, weightGrams: _w, status, available, ...l }: CartLine) => ({
-  ...l,
-  available: status === "active" ? available : 0,
-  purchasable: status === "active" && available >= l.quantity,
-});
+/** The same variant can be on two lines, for example with different engravings. Stock has to cover both. */
+const wanted = (lines: CartLine[]) => {
+  const total = new Map<string, number>();
+  for (const l of lines) total.set(l.variantId, (total.get(l.variantId) ?? 0) + l.quantity);
+  return total;
+};
 export async function readCart(q: Q, storeId: string, cartId: string) {
   const lines = await cartLines(q, storeId, cartId);
+  const total = wanted(lines);
   const { currency } = await one(q, "SELECT currency FROM stores WHERE id=$1", [storeId]);
-  return { id: cartId, currency, items: lines.map(publicLine), subtotal: lines.reduce((n, l) => n + l.unitPrice * l.quantity, 0) };
+  return {
+    id: cartId,
+    currency,
+    requiresShipping: lines.some((l) => l.kind === "physical"),
+    items: lines.map((l) => ({
+      id: l.id,
+      variantId: l.variantId,
+      productId: l.productId,
+      slug: l.slug,
+      image: l.image,
+      sku: l.sku,
+      title: l.title,
+      variantTitle: l.variantTitle,
+      kind: l.kind,
+      metadata: l.metadata,
+      unitPrice: l.unitPrice,
+      quantity: l.quantity,
+      available: l.status === "active" ? l.available : 0,
+      purchasable: l.status === "active" && l.available >= total.get(l.variantId)!,
+    })),
+    subtotal: lines.reduce((n, l) => n + l.unitPrice * l.quantity, 0),
+  };
 }
 
-async function assertAvailable(c: pg.PoolClient, storeId: string, variantId: string, quantity: number) {
+/** Details of one line, such as an engraving. Sent along to the order, never used for prices. */
+export const itemMetadata = z
+  .record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/, "Use letters, digits, dashes and underscores"), z.string().max(500))
+  .refine((m) => Object.keys(m).length <= 10, "At most 10 fields");
+const giftRecipient = z
+  .object({ recipientEmail: z.email().optional(), recipientName: z.string().max(200).optional(), message: z.string().max(500).optional() })
+  .strict();
+
+async function requireSellable(c: pg.PoolClient, storeId: string, variantId: string): Promise<{ available: number; kind: ProductKind }> {
   const v = await one(
     c,
-    `SELECT v.on_hand - v.reserved AS available, v.active, p.status FROM variants v JOIN products p ON p.id=v.product_id
-    WHERE v.store_id=$1 AND v.id=$2`,
+    `SELECT ${AVAILABLE} AS available, v.active, p.status, p.kind FROM variants v JOIN products p ON p.id=v.product_id WHERE v.store_id=$1 AND v.id=$2`,
     [storeId, variantId],
   );
   if (!v?.active || v.status !== "active") fail("INVALID_PRODUCT_VARIANT", "Product variant is not available");
-  if (quantity > v.available) fail("INSUFFICIENT_STOCK", "Not enough stock", { variantId, available: v.available });
+  return v;
+}
+/** Checks all lines of a variant together, after the change was made and before it is committed. */
+async function assertCovered(c: pg.PoolClient, storeId: string, cartId: string, variantId: string) {
+  const { available } = await requireSellable(c, storeId, variantId);
+  const { n } = await one(c, "SELECT COALESCE(sum(quantity),0)::int AS n FROM cart_items WHERE cart_id=$1 AND variant_id=$2", [
+    cartId,
+    variantId,
+  ]);
+  if (n > 999) fail("VALIDATION_ERROR", "Quantity limit is 999");
+  if (n > available) fail("INSUFFICIENT_STOCK", "Not enough stock", { variantId, available });
 }
 /** Every change keeps the cart alive for another 30 days. */
 const touch = (c: Q, cartId: string) =>
   c.query("UPDATE carts SET updated_at=now(), expires_at=now() + interval '30 days' WHERE id=$1", [cartId]);
-const putItem = (c: Q, storeId: string, cartId: string, variantId: string, quantity: number) =>
-  c.query(
-    `INSERT INTO cart_items (id,store_id,cart_id,variant_id,quantity) VALUES ($1,$2,$3,$4,$5)
-    ON CONFLICT (cart_id,variant_id) DO UPDATE SET quantity=EXCLUDED.quantity`,
-    [newId("item"), storeId, cartId, variantId, quantity],
-  );
+async function finish(c: Q, storeId: string, cartId: string) {
+  await touch(c, cartId);
+  const cart = await readCart(c, storeId, cartId);
+  await emit(c, storeId, "cart.updated", { cart });
+  return cart;
+}
 
 export async function addItem(
   pool: Pool,
   storeId: string,
   cartId: string,
   access: CartAccess,
-  input: { productId?: string; variantId?: string; quantity: number },
+  input: { productId?: string; variantId?: string; quantity: number; metadata?: Record<string, string> },
 ) {
   return tx(pool, async (c) => {
     await requireCart(c, storeId, cartId, access, true);
@@ -122,32 +174,49 @@ export async function addItem(
       if (rows.length !== 1) fail("INVALID_PRODUCT_VARIANT", rows.length ? "Choose a variant for this product" : "Product not found");
       variantId = rows[0].id as string;
     }
-    const existing = await one(c, "SELECT quantity FROM cart_items WHERE cart_id=$1 AND variant_id=$2", [cartId, variantId]);
-    const quantity = (existing?.quantity ?? 0) + input.quantity;
-    if (quantity > 999) fail("VALIDATION_ERROR", "Quantity limit is 999");
-    await assertAvailable(c, storeId, variantId, quantity);
-    await putItem(c, storeId, cartId, variantId, quantity);
-    await touch(c, cartId);
-    return readCart(c, storeId, cartId);
+    const { kind } = await requireSellable(c, storeId, variantId);
+    const metadata = input.metadata ?? {};
+    if (kind === "gift_card") giftRecipient.parse(metadata);
+    const { n } = await one(c, "SELECT count(*)::int AS n FROM cart_items WHERE cart_id=$1", [cartId]);
+    if (n >= 100) fail("VALIDATION_ERROR", "A cart can hold at most 100 different items");
+    const same = await one(c, "SELECT id, quantity FROM cart_items WHERE cart_id=$1 AND variant_id=$2 AND metadata=$3::jsonb", [
+      cartId,
+      variantId,
+      metadata,
+    ]);
+    if ((same?.quantity ?? 0) + input.quantity > 999) fail("VALIDATION_ERROR", "Quantity limit is 999");
+    if (same) await c.query("UPDATE cart_items SET quantity=quantity+$2 WHERE id=$1", [same.id, input.quantity]);
+    else
+      await c.query("INSERT INTO cart_items (id,store_id,cart_id,variant_id,quantity,metadata) VALUES ($1,$2,$3,$4,$5,$6)", [
+        newId("item"),
+        storeId,
+        cartId,
+        variantId,
+        input.quantity,
+        metadata,
+      ]);
+    await assertCovered(c, storeId, cartId, variantId);
+    return finish(c, storeId, cartId);
   });
 }
 export async function setQuantity(pool: Pool, storeId: string, cartId: string, access: CartAccess, itemId: string, quantity: number) {
   return tx(pool, async (c) => {
     await requireCart(c, storeId, cartId, access, true);
-    const item = await one(c, "SELECT variant_id FROM cart_items WHERE id=$1 AND cart_id=$2", [itemId, cartId]);
+    const item = await one(c, "UPDATE cart_items SET quantity=$3 WHERE id=$1 AND cart_id=$2 RETURNING variant_id", [
+      itemId,
+      cartId,
+      quantity,
+    ]);
     if (!item) fail("NOT_FOUND", "Cart item not found");
-    await assertAvailable(c, storeId, item.variant_id, quantity);
-    await c.query("UPDATE cart_items SET quantity=$2 WHERE id=$1", [itemId, quantity]);
-    await touch(c, cartId);
-    return readCart(c, storeId, cartId);
+    await assertCovered(c, storeId, cartId, item.variant_id);
+    return finish(c, storeId, cartId);
   });
 }
 export async function removeItems(pool: Pool, storeId: string, cartId: string, access: CartAccess, itemId?: string) {
   return tx(pool, async (c) => {
     await requireCart(c, storeId, cartId, access, true);
     await c.query("DELETE FROM cart_items WHERE cart_id=$1 AND ($2::text IS NULL OR id=$2)", [cartId, itemId ?? null]);
-    await touch(c, cartId);
-    return readCart(c, storeId, cartId);
+    return finish(c, storeId, cartId);
   });
 }
 
@@ -178,10 +247,25 @@ export async function mergeCart(pool: Pool, storeId: string, customerId: string,
       return readCart(c, storeId, from.id);
     }
     if (from) {
-      const mine = new Map((await cartLines(c, storeId, own.id)).map((l) => [l.variantId, l.quantity]));
+      const key = (l: CartLine) => `${l.variantId} ${JSON.stringify(Object.entries(l.metadata).sort())}`;
+      const ownLines = await cartLines(c, storeId, own.id);
+      const mine = new Map(ownLines.map((l) => [key(l), l]));
+      const total = wanted(ownLines);
       for (const l of await cartLines(c, storeId, from.id)) {
-        const quantity = Math.min((mine.get(l.variantId) ?? 0) + l.quantity, l.available, 999);
-        if (l.status === "active" && quantity > (mine.get(l.variantId) ?? 0)) await putItem(c, storeId, own.id, l.variantId, quantity);
+        const more = Math.min(l.quantity, Math.min(l.available, 999) - (total.get(l.variantId) ?? 0));
+        if (l.status !== "active" || more <= 0) continue;
+        total.set(l.variantId, (total.get(l.variantId) ?? 0) + more);
+        const same = mine.get(key(l));
+        if (same) await c.query("UPDATE cart_items SET quantity=quantity+$2 WHERE id=$1", [same.id, more]);
+        else
+          await c.query("INSERT INTO cart_items (id,store_id,cart_id,variant_id,quantity,metadata) VALUES ($1,$2,$3,$4,$5,$6)", [
+            newId("item"),
+            storeId,
+            own.id,
+            l.variantId,
+            more,
+            l.metadata,
+          ]);
       }
       await c.query("UPDATE carts SET status='merged' WHERE id=$1", [from.id]);
       await touch(c, own.id);
@@ -192,50 +276,54 @@ export async function mergeCart(pool: Pool, storeId: string, customerId: string,
 
 // ---- Pricing shared by quotes and checkout, so a quote can never disagree with the charge ----
 const PROMO = `id, code, title, type, value, min_subtotal AS "minSubtotal", max_discount AS "maxDiscount", usage_limit AS "usageLimit",
-  per_customer_limit AS "perCustomerLimit", starts_at AS "startsAt", expires_at AS "expiresAt", active, automatic, category, tag`;
+  per_customer_limit AS "perCustomerLimit", starts_at AS "startsAt", expires_at AS "expiresAt", active, automatic, category, tag, product_ids AS "productIds", combinable`;
 type StoredPromotion = Promotion & {
   id: string;
   code: string | null;
   title: string;
+  label: string;
   usageLimit: number | null;
   perCustomerLimit: number | null;
   automatic: boolean;
 };
+const labelled = (p: StoredPromotion): StoredPromotion => ({ ...p, label: p.title || p.code || "Promotion" });
 export interface Priced {
-  totals: Totals;
+  calc: Calculation;
   currency: string;
-  promotion: { id: string; label: string; code: string | null } | null;
+  coupon: string | null;
   shipping: ShippingOption | null;
   taxInclusive: boolean;
 }
+export interface PriceOptions {
+  couponCode?: string | null;
+  to?: Destination | null;
+  /** A rate from a shipping plugin, asked for beforehand. */
+  shipping?: ShippingOption | null;
+  shippingMethodId?: string | null;
+  /** Rates from a tax plugin, asked for beforehand. */
+  taxRates?: TaxRate[] | null;
+  taxExempt?: boolean;
+  email?: string;
+  forCheckout: boolean;
+}
 
-export async function priceLines(
-  q: Q,
-  storeId: string,
-  lines: CartLine[],
-  o: {
-    couponCode?: string;
-    country?: string;
-    shipping?: ShippingOption | null;
-    shippingMethodId?: string;
-    email?: string;
-    forCheckout: boolean;
-  },
-): Promise<Priced> {
+export async function priceLines(q: Q, storeId: string, lines: CartLine[], o: PriceOptions): Promise<Priced> {
   const store = await one(q, "SELECT currency, tax_inclusive FROM stores WHERE id=$1", [storeId]);
   let coupon: StoredPromotion | null = null;
   if (o.couponCode) {
     // At checkout the row lock serialises concurrent orders so a usage limit cannot be exceeded.
-    coupon =
-      (await one<StoredPromotion>(q, `SELECT ${PROMO} FROM coupons WHERE store_id=$1 AND code=$2${o.forCheckout ? " FOR UPDATE" : ""}`, [
-        storeId,
-        o.couponCode.trim().toUpperCase(),
-      ])) ?? null;
-    if (!coupon) fail("INVALID_COUPON", "Coupon not found");
+    const found = await one<StoredPromotion>(
+      q,
+      `SELECT ${PROMO} FROM coupons WHERE store_id=$1 AND code=$2${o.forCheckout ? " FOR UPDATE" : ""}`,
+      [storeId, o.couponCode.trim().toUpperCase()],
+    );
+    if (!found) fail("INVALID_COUPON", "Coupon not found");
+    coupon = labelled(found);
     const used = (extra: string, params: unknown[]) =>
       one(
         q,
-        `SELECT count(*)::int AS n FROM checkouts WHERE coupon_id=$1 AND status IN ('pending','awaiting_payment','completed')${extra}`,
+        `SELECT count(*)::int AS n FROM checkout_discounts d JOIN checkouts k ON k.id=d.checkout_id
+      WHERE d.coupon_id=$1 AND k.status IN ('pending','awaiting_payment','completed')${extra}`,
         params,
       );
     if (coupon.usageLimit !== null && (await used("", [coupon.id])).n >= coupon.usageLimit)
@@ -243,86 +331,138 @@ export async function priceLines(
     if (
       coupon.perCustomerLimit !== null &&
       o.email &&
-      (await used(" AND email=$2", [coupon.id, o.email.toLowerCase()])).n >= coupon.perCustomerLimit
+      (await used(" AND k.email=$2", [coupon.id, o.email.toLowerCase()])).n >= coupon.perCustomerLimit
     )
       fail("INVALID_COUPON", "You have already used this coupon");
   }
-  const automatic = await many<StoredPromotion>(
-    q,
-    `SELECT ${PROMO} FROM coupons WHERE store_id=$1 AND automatic AND active ORDER BY created_at, id`,
-    [storeId],
-  );
-  let shipping = o.shipping ?? null;
-  if (!shipping && o.shippingMethodId && o.country) {
+  const automatic = (
+    await many<StoredPromotion>(q, `SELECT ${PROMO} FROM coupons WHERE store_id=$1 AND automatic AND active ORDER BY created_at, id`, [
+      storeId,
+    ])
+  ).map(labelled);
+  const physical = lines.some((l) => l.kind === "physical");
+  let shipping = physical ? (o.shipping ?? null) : null;
+  if (physical && !shipping && o.shippingMethodId && o.to) {
     const weight = lines.reduce((n, l) => n + l.weightGrams * l.quantity, 0);
     shipping =
-      (await storeMethods(q, storeId, o.country, weight)).find((m) => m.id === o.shippingMethodId) ??
+      (await storeMethods(q, storeId, o.to, weight)).find((m) => m.id === o.shippingMethodId) ??
       fail("SHIPPING_UNAVAILABLE", "Shipping method is not available for this address");
   }
-  const tax = o.country ? await one(q, "SELECT rate_bps FROM tax_rates WHERE store_id=$1 AND country=$2", [storeId, o.country]) : null;
-  const { promotion, totals } = bestPromotion(
-    { lines, shipping, taxBps: tax?.rate_bps ?? 0, taxInclusive: store.tax_inclusive },
-    coupon,
-    automatic,
-  );
+  const taxRates = o.taxExempt || !o.to ? [] : (o.taxRates ?? (await storeTaxRates(q, storeId, o.to)));
+  const { result, promotions } = bestPromotions({ lines, shipping, taxRates, taxInclusive: store.tax_inclusive }, coupon, automatic);
   return {
-    totals,
+    calc: result,
     currency: store.currency,
     shipping,
     taxInclusive: store.tax_inclusive,
-    promotion: promotion && { id: promotion.id, label: promotion.title || promotion.code || "Promotion", code: promotion.code },
+    coupon: coupon && promotions.includes(coupon) ? coupon.code : null,
   };
 }
 
-export function shippingRequest(
-  lines: CartLine[],
-  currency: string,
-  to: { country: string; region?: string; city?: string; postalCode?: string },
-): ShippingRequest {
+export function shippingRequest(lines: CartLine[], currency: string, to: Destination): ShippingRequest {
+  const goods = lines.filter((l) => l.kind === "physical");
   return {
     country: to.country,
     region: to.region,
     city: to.city,
     postalCode: to.postalCode,
     currency,
-    subtotal: lines.reduce((n, l) => n + l.unitPrice * l.quantity, 0),
-    weightGrams: lines.reduce((n, l) => n + l.weightGrams * l.quantity, 0),
-    items: lines.map(({ variantId, sku, quantity, unitPrice, weightGrams }) => ({ variantId, sku, quantity, unitPrice, weightGrams })),
+    subtotal: goods.reduce((n, l) => n + l.unitPrice * l.quantity, 0),
+    weightGrams: goods.reduce((n, l) => n + l.weightGrams * l.quantity, 0),
+    items: goods.map(({ variantId, sku, quantity, unitPrice, weightGrams, lengthMm, widthMm, heightMm }) => ({
+      variantId,
+      sku,
+      quantity,
+      unitPrice,
+      weightGrams,
+      lengthMm,
+      widthMm,
+      heightMm,
+    })),
   };
 }
-
-/** Full totals for a cart without reserving anything. Used to preview coupons, tax and shipping. */
-export async function quoteCart(
-  pool: Pool,
-  shippingService: Shipping,
+export interface PricingServices {
+  shipping: Shipping;
+  tax?: TaxProvider;
+  log: (message: string) => void;
+}
+/** Asks plugins for shipping and tax. Always called before a transaction starts, so a slow service holds no locks. */
+export async function outsideQuotes(
+  services: PricingServices,
   storeId: string,
-  cartId: string,
-  access: CartAccess,
-  o: {
-    couponCode?: string;
-    country?: string;
-    region?: string;
-    city?: string;
-    postalCode?: string;
-    shippingMethodId?: string;
-    email?: string;
-  },
+  lines: CartLine[],
+  currency: string,
+  to: Destination | null,
+  shippingMethodId?: string | null,
 ) {
+  const rate =
+    to && shippingMethodId && services.shipping.isProviderRate(shippingMethodId) && lines.some((l) => l.kind === "physical")
+      ? await services.shipping.providerRate(storeId, shippingMethodId, shippingRequest(lines, currency, to))
+      : null;
+  const taxRates =
+    to && services.tax
+      ? await providerTaxRates(
+          services.tax,
+          {
+            ...to,
+            storeId,
+            currency,
+            lines: lines.map((l) => ({
+              variantId: l.variantId,
+              taxClass: l.taxClass ?? "standard",
+              unitPrice: l.unitPrice,
+              quantity: l.quantity,
+            })),
+          },
+          services.log,
+        )
+      : null;
+  return { rate, taxRates };
+}
+export const taxExempt = async (q: Q, storeId: string, customerId: string | null): Promise<boolean> =>
+  !!customerId && !!(await one(q, "SELECT tax_exempt FROM customers WHERE store_id=$1 AND id=$2", [storeId, customerId]))?.tax_exempt;
+/** Gift cards are money, so they cannot be used to buy more gift cards. */
+export const payableByCard = (lines: PriceLine[], total: number) =>
+  Math.max(0, total - lines.reduce((n, l) => n + (l.plain ? l.unitPrice * l.quantity : 0), 0));
+
+export interface QuoteInput {
+  couponCode?: string;
+  country?: string;
+  region?: string;
+  city?: string;
+  postalCode?: string;
+  shippingMethodId?: string;
+  email?: string;
+  giftCards?: string[];
+  giftCardIds?: string[];
+}
+/** Full totals for a cart without reserving anything. Used to preview coupons, tax, shipping and gift cards. */
+export async function quoteCart(pool: Pool, services: PricingServices, storeId: string, cartId: string, access: CartAccess, o: QuoteInput) {
   await requireCart(pool, storeId, cartId, access);
   const lines = await cartLines(pool, storeId, cartId);
-  let shipping: ShippingOption | null = null;
   if (o.shippingMethodId && !o.country) throw new CommerceError("VALIDATION_ERROR", "country is required with shippingMethodId");
-  if (o.shippingMethodId && shippingService.isProviderRate(o.shippingMethodId)) {
-    const { currency } = await one(pool, "SELECT currency FROM stores WHERE id=$1", [storeId]);
-    shipping = await shippingService.providerRate(o.shippingMethodId, shippingRequest(lines, currency, { ...o, country: o.country! }));
-  }
-  const p = await priceLines(pool, storeId, lines, { ...o, shipping, forCheckout: false });
+  const to = o.country ? { country: o.country, region: o.region, city: o.city, postalCode: o.postalCode } : null;
+  const { currency } = await one(pool, "SELECT currency FROM stores WHERE id=$1", [storeId]);
+  const { rate, taxRates } = await outsideQuotes(services, storeId, lines, currency, to, o.shippingMethodId);
+  const p = await priceLines(pool, storeId, lines, {
+    ...o,
+    to,
+    shipping: rate,
+    taxRates,
+    taxExempt: await taxExempt(pool, storeId, access.customerId),
+    forCheckout: false,
+  });
+  const { lines: _shares, ...calc } = p.calc;
+  const ids = await findCards(pool, storeId, { codes: o.giftCards ?? [], ids: o.giftCardIds ?? [], customerId: access.customerId });
+  const giftCards = await previewCards(pool, storeId, ids, payableByCard(lines, calc.total), currency);
   return {
     currency: p.currency,
-    ...p.totals,
+    ...calc,
     taxInclusive: p.taxInclusive,
-    discountLabel: p.promotion?.label ?? null,
-    couponApplied: !!o.couponCode && p.promotion?.code === o.couponCode.trim().toUpperCase(),
+    discountLabel: calc.discounts.map((d) => d.label).join(", ") || null,
+    couponApplied: !!o.couponCode && p.coupon !== null,
+    giftCards,
+    amountDue: calc.total - giftCards.reduce((n, g) => n + g.amount, 0),
   };
 }
 
@@ -332,10 +472,8 @@ export async function abandonedCarts(q: Q, storeId: string, idleHours: number, l
     q,
     `SELECT c.id, cu.email, cu.name, c.updated_at AS "updatedAt",
       json_agg(json_build_object('sku',v.sku,'title',p.title,'quantity',i.quantity,'unitPrice',v.price) ORDER BY v.sku) AS items, sum(i.quantity*v.price)::bigint AS subtotal
-    FROM carts c JOIN customers cu ON cu.store_id=c.store_id AND cu.id=c.customer_id JOIN cart_items i ON i.cart_id=c.id
-    JOIN variants v ON v.id=i.variant_id JOIN products p ON p.id=v.product_id
-    WHERE c.store_id=$1 AND c.status='active' AND c.expires_at > now() AND c.updated_at < now() - make_interval(hours => $2)
-    GROUP BY c.id, cu.email, cu.name ORDER BY c.updated_at DESC LIMIT $3`,
+    FROM carts c JOIN customers cu ON cu.store_id=c.store_id AND cu.id=c.customer_id JOIN cart_items i ON i.cart_id=c.id JOIN variants v ON v.id=i.variant_id JOIN products p ON p.id=v.product_id
+    WHERE c.store_id=$1 AND c.status='active' AND c.expires_at > now() AND c.updated_at < now() - make_interval(hours => $2) GROUP BY c.id, cu.email, cu.name ORDER BY c.updated_at DESC LIMIT $3`,
     [storeId, idleHours, limit],
   );
 }

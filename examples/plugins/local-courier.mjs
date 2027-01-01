@@ -4,7 +4,10 @@ import { z } from "zod";
 
 export default definePlugin({
   name: "local-courier",
-  version: "1.0.0",
+  version: "1.1.0",
+  description: "Same-day delivery inside one city",
+  // Only what the plugin uses. It works with the area of an address, so it does not ask for names or email addresses ("customer-data").
+  permissions: ["shipping", "checkout:validate", "events:read"],
   config: z
     .object({
       city: z.string().min(1),
@@ -24,7 +27,7 @@ export default definePlugin({
       },
     });
     context.addCheckoutValidator((checkout) =>
-      config.blockedPostalCodes.includes(checkout.shippingAddress.postalCode) ? "We do not deliver to this postal code" : undefined,
+      config.blockedPostalCodes.includes(checkout.shippingAddress?.postalCode) ? "We do not deliver to this postal code" : undefined,
     );
     context.on("order.paid", (event) => context.logger.info(`order #${event.data.order.number} is ready to pack`));
   },

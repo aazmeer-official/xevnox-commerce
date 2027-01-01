@@ -20,6 +20,7 @@ let flaky = 0;
 const spy = definePlugin({
   name: "spy",
   version: "1.0.0",
+  permissions: ["events:read"],
   config: z.object({}),
   setup(ctx) {
     ctx.on("*", (e) => void seen.push(`${e.type}:${e.id}`));
@@ -28,6 +29,7 @@ const spy = definePlugin({
 const unreliable = definePlugin({
   name: "unreliable",
   version: "1.0.0",
+  permissions: ["events:read"],
   config: z.object({}),
   setup(ctx) {
     ctx.on("order.paid", () => {
@@ -93,7 +95,8 @@ describe("analytics", () => {
     await pool.query("UPDATE refunds SET created_at=now()");
     const refunded = (await env.admin.analytics.get()).totals.refunded;
     await pool.query(
-      `INSERT INTO checkouts SELECT 'chk_orphan',store_id,cart_id,token_hash,customer_id,email,shipping_address,billing_address,lines,currency,subtotal,discount,shipping,tax,total,coupon_id,'expired',expires_at FROM checkouts WHERE id=$1`,
+      `INSERT INTO checkouts (id,store_id,cart_id,token_hash,email,shipping_address,billing_address,lines,currency,subtotal,discount,shipping,tax,total,status,expires_at)
+        SELECT 'chk_orphan',store_id,cart_id,token_hash,email,shipping_address,billing_address,lines,currency,subtotal,discount,shipping,tax,total,'expired',expires_at FROM checkouts WHERE id=$1`,
       [checkout.id],
     );
     await pool.query(
@@ -110,7 +113,8 @@ describe("analytics", () => {
     const cancelled = await env.buy(env.shop(), p.id, 1);
     await env.admin.orders.update(cancelled.id, { status: "cancelled" });
     const r = await env.admin.analytics.get();
-    expect(r.bestSellers[0]).toEqual({ productId: p.id, title: p.title, units: 5, revenue: 5000 });
+    // Revenue of a product is what customers paid for it: 5 x 1000 minus the coupon.
+    expect(r.bestSellers[0]).toEqual({ productId: p.id, title: p.title, units: 5, revenue: 4900 });
     expect(r.coupons).toContainEqual({ label: "STATS", automatic: false, orders: 1, discount: 100 });
     expect(r.orderStatus.find((s) => s.status === "cancelled")).toMatchObject({ paymentStatus: "refunded", count: 1 });
     expect(r.lowStock.find((v) => v.sku === p.variants[0]!.sku)?.available).toBe(3);
@@ -273,7 +277,14 @@ describe("outgoing webhooks", () => {
 });
 
 describe("plugins", () => {
-  const plain = (p: Partial<CommercePlugin>): CommercePlugin => ({ name: "x", version: "1", optional: false, setup() {}, ...p });
+  const plain = (p: Partial<CommercePlugin>): CommercePlugin => ({
+    name: "x",
+    version: "1",
+    permissions: ["payments", "shipping", "email"],
+    optional: false,
+    setup() {},
+    ...p,
+  });
   const quiet = () => vi.spyOn(console, "error").mockImplementation(() => {});
 
   it("offers plugin shipping rates and prices them on the server", async () => {
@@ -307,7 +318,13 @@ describe("plugins", () => {
     expect(seen.filter((s) => s === `order.paid:${rows[0].id}`)).toHaveLength(1);
   });
   it("stops the server for a broken plugin, with a message that never contains the bad value", async () => {
-    const strict = definePlugin({ name: "strict", version: "1", config: z.object({ apiKey: z.string().startsWith("live_") }), setup() {} });
+    const strict = definePlugin({
+      name: "strict",
+      version: "1",
+      permissions: [],
+      config: z.object({ apiKey: z.string().startsWith("live_") }),
+      setup() {},
+    });
     const error = await buildApp({ pool, plugins: [strict({ apiKey: "super-secret" })] }).catch((e) => e);
     expect(error).toBeInstanceOf(PluginError);
     expect(error.message).toMatch(/strict.*apiKey/);
@@ -399,6 +416,7 @@ describe("plugins", () => {
       plugins: [
         plain({
           name: "rules",
+          permissions: ["shipping", "checkout:validate"],
           setup(ctx) {
             ctx.addShippingProvider({
               name: "down",

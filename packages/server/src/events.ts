@@ -3,25 +3,53 @@ import { lookup as dnsLookup } from "node:dns";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { BlockList, isIP, type LookupFunction } from "node:net";
-import { many, newId, newToken, one, type Pool, type Q, tx } from "./db.js";
+import { audit, many, newId, newToken, one, type Pool, type Q, tx } from "./db.js";
+import { alertStore } from "./email.js";
 import { fail } from "./errors.js";
 
 export const EVENT_TYPES = [
   "order.created",
   "order.paid",
+  "order.updated",
   "order.cancelled",
   "order.refunded",
   "order.shipped",
   "order.delivered",
+  "payment.created",
+  "payment.succeeded",
+  "payment.failed",
+  "payment.refunded",
+  "payment.disputed",
+  "checkout.created",
+  "checkout.completed",
+  "cart.updated",
   "product.created",
   "product.updated",
+  "product.deleted",
   "inventory.updated",
+  "inventory.low_stock",
   "coupon.created",
+  "customer.created",
+  "customer.updated",
+  "customer.deleted",
+  "gift_card.created",
+  "gift_card.redeemed",
+  "gift_card.cancelled",
+  "return.requested",
+  "return.approved",
+  "return.rejected",
+  "return.received",
+  "return.refunded",
+  "review.created",
+  "review.approved",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
+/** Changes only when a payload changes in a way that could break a receiver. Sent with every event. */
+export const EVENT_VERSION = "2027-01-01";
 export interface CommerceEvent {
   id: string;
-  type: EventType;
+  type: EventType | "webhook.test";
+  version: string;
   storeId: string;
   createdAt: string;
   data: Record<string, unknown>;
@@ -32,6 +60,12 @@ export interface CommerceEvent {
  * Nothing is sent here, so a slow receiver can never hold up a payment.
  */
 export async function emit(q: Q, storeId: string, type: EventType, data: object, dedupeKey?: string): Promise<void> {
+  // Carts change constantly. They are only recorded when somebody has asked for them.
+  if (
+    type === "cart.updated" &&
+    !(await one(q, "SELECT 1 FROM webhook_endpoints WHERE store_id=$1 AND active AND $2 = ANY(events)", [storeId, type]))
+  )
+    return;
   const event = await one(
     q,
     `INSERT INTO events (id,store_id,type,payload,dedupe_key) VALUES ($1,$2,$3,$4,$5)
@@ -48,15 +82,22 @@ export async function emit(q: Q, storeId: string, type: EventType, data: object,
 }
 
 // ---- Endpoint management ----
-export async function createEndpoint(q: Q, storeId: string, url: string, events: EventType[], allowPrivate: boolean) {
+function checkTarget(url: string, allowPrivate: boolean) {
   const parsed = new URL(url);
   if (!allowPrivate && parsed.protocol !== "https:") fail("VALIDATION_ERROR", "Webhook URL must use https");
   const host = parsed.hostname.replace(/^\[|\]$/g, "");
-  if (!allowPrivate && ((isIP(host) && !isPublicAddress(host)) || host === "localhost"))
+  if (
+    !allowPrivate &&
+    ((isIP(host) && !isPublicAddress(host)) || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".internal"))
+  )
     fail("VALIDATION_ERROR", "Webhook URL must be publicly reachable");
   if (parsed.username || parsed.password) fail("VALIDATION_ERROR", "Webhook URL must not contain credentials");
+}
+const newSecret = () => `whsec_${newToken()}`;
+export async function createEndpoint(q: Q, storeId: string, url: string, events: EventType[], allowPrivate: boolean) {
+  checkTarget(url, allowPrivate);
   const id = newId("we");
-  const secret = `whsec_${newToken()}`;
+  const secret = newSecret();
   await q.query("INSERT INTO webhook_endpoints (id,store_id,url,secret,events) VALUES ($1,$2,$3,$4,$5)", [
     id,
     storeId,
@@ -66,10 +107,59 @@ export async function createEndpoint(q: Q, storeId: string, url: string, events:
   ]);
   return { id, url, events, secret };
 }
+export async function updateEndpoint(
+  q: Q,
+  storeId: string,
+  id: string,
+  patch: { url?: string; events?: EventType[]; active?: boolean },
+  allowPrivate: boolean,
+) {
+  if (patch.url) checkTarget(patch.url, allowPrivate);
+  const res = await q.query(
+    `UPDATE webhook_endpoints SET url=COALESCE($3,url), events=COALESCE($4,events), active=COALESCE($5,active), failures=CASE WHEN $5 THEN 0 ELSE failures END WHERE store_id=$1 AND id=$2`,
+    [storeId, id, patch.url ?? null, patch.events ? [...new Set(patch.events)] : null, patch.active ?? null],
+  );
+  if (!res.rowCount) fail("NOT_FOUND", "Webhook not found");
+}
+/** For 24 hours requests carry a signature for both secrets, so the receiver can switch over without missing an event. */
+export async function rotateSecret(q: Q, storeId: string, id: string): Promise<{ id: string; secret: string; previousValidUntil: Date }> {
+  const secret = newSecret();
+  const row = await one(
+    q,
+    `UPDATE webhook_endpoints SET previous_secret=secret, previous_secret_expires_at=now() + interval '24 hours', secret=$3
+    WHERE store_id=$1 AND id=$2 RETURNING previous_secret_expires_at AS until`,
+    [storeId, id, secret],
+  );
+  return row ? { id, secret, previousValidUntil: row.until } : fail("NOT_FOUND", "Webhook not found");
+}
+/** Sends one harmless event to this endpoint only, whatever it is subscribed to. */
+export async function testEndpoint(pool: Pool, storeId: string, id: string): Promise<{ deliveryId: string }> {
+  return tx(pool, async (c) => {
+    if (!(await one(c, "SELECT 1 FROM webhook_endpoints WHERE store_id=$1 AND id=$2 AND active", [storeId, id])))
+      fail("NOT_FOUND", "Webhook not found or turned off");
+    const event = newId("evt");
+    await c.query("INSERT INTO events (id,store_id,type,payload,handled_at) VALUES ($1,$2,'webhook.test',$3,now())", [
+      event,
+      storeId,
+      { message: "This is a test. Nothing happened in the store." },
+    ]);
+    const deliveryId = newId("dlv");
+    await c.query("INSERT INTO webhook_deliveries (id,store_id,endpoint_id,event_id) VALUES ($1,$2,$3,$4)", [
+      deliveryId,
+      storeId,
+      id,
+      event,
+    ]);
+    return { deliveryId };
+  });
+}
 export const listEndpoints = (q: Q, storeId: string) =>
-  many(q, `SELECT id, url, events, active, created_at AS "createdAt" FROM webhook_endpoints WHERE store_id=$1 ORDER BY created_at DESC`, [
-    storeId,
-  ]);
+  many(
+    q,
+    `SELECT id, url, events, active, failures, created_at AS "createdAt", CASE WHEN previous_secret_expires_at > now() THEN previous_secret_expires_at END AS "previousSecretValidUntil"
+    FROM webhook_endpoints WHERE store_id=$1 ORDER BY created_at DESC`,
+    [storeId],
+  );
 export const listDeliveries = (q: Q, storeId: string, f: { endpointId?: string; status?: string; limit: number; offset: number }) =>
   many(
     q,
@@ -169,12 +259,18 @@ function post(
   });
 }
 
-export const signPayload = (secret: string, body: string, timestamp: number): string =>
-  `t=${timestamp},v1=${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`;
+/** One v1 value per secret. During a rotation there are two, and a receiver accepts the request if either matches. */
+export const signPayload = (secrets: string | string[], body: string, timestamp: number): string =>
+  [
+    `t=${timestamp}`,
+    ...[secrets].flat().map((secret) => `v1=${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`),
+  ].join(",");
 
 export const MAX_WEBHOOK_ATTEMPTS = 8;
 /** 30s, 1m, 2m, 4m ... about 1 hour in total before a delivery is marked failed. */
 export const backoffSeconds = (attempt: number): number => 30 * 2 ** (attempt - 1);
+/** An endpoint that lost this many deliveries in a row is turned off and the store is told. */
+export const DISABLE_AFTER_FAILURES = 10;
 
 export interface DeliveryOptions {
   allowPrivate?: boolean;
@@ -188,13 +284,15 @@ export async function deliverWebhooks(pool: Pool, o: DeliveryOptions = {}): Prom
     FROM webhook_endpoints w, events e
     WHERE d.id IN (SELECT id FROM webhook_deliveries WHERE status='pending' AND next_attempt_at <= now() ORDER BY next_attempt_at LIMIT 20 FOR UPDATE SKIP LOCKED)
       AND w.id=d.endpoint_id AND e.id=d.event_id
-    RETURNING d.id, d.attempts, w.url, w.secret, w.active, e.id AS event_id, e.type, e.store_id, e.payload, e.created_at`,
+    RETURNING d.id, d.endpoint_id, d.attempts, w.url, w.secret, w.active, CASE WHEN w.previous_secret_expires_at > now() THEN w.previous_secret END AS previous_secret,
+      e.id AS event_id, e.type, e.store_id, e.payload, e.created_at`,
   );
   await Promise.all(
     claimed.map(async (d) => {
       const event: CommerceEvent = {
         id: d.event_id,
         type: d.type,
+        version: EVENT_VERSION,
         storeId: d.store_id,
         createdAt: d.created_at.toISOString(),
         data: d.payload,
@@ -203,7 +301,7 @@ export async function deliverWebhooks(pool: Pool, o: DeliveryOptions = {}): Prom
       const started = Date.now();
       let status: number | null = null;
       let error: string | null = null;
-      if (!d.active) error = "Endpoint is disabled";
+      if (!d.active) error = "Endpoint is turned off";
       else
         try {
           status = await post(
@@ -213,7 +311,12 @@ export async function deliverWebhooks(pool: Pool, o: DeliveryOptions = {}): Prom
               "user-agent": "xevnox-webhooks/1",
               "xevnox-event-id": d.event_id,
               "xevnox-event-type": d.type,
-              "xevnox-signature": signPayload(d.secret, body, Math.floor(started / 1000)),
+              "xevnox-version": EVENT_VERSION,
+              "xevnox-signature": signPayload(
+                [d.secret, ...(d.previous_secret ? [d.previous_secret] : [])],
+                body,
+                Math.floor(started / 1000),
+              ),
             },
             body,
             { allowPrivate: o.allowPrivate ?? false, timeoutMs: o.timeoutMs ?? 10_000 },
@@ -230,9 +333,10 @@ export async function deliverWebhooks(pool: Pool, o: DeliveryOptions = {}): Prom
           error,
           Date.now() - started,
         ]);
-        if (!error) await c.query("UPDATE webhook_deliveries SET status='delivered', delivered_at=now() WHERE id=$1", [d.id]);
-        else if (!d.active || d.attempts >= MAX_WEBHOOK_ATTEMPTS)
-          await c.query("UPDATE webhook_deliveries SET status='failed' WHERE id=$1", [d.id]);
+        if (!error) {
+          await c.query("UPDATE webhook_deliveries SET status='delivered', delivered_at=now() WHERE id=$1", [d.id]);
+          await c.query("UPDATE webhook_endpoints SET failures=0 WHERE id=$1 AND failures>0", [d.endpoint_id]);
+        } else if (!d.active || d.attempts >= MAX_WEBHOOK_ATTEMPTS) await giveUp(c, d, error);
         else
           await c.query("UPDATE webhook_deliveries SET next_attempt_at=now() + make_interval(secs => $2) WHERE id=$1", [
             d.id,
@@ -242,4 +346,27 @@ export async function deliverWebhooks(pool: Pool, o: DeliveryOptions = {}): Prom
     }),
   );
   return claimed.length;
+}
+async function giveUp(
+  c: Q,
+  d: { id: string; endpoint_id: string; store_id: string; url: string; type: string; active: boolean },
+  error: string,
+) {
+  await c.query("UPDATE webhook_deliveries SET status='failed' WHERE id=$1", [d.id]);
+  if (!d.active) return;
+  const w = await one(
+    c,
+    "UPDATE webhook_endpoints SET failures=failures+1, active=(failures+1 < $2) WHERE id=$1 RETURNING failures, active",
+    [d.endpoint_id, DISABLE_AFTER_FAILURES],
+  );
+  await audit(c, d.store_id, "system", w.active ? "webhook.delivery_failed" : "webhook.turned_off", d.endpoint_id, { type: d.type, error });
+  // One email when trouble starts and one when the endpoint is turned off, not one per event.
+  if (w.failures === 1 || !w.active)
+    await alertStore(
+      c,
+      d.store_id,
+      "webhook_failed",
+      { endpoint: d.url, error, turnedOff: !w.active },
+      `webhook_failed:${d.endpoint_id}:${d.id}`,
+    );
 }

@@ -15,7 +15,7 @@ const tokenFrom = (to: string, subject: RegExp) =>
   [...sent]
     .reverse()
     .find((m) => m.to === to && subject.test(m.subject))!
-    .text.match(/Token: (\S+)/)![1]!;
+    .text.match(/^([\w-]{43})$/m)![1]!;
 
 beforeAll(async () => {
   await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public");

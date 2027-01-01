@@ -1,22 +1,33 @@
-import { CommerceError, createHttp, type HttpOptions } from "./http.js";
+import { CommerceError, createHttp, type HttpOptions, randomKey } from "./http.js";
 import type {
   Address,
   Cart,
   Category,
   Checkout,
   CheckoutInput,
+  CheckoutPatch,
+  Collection,
   Customer,
   Destination,
+  GiftCard,
+  GiftCardEntry,
   Order,
+  OrderDetails,
+  OwnReview,
   Page,
   Payment,
+  PaymentAction,
   Product,
   ProductQuery,
+  ProductReviews,
   Quote,
   QuoteInput,
+  Return,
+  ReturnInput,
   SavedAddress,
   ShippingOption,
   StoreInfo,
+  TrackedOrder,
 } from "./types.js";
 
 export { formatMoney, minorDigits } from "./money.js";
@@ -127,6 +138,18 @@ export function createCommerce(config: CommerceConfig) {
     if (c.status === "completed" && cartId && load<Ref>("cart")?.id === cartId) forget("cart");
     return c;
   };
+  let submitting: { input: string; result: Promise<Checkout> } | undefined;
+  const submit = async (input: CheckoutInput): Promise<Checkout> => {
+    const cart = await cartRef();
+    const r = await http<{ token: string; checkout: Checkout }>("/v1/checkouts", {
+      method: "POST",
+      body: { ...input, cartId: cart.id, replaceOpen: true },
+      headers: { ...cartHeaders(cart), "idempotency-key": randomKey() },
+      repeatable: true,
+    });
+    save("checkout", { id: r.checkout.id, token: r.token, cartId: cart.id });
+    return r.checkout;
+  };
   const cancelCheckout = async (checkoutId: string) =>
     http<Checkout>(`/v1/checkouts/${id(checkoutId)}/cancel`, { method: "POST", headers: checkoutRef(checkoutId) });
 
@@ -158,38 +181,69 @@ export function createCommerce(config: CommerceConfig) {
     products: {
       list: (query: ProductQuery = {}, signal?: AbortSignal) => http<Page<Product>>("/v1/products", { query, signal }),
       get: (idOrSlug: string, signal?: AbortSignal) => http<Product>(`/v1/products/${id(idOrSlug)}`, { signal }),
+      /** Products that share collections, the category or tags with this one. */
+      related: (idOrSlug: string, limit = 4, signal?: AbortSignal) =>
+        http<Product[]>(`/v1/products/${id(idOrSlug)}/related`, { query: { limit }, signal }),
+      reviews: (idOrSlug: string, page: { limit?: number; offset?: number } = {}, signal?: AbortSignal) =>
+        http<ProductReviews>(`/v1/products/${id(idOrSlug)}/reviews`, { query: page, signal }),
+      /** For signed-in customers who received the product. Writing again replaces the earlier review. */
+      review: (idOrSlug: string, input: { rating: number; title?: string; body?: string }) =>
+        http<OwnReview>(`/v1/products/${id(idOrSlug)}/review`, { method: "PUT", body: input, headers: session() }),
+      removeReview: (idOrSlug: string) =>
+        http<{ ok: true }>(`/v1/products/${id(idOrSlug)}/review`, { method: "DELETE", headers: session() }),
     },
     categories: { list: (signal?: AbortSignal) => http<Category[]>("/v1/categories", { signal }) },
+    collections: {
+      list: (signal?: AbortSignal) => http<Collection[]>("/v1/collections", { signal }),
+      get: (idOrSlug: string, signal?: AbortSignal) => http<Omit<Collection, "products">>(`/v1/collections/${id(idOrSlug)}`, { signal }),
+    },
+    giftCards: {
+      /** Throws GIFT_CARD_INVALID for a code that cannot be used. Wrong codes are limited per visitor. */
+      balance: (code: string) => http<GiftCard>("/v1/gift-cards/balance", { method: "POST", body: { code } }),
+    },
     cart: {
       get: () => cartCall(""),
-      /** The id is a product id (single-variant products) or a variant id. */
-      add: (productOrVariantId: string, quantity = 1) =>
-        cartCall("/items", "POST", { [productOrVariantId.startsWith("var_") ? "variantId" : "productId"]: productOrVariantId, quantity }),
+      /**
+       * The id is a product id (single-variant products) or a variant id. metadata keeps details of this line, such as an engraving.
+       * For gift cards it may hold recipientEmail, recipientName and message.
+       */
+      add: (productOrVariantId: string, quantity = 1, metadata?: Record<string, string>) =>
+        cartCall("/items", "POST", {
+          [productOrVariantId.startsWith("var_") ? "variantId" : "productId"]: productOrVariantId,
+          quantity,
+          metadata,
+        }),
       update: (itemId: string, input: { quantity: number }) => cartCall(`/items/${id(itemId)}`, "PATCH", input),
       remove: (itemId: string) => cartCall(`/items/${id(itemId)}`, "DELETE"),
       clear: () => cartCall("/items", "DELETE"),
-      /** Full totals including discount, shipping and tax. Nothing is reserved. Throws INVALID_COUPON for a bad code. */
+      /** Full totals including discount, shipping, tax and gift cards. Nothing is reserved. Throws INVALID_COUPON or GIFT_CARD_INVALID for a bad code. */
       quote: (input: QuoteInput = {}) => cartCall<Quote>("/quote", "POST", input),
       /** Shipping methods for this cart's weight and destination, including rates from shipping plugins. */
       shippingOptions: (to: Destination) => cartCall<ShippingOption[]>("/shipping", "POST", to),
     },
     shipping: { list: (country: string) => http<ShippingOption[]>("/v1/shipping", { query: { country } }) },
     checkout: {
-      /** Reserves stock for 30 minutes. An unfinished checkout from this browser is cancelled first. */
-      async create(input: CheckoutInput) {
-        const open = load<{ id: string }>("checkout");
-        if (open) {
-          const old = await http<Checkout>(`/v1/checkouts/${id(open.id)}`, { headers: checkoutRef(open.id) }).catch(() => null);
-          if (old && (old.status === "pending" || old.status === "awaiting_payment")) await cancelCheckout(open.id);
-        }
-        const cart = await cartRef();
-        const r = await http<{ token: string; checkout: Checkout }>("/v1/checkouts", {
-          method: "POST",
-          body: { cartId: cart.id, ...input },
-          headers: cartHeaders(cart),
+      /**
+       * Reserves stock and gift card amounts for 30 minutes. An unfinished checkout of the same cart is cancelled first, also one from another device.
+       * Calling it twice at once, for example by a double click, creates one checkout.
+       */
+      create(input: CheckoutInput): Promise<Checkout> {
+        const same = JSON.stringify(input);
+        if (submitting?.input === same) return submitting.result;
+        const result = submit(input).finally(() => {
+          if (submitting?.result === result) submitting = undefined;
         });
-        save("checkout", { id: r.checkout.id, token: r.token, cartId: cart.id });
-        return r.checkout;
+        submitting = { input: same, result };
+        return result;
+      },
+      /** Changes an open checkout until a payment is started. Prices, stock and gift cards are worked out again. */
+      update: async (checkoutId: string, patch: CheckoutPatch) => {
+        const cart = load<Ref>("cart");
+        return http<Checkout>(`/v1/checkouts/${id(checkoutId)}`, {
+          method: "PATCH",
+          body: patch,
+          headers: { ...checkoutRef(checkoutId), ...(cart ? cartHeaders(cart) : session()) },
+        });
       },
       get: async (checkoutId: string) =>
         settled(await http<Checkout>(`/v1/checkouts/${id(checkoutId)}`, { headers: checkoutRef(checkoutId) })),
@@ -208,12 +262,37 @@ export function createCommerce(config: CommerceConfig) {
       },
     },
     payments: {
-      create: async (input: { checkoutId: string; provider: string }) =>
+      /**
+       * Starts the payment of whatever gift cards did not cover. details holds the fields the method asks for (see store.get().paymentMethods).
+       * Calling it again with the same provider continues the same payment.
+       */
+      create: async (input: { checkoutId: string; provider: string; details?: Record<string, string> }) =>
         http<Payment>(`/v1/checkouts/${id(input.checkoutId)}/payment`, {
           method: "POST",
-          body: { provider: input.provider },
+          body: { provider: input.provider, details: input.details },
           headers: checkoutRef(input.checkoutId),
         }),
+      /** In a browser: opens the provider's page for actions of type "redirect" and "form". Returns false for anything you have to show yourself. */
+      follow: (action: PaymentAction | null): boolean => {
+        if (!action || action.type === "instructions") return false;
+        if (action.type === "redirect") {
+          window.location.assign(action.url);
+          return true;
+        }
+        const form = document.createElement("form");
+        form.method = "POST";
+        form.action = action.url;
+        for (const [name, value] of Object.entries(action.fields)) {
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = name;
+          input.value = value;
+          form.append(input);
+        }
+        document.body.append(form);
+        form.submit();
+        return true;
+      },
       /** Asks the server to verify with the provider. Call after the provider's UI returns. */
       verify: async (checkoutId: string) =>
         settled(await http<Checkout>(`/v1/checkouts/${id(checkoutId)}/sync`, { method: "POST", headers: checkoutRef(checkoutId) })),
@@ -235,12 +314,17 @@ export function createCommerce(config: CommerceConfig) {
       resetPassword: (input: { token: string; password: string }) =>
         http<{ ok: true }>("/v1/auth/password-reset/confirm", { method: "POST", body: input }),
       verifyEmail: (token: string) => http<{ ok: true }>("/v1/auth/verify-email", { method: "POST", body: { token } }),
+      resendVerification: () => http<{ ok: true }>("/v1/auth/verify-email/resend", { method: "POST", headers: session() }),
       async logout() {
         try {
           await http("/v1/auth/logout", { method: "POST", headers: session() });
         } finally {
           signOutLocally();
         }
+      },
+      async logoutEverywhere() {
+        await http("/v1/auth/logout-everywhere", { method: "POST", headers: session() });
+        signOutLocally();
       },
     },
     customers: {
@@ -261,11 +345,39 @@ export function createCommerce(config: CommerceConfig) {
           http<SavedAddress>(`${me}/addresses/${id(addressId)}`, { method: "PUT", body: input, headers: session() }),
         remove: (addressId: string) => http<{ ok: true }>(`${me}/addresses/${id(addressId)}`, { method: "DELETE", headers: session() }),
       },
+      giftCards: {
+        list: () => http<GiftCard[]>(`${me}/gift-cards`, { headers: session() }),
+        /** Saves a card to the account, so its code is not needed again. */
+        add: (code: string) => http<GiftCard>(`${me}/gift-cards`, { method: "POST", body: { code }, headers: session() }),
+        get: (giftCardId: string) =>
+          http<GiftCard & { entries: GiftCardEntry[] }>(`${me}/gift-cards/${id(giftCardId)}`, { headers: session() }),
+      },
+      reviews: () => http<OwnReview[]>(`${me}/reviews`, { headers: session() }),
+      /** Everything the store holds about this customer. */
+      exportData: () => http<Record<string, unknown>>(`${me}/export`, { headers: session() }),
     },
     orders: {
       getMyOrders: (page: { limit?: number; offset?: number } = {}, signal?: AbortSignal) =>
         http<Order[]>("/v1/orders/mine", { query: page, headers: session(), signal }),
-      get: (orderId: string, signal?: AbortSignal) => http<Order>(`/v1/orders/mine/${id(orderId)}`, { headers: session(), signal }),
+      get: (orderId: string, signal?: AbortSignal) => http<OrderDetails>(`/v1/orders/mine/${id(orderId)}`, { headers: session(), signal }),
+      /** A printable page as HTML text. Show it in a new window or an iframe. */
+      invoice: (orderId: string) => http<string>(`/v1/orders/mine/${id(orderId)}/invoice`, { headers: session(), as: "text" }),
+      /** Counts as one of the allowed downloads. */
+      download: (orderId: string, fileId: string) =>
+        http<Blob>(`/v1/orders/mine/${id(orderId)}/downloads/${id(fileId)}`, { headers: session(), as: "blob" }),
+      requestReturn: (orderId: string, input: ReturnInput) =>
+        http<Return>(`/v1/orders/mine/${id(orderId)}/returns`, { method: "POST", body: input, headers: session() }),
+      cancelReturn: (orderId: string, returnId: string) =>
+        http<Return>(`/v1/orders/mine/${id(orderId)}/returns/${id(returnId)}/cancel`, { method: "POST", headers: session() }),
+    },
+    /** The same without an account. The token is in the link of every order email: {storefrontUrl}/track?token=... */
+    guestOrders: {
+      get: (token: string, signal?: AbortSignal) => http<TrackedOrder>("/v1/orders/track", { headers: { "x-order-token": token }, signal }),
+      invoice: (token: string) => http<string>("/v1/orders/track/invoice", { headers: { "x-order-token": token }, as: "text" }),
+      download: (token: string, fileId: string) =>
+        http<Blob>(`/v1/orders/track/downloads/${id(fileId)}`, { headers: { "x-order-token": token }, as: "blob" }),
+      requestReturn: (token: string, input: ReturnInput) =>
+        http<Return>("/v1/orders/track/returns", { method: "POST", body: input, headers: { "x-order-token": token } }),
     },
   };
 }

@@ -3,6 +3,7 @@ import { deliverDue } from "./email.js";
 import { type DeliveryOptions, deliverWebhooks } from "./events.js";
 import type { Payments } from "./payments.js";
 import type { PluginHost } from "./plugins.js";
+import type { Reconciliation } from "./reconciliation.js";
 
 export interface Worker {
   /** Runs every job once. Useful in tests and for cron-style hosting. */
@@ -10,14 +11,18 @@ export interface Worker {
   start(): void;
   /** Stops scheduling and waits for the jobs that are running. */
   stop(): Promise<void>;
+  /** When each job last finished without an error. Shown on the metrics page. */
+  lastSuccess(): Record<string, number>;
 }
 
 /** Every job claims its rows in the database, so any number of server instances may run workers at the same time. */
 export function createWorker(o: {
   pool: Pool;
   payments: Payments;
+  reconciliation: Reconciliation;
   plugins: PluginHost;
   webhooks: DeliveryOptions;
+  flushUsage: () => Promise<void>;
   log: (error: unknown) => void;
 }): Worker {
   const jobs: [name: string, everyMs: number, run: () => Promise<unknown>][] = [
@@ -30,21 +35,29 @@ export function createWorker(o: {
         if (o.plugins.email) await deliverDue(o.pool, o.plugins.email);
       },
     ],
+    ["payments", 30_000, () => o.payments.work()],
     ["expiry", 60_000, () => o.payments.expireDue()],
+    ["usage", 60_000, o.flushUsage],
+    ["reconciliation", 3_600_000, () => o.reconciliation.runDue()],
     ["cleanup", 3_600_000, () => cleanup(o.pool)],
   ];
   const timers = new Set<NodeJS.Timeout>();
   const running = new Set<Promise<unknown>>();
+  const finished: Record<string, number> = {};
   let stopped = false;
-  const loop = (every: number, run: () => Promise<unknown>) => {
+  const timed = async (name: string, run: () => Promise<unknown>) => {
+    await run();
+    finished[name] = Date.now();
+  };
+  const loop = (name: string, every: number, run: () => Promise<unknown>) => {
     // The next run is scheduled only after this one ends, so a slow job never overlaps itself.
     const timer = setTimeout(() => {
       timers.delete(timer);
-      const p: Promise<unknown> = run()
+      const p: Promise<unknown> = timed(name, run)
         .catch(o.log)
         .finally(() => {
           running.delete(p);
-          if (!stopped) loop(every, run);
+          if (!stopped) loop(name, every, run);
         });
       running.add(p);
     }, every);
@@ -52,11 +65,17 @@ export function createWorker(o: {
   };
   return {
     async runOnce() {
-      for (const [, , run] of jobs) await run();
+      for (const [name, , run] of jobs) await timed(name, run);
     },
     start() {
       stopped = false;
-      for (const [, every, run] of jobs) loop(every, run);
+      for (const [name, every, run] of jobs) loop(name, every, run);
+      // Work that was left behind by a stopped or crashed server should not wait for the first interval.
+      const first = o.payments
+        .work()
+        .catch(o.log)
+        .finally(() => running.delete(first));
+      running.add(first);
     },
     async stop() {
       stopped = true;
@@ -64,6 +83,7 @@ export function createWorker(o: {
       timers.clear();
       await Promise.all(running);
     },
+    lastSuccess: () => ({ ...finished }),
   };
 }
 
@@ -73,10 +93,13 @@ export async function cleanup(pool: Pool): Promise<void> {
   await pool.query(
     "DELETE FROM carts c WHERE status IN ('expired','merged') AND expires_at < now() - interval '30 days' AND NOT EXISTS (SELECT 1 FROM checkouts k WHERE k.cart_id=c.id)",
   );
-  for (const table of ["sessions", "admin_sessions"]) await pool.query(`DELETE FROM ${table} WHERE expires_at <= now()`);
+  for (const table of ["sessions", "admin_sessions", "order_links"]) await pool.query(`DELETE FROM ${table} WHERE expires_at <= now()`);
   await pool.query("DELETE FROM auth_tokens WHERE expires_at < now() - interval '7 days'");
   await pool.query("DELETE FROM rate_limits WHERE reset_at <= now()");
   await pool.query(
     "DELETE FROM events e WHERE handled_at < now() - interval '30 days' AND NOT EXISTS (SELECT 1 FROM webhook_deliveries d WHERE d.event_id=e.id AND d.status='pending')",
   );
+  // Sent emails only keep the recipient and the template name. Half a year is enough to answer "did I get an email?".
+  await pool.query("DELETE FROM emails WHERE status<>'queued' AND next_attempt_at < now() - interval '180 days'");
+  // payment_events is never cleaned up: it is what makes an old, repeated message harmless.
 }

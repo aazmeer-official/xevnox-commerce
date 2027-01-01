@@ -1,36 +1,53 @@
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
-import { analytics, analyticsQuery, timezone } from "./analytics.js";
-import { abandonedCarts } from "./cart.js";
+import { adminOrderRoutes } from "./admin-orders-routes.js";
+import { adminSettingsRoutes } from "./admin-settings-routes.js";
 import * as catalog from "./catalog.js";
-import { listCustomers } from "./customers.js";
-import { audit, createApiKey, many, newId, one, sha256, tx } from "./db.js";
+import { audit, many, newId, one, sha256, tx } from "./db.js";
 import { fail } from "./errors.js";
 import * as events from "./events.js";
-import { limitAttempts } from "./limits.js";
-import * as orders from "./orders.js";
+import * as inventory from "./inventory.js";
+import { clientKey, limitAttempts } from "./limits.js";
+import * as reviews from "./reviews.js";
 import { header, page, param, type RouteContext } from "./routes.js";
 import * as staff from "./staff.js";
-import { storeImage } from "./storage.js";
+import { removeFile, storeFile, storeImage } from "./storage.js";
 
-export async function adminRoutes({ app, pool, payments, plugins, strict, allowPrivateWebhooks }: RouteContext) {
-  type Req = Parameters<typeof header>[0];
+export interface Actor {
+  /** Store id. */ s: string /** Email of the staff member or id of the API key, for the audit log. */;
+  actor: string;
+  permissions: readonly staff.Permission[];
+  person: boolean;
+}
+type Req = Parameters<typeof header>[0];
+export type Authorize = (req: Req, permission: staff.Permission) => Promise<Actor>;
+/** Changes that could be sent twice by accident carry a key, and the second copy has no effect. */
+export const idempotencyKey = (req: Req): string => {
+  const key = header(req, "idempotency-key");
+  if (!key || key.length > 200) fail("VALIDATION_ERROR", "Idempotency-Key header is required");
+  if (/^(cancel|surplus|oversold|external|return|chargeback)_/.test(key))
+    fail("VALIDATION_ERROR", "Idempotency-Key uses a reserved prefix");
+  return key;
+};
+
+export async function adminRoutes(context: RouteContext) {
+  const { app, pool, plugins, strict } = context;
   /** Every admin route calls this first. It accepts a staff session or a secret API key, then checks the permission. */
-  const authorize = async (req: Req, permission: staff.Permission): Promise<{ s: string; actor: string }> => {
+  const authorize: Authorize = async (req, permission) => {
     const token = header(req, "x-admin-token");
-    let who: { s: string; actor: string; role: staff.Role | "secret_key" };
+    let who: Actor;
     if (token) {
       const session = await staff.staffSession(pool, token);
-      who = { s: session.storeId, actor: session.email, role: session.role };
+      who = { s: session.storeId, actor: session.email, permissions: session.permissions, person: true };
     } else {
       const key = await one(pool, "SELECT id, store_id, kind FROM api_keys WHERE key_hash=$1 AND revoked_at IS NULL", [
         sha256(header(req, "x-api-key")),
       ]);
       if (!key) fail("UNAUTHORIZED", "Sign in or provide a secret API key");
       if (key.kind !== "secret") fail("FORBIDDEN", "A secret key is required");
-      who = { s: key.store_id, actor: key.id, role: "secret_key" };
+      who = { s: key.store_id, actor: key.id, permissions: staff.PERMISSIONS.secret_key, person: false };
     }
-    if (!staff.can(who.role, permission)) fail("FORBIDDEN", `This action needs the ${permission} permission`);
+    if (!who.permissions.includes(permission)) fail("FORBIDDEN", `This action needs the ${permission} permission`);
     return who;
   };
 
@@ -38,6 +55,7 @@ export async function adminRoutes({ app, pool, payments, plugins, strict, allowP
   for (const [path, file, type] of [
     ["/admin", "index.html", "text/html"],
     ["/admin/app.js", "app.js", "text/javascript"],
+    ["/admin/views.js", "views.js", "text/javascript"],
     ["/admin/style.css", "style.css", "text/css"],
   ] as const) {
     const body = await readFile(new URL(`../admin/${file}`, import.meta.url), "utf8");
@@ -48,7 +66,7 @@ export async function adminRoutes({ app, pool, payments, plugins, strict, allowP
       .object({ email: z.email(), password: z.string().min(1).max(200) })
       .strict()
       .parse(req.body);
-    const attempts = await limitAttempts(pool, "staff-login", [b.email.toLowerCase(), req.ip], 10, 900);
+    const attempts = await limitAttempts(pool, "staff-login", [b.email.toLowerCase(), clientKey(req.ip)], 10, 900);
     const result = await staff.adminLogin(pool, b.email, b.password);
     await attempts.clear();
     return result;
@@ -59,8 +77,8 @@ export async function adminRoutes({ app, pool, payments, plugins, strict, allowP
   });
   app.get("/v1/admin/me", async (req) => {
     const me = await staff.staffSession(pool, header(req, "x-admin-token"));
-    const store = await one(pool, "SELECT name, currency, timezone FROM stores WHERE id=$1", [me.storeId]);
-    return { email: me.email, role: me.role, permissions: staff.PERMISSIONS[me.role], store };
+    const store = await one(pool, "SELECT name, currency, timezone, status FROM stores WHERE id=$1", [me.storeId]);
+    return { email: me.email, role: me.role, permissions: me.permissions, store };
   });
   app.post("/v1/admin/me/password", strict, async (req) => {
     const token = header(req, "x-admin-token");
@@ -73,7 +91,7 @@ export async function adminRoutes({ app, pool, payments, plugins, strict, allowP
     return { ok: true };
   });
 
-  // ---- Catalogue and inventory ----
+  // ---- Catalogue ----
   app.get("/v1/admin/products", async (req) => {
     const { s } = await authorize(req, "catalog:read");
     return catalog.listProducts(pool, s, catalog.listQuery.parse(req.query), true);
@@ -90,6 +108,11 @@ export async function adminRoutes({ app, pool, payments, plugins, strict, allowP
     const { s, actor } = await authorize(req, "catalog:write");
     return catalog.updateProduct(pool, s, param(req, "id"), catalog.productPatch.parse(req.body), Object.keys(req.body as object), actor);
   });
+  app.delete("/v1/admin/products/:id", async (req) => {
+    const { s, actor } = await authorize(req, "catalog:write");
+    await catalog.deleteProduct(pool, s, param(req, "id"), actor);
+    return { ok: true };
+  });
   app.post("/v1/admin/products/:id/variants", async (req) => {
     const { s, actor } = await authorize(req, "catalog:write");
     return catalog.addVariant(pool, s, param(req, "id"), catalog.variantInput.parse(req.body), actor);
@@ -98,87 +121,224 @@ export async function adminRoutes({ app, pool, payments, plugins, strict, allowP
     const { s, actor } = await authorize(req, "catalog:write");
     return catalog.updateVariant(pool, s, param(req, "id"), catalog.variantPatch.parse(req.body), actor);
   });
+  app.post("/v1/admin/variants/:id/files", { bodyLimit: 50 * 1024 * 1024 }, async (req) => {
+    const { s, actor } = await authorize(req, "catalog:write");
+    const { filename } = z.object({ filename: z.string().min(1).max(200) }).parse(req.query);
+    return storeFile(pool, plugins.storage, s, param(req, "id"), filename, req.body, actor);
+  });
+  app.delete("/v1/admin/files/:id", async (req) => {
+    const { s, actor } = await authorize(req, "catalog:write");
+    await removeFile(pool, plugins.storage, s, param(req, "id"), actor);
+    return { ok: true };
+  });
   app.post("/v1/admin/media", { bodyLimit: 5 * 1024 * 1024 }, async (req) => {
     await authorize(req, "catalog:write");
     return storeImage(plugins.storage, req.body);
   });
+  app.get("/v1/admin/collections", async (req) => catalog.listCollections(pool, (await authorize(req, "catalog:read")).s, true));
+  app.post("/v1/admin/collections", async (req) => {
+    const { s, actor } = await authorize(req, "catalog:write");
+    return catalog.createCollection(pool, s, catalog.collectionInput.parse(req.body), actor);
+  });
+  app.patch("/v1/admin/collections/:id", async (req) => {
+    const { s, actor } = await authorize(req, "catalog:write");
+    await catalog.updateCollection(
+      pool,
+      s,
+      param(req, "id"),
+      catalog.collectionPatch.parse(req.body),
+      Object.keys(req.body as object),
+      actor,
+    );
+    return { ok: true };
+  });
+  app.put("/v1/admin/collections/:id/products", async (req) => {
+    const { s, actor } = await authorize(req, "catalog:write");
+    await catalog.setCollectionProducts(
+      pool,
+      s,
+      param(req, "id"),
+      z
+        .object({ productIds: z.array(z.string()).max(1000) })
+        .strict()
+        .parse(req.body).productIds,
+      actor,
+    );
+    return { ok: true };
+  });
+  app.delete("/v1/admin/collections/:id", async (req) => {
+    const { s, actor } = await authorize(req, "catalog:write");
+    await catalog.deleteCollection(pool, s, param(req, "id"), actor);
+    return { ok: true };
+  });
+
+  // ---- Stock ----
   app.post("/v1/admin/inventory/:variantId", async (req) => {
     const { s, actor } = await authorize(req, "catalog:write");
     const b = z
-      .object({ delta: z.number().int().min(-1_000_000).max(1_000_000), reason: z.string().min(1).max(200) })
+      .object({
+        delta: z.number().int().min(-1_000_000).max(1_000_000),
+        reason: z.string().min(1).max(200),
+        locationId: z.string().optional(),
+      })
       .strict()
       .parse(req.body);
-    return catalog.adjustStock(pool, s, param(req, "variantId"), b.delta, b.reason, actor);
+    return inventory.adjustStock(pool, s, param(req, "variantId"), b, actor);
   });
   app.get("/v1/admin/inventory/:variantId", async (req) => {
     const { s } = await authorize(req, "catalog:read");
     const q = page.parse(req.query);
+    return inventory.movements(pool, s, param(req, "variantId"), q.limit, q.offset);
+  });
+  app.get("/v1/admin/inventory/:variantId/levels", async (req) =>
+    inventory.levels(pool, (await authorize(req, "catalog:read")).s, param(req, "variantId")),
+  );
+  app.post("/v1/admin/inventory-transfers", async (req) => {
+    const { s, actor } = await authorize(req, "catalog:write");
+    return inventory.transferStock(
+      pool,
+      s,
+      z
+        .object({ variantId: z.string(), from: z.string(), to: z.string(), quantity: z.number().int().min(1).max(1_000_000) })
+        .strict()
+        .parse(req.body),
+      actor,
+    );
+  });
+  const locationFields = {
+    name: z.string().trim().min(1).max(100),
+    address: z.record(z.string().max(40), z.string().max(200)),
+    priority: z.number().int().min(0).max(1000),
+    active: z.boolean(),
+  };
+  app.get("/v1/admin/locations", async (req) => {
+    const { s } = await authorize(req, "catalog:read");
     return many(
       pool,
-      `SELECT delta, reason, reference, created_at AS "createdAt" FROM inventory_transactions WHERE store_id=$1 AND variant_id=$2 ORDER BY id DESC LIMIT $3 OFFSET $4`,
-      [s, param(req, "variantId"), q.limit, q.offset],
+      `SELECT l.id, l.name, l.address, l.priority, l.active, COALESCE(sum(x.on_hand),0)::int AS units FROM locations l LEFT JOIN stock_levels x ON x.location_id=l.id WHERE l.store_id=$1 GROUP BY l.id ORDER BY l.priority, l.name`,
+      [s],
     );
+  });
+  app.post("/v1/admin/locations", async (req) => {
+    const { s, actor } = await authorize(req, "settings:write");
+    const b = z
+      .object({
+        ...locationFields,
+        address: locationFields.address.default({}),
+        priority: locationFields.priority.default(0),
+        active: z.boolean().default(true),
+      })
+      .strict()
+      .parse(req.body);
+    const id = newId("loc");
+    await pool.query("INSERT INTO locations (id,store_id,name,address,priority,active) VALUES ($1,$2,$3,$4,$5,$6)", [
+      id,
+      s,
+      b.name,
+      b.address,
+      b.priority,
+      b.active,
+    ]);
+    await audit(pool, s, actor, "location.created", id, { name: b.name });
+    return { id };
+  });
+  app.patch("/v1/admin/locations/:id", async (req) => {
+    const { s, actor } = await authorize(req, "settings:write");
+    const b = z.object(locationFields).partial().strict().parse(req.body);
+    await tx(pool, async (c) => {
+      // All locations of the store are locked, so two people cannot switch off the last two at the same time.
+      const all = await many(c, "SELECT id, active FROM locations WHERE store_id=$1 ORDER BY id FOR UPDATE", [s]);
+      if (!all.some((l) => l.id === param(req, "id"))) fail("NOT_FOUND", "Location not found");
+      if (b.active === false && !all.some((l) => l.active && l.id !== param(req, "id")))
+        fail("CONFLICT", "A store needs at least one active location");
+      await c.query(
+        "UPDATE locations SET name=COALESCE($3,name), address=COALESCE($4,address), priority=COALESCE($5,priority), active=COALESCE($6,active) WHERE store_id=$1 AND id=$2",
+        [s, param(req, "id"), b.name ?? null, b.address ?? null, b.priority ?? null, b.active ?? null],
+      );
+      await audit(c, s, actor, "location.updated", param(req, "id"), b);
+    });
+    return { ok: true };
   });
 
   // ---- Discounts ----
+  const PROMOTION = `id, code, title, automatic, type, value, min_subtotal AS "minSubtotal", max_discount AS "maxDiscount", usage_limit AS "usageLimit", per_customer_limit AS "perCustomerLimit",
+    starts_at AS "startsAt", expires_at AS "expiresAt", category, tag, product_ids AS "productIds", combinable, active`;
   app.get("/v1/admin/coupons", async (req) => {
     const { s } = await authorize(req, "catalog:read");
     return many(
       pool,
-      `SELECT id, code, title, automatic, type, value, min_subtotal AS "minSubtotal", max_discount AS "maxDiscount", usage_limit AS "usageLimit", per_customer_limit AS "perCustomerLimit",
-      starts_at AS "startsAt", expires_at AS "expiresAt", category, tag, active, (SELECT count(*)::int FROM checkouts k WHERE k.coupon_id=c.id AND k.status='completed') AS used FROM coupons c WHERE store_id=$1 ORDER BY created_at DESC, id LIMIT 200`,
+      `SELECT ${PROMOTION}, (SELECT count(*)::int FROM checkout_discounts d JOIN checkouts k ON k.id=d.checkout_id WHERE d.coupon_id=c.id AND k.status='completed') AS used FROM coupons c WHERE store_id=$1 ORDER BY created_at DESC, id LIMIT 200`,
       [s],
     );
   });
-  const nullable = z.number().int().min(1).nullable().default(null);
-  const date = z.iso.datetime({ offset: true }).nullable().default(null);
+  const limit = z.number().int().min(1).nullable();
+  const date = z.iso.datetime({ offset: true }).nullable();
+  const amount = z.number().int().min(0).max(1_000_000_000);
+  const promotionFields = {
+    title: z.string().max(100),
+    value: amount,
+    minSubtotal: amount,
+    maxDiscount: amount.nullable(),
+    usageLimit: limit,
+    perCustomerLimit: limit,
+    startsAt: date,
+    expiresAt: date,
+    category: z.string().max(100).nullable(),
+    tag: z.string().max(50).nullable(),
+    productIds: z.array(z.string()).min(1).max(500).nullable(),
+    combinable: z.boolean(),
+    active: z.boolean(),
+  };
   const couponInput = z
     .object({
+      ...promotionFields,
       code: z.string().trim().min(1).max(64).optional(),
-      title: z.string().max(100).default(""),
       automatic: z.boolean().default(false),
       type: z.enum(["percent", "fixed", "free_shipping"]),
-      value: z.number().int().min(0).max(1_000_000_000).default(0),
-      minSubtotal: z.number().int().min(0).default(0),
-      maxDiscount: z.number().int().min(0).nullable().default(null),
-      usageLimit: nullable,
-      perCustomerLimit: nullable,
-      startsAt: date,
-      expiresAt: date,
-      category: z.string().max(100).nullable().default(null),
-      tag: z.string().max(50).nullable().default(null),
+      title: promotionFields.title.default(""),
+      value: amount.default(0),
+      minSubtotal: amount.default(0),
+      maxDiscount: amount.nullable().default(null),
+      usageLimit: limit.default(null),
+      perCustomerLimit: limit.default(null),
+      startsAt: date.default(null),
+      expiresAt: date.default(null),
+      category: promotionFields.category.default(null),
+      tag: promotionFields.tag.default(null),
+      productIds: promotionFields.productIds.default(null),
+      combinable: z.boolean().default(false),
+      active: z.boolean().default(true),
     })
     .strict()
     .refine((v) => v.type !== "percent" || v.value <= 100, "Percent cannot exceed 100")
     .refine((v) => v.automatic !== !!v.code, "Give a code, or set automatic without a code")
     .refine((v) => !v.automatic || !!v.title, "Automatic promotions need a title")
     .refine((v) => !v.automatic || (v.usageLimit === null && v.perCustomerLimit === null), "Automatic promotions cannot have usage limits");
+  const COUPON_COLUMN: Record<keyof typeof promotionFields, string> = {
+    title: "title",
+    value: "value",
+    minSubtotal: "min_subtotal",
+    maxDiscount: "max_discount",
+    usageLimit: "usage_limit",
+    perCustomerLimit: "per_customer_limit",
+    startsAt: "starts_at",
+    expiresAt: "expires_at",
+    category: "category",
+    tag: "tag",
+    productIds: "product_ids",
+    combinable: "combinable",
+    active: "active",
+  };
   app.post("/v1/admin/coupons", async (req) => {
     const { s, actor } = await authorize(req, "discounts:write");
     const b = couponInput.parse(req.body);
     const id = newId("cpn");
     const code = b.code?.toUpperCase() ?? null;
+    const fields = Object.keys(COUPON_COLUMN) as (keyof typeof promotionFields)[];
     await tx(pool, async (c) => {
       await c.query(
-        `INSERT INTO coupons (id,store_id,code,title,automatic,type,value,min_subtotal,max_discount,usage_limit,per_customer_limit,starts_at,expires_at,category,tag)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-        [
-          id,
-          s,
-          code,
-          b.title,
-          b.automatic,
-          b.type,
-          b.value,
-          b.minSubtotal,
-          b.maxDiscount,
-          b.usageLimit,
-          b.perCustomerLimit,
-          b.startsAt,
-          b.expiresAt,
-          b.category,
-          b.tag,
-        ],
+        `INSERT INTO coupons (id,store_id,code,automatic,type,${fields.map((f) => COUPON_COLUMN[f]).join(",")}) VALUES ($1,$2,$3,$4,$5,${fields.map((_, i) => `$${i + 6}`).join(",")})`,
+        [id, s, code, b.automatic, b.type, ...fields.map((f) => b[f])],
       );
       await audit(c, s, actor, "coupon.created", id, { code, type: b.type, value: b.value });
       await events.emit(c, s, "coupon.created", { coupon: { id, ...b, code } });
@@ -187,264 +347,47 @@ export async function adminRoutes({ app, pool, payments, plugins, strict, allowP
   });
   app.patch("/v1/admin/coupons/:id", async (req) => {
     const { s, actor } = await authorize(req, "discounts:write");
-    const b = z
-      .object({ active: z.boolean(), expiresAt: z.iso.datetime({ offset: true }).nullable() })
-      .partial()
-      .strict()
-      .parse(req.body);
-    const res = await pool.query(
-      "UPDATE coupons SET active=COALESCE($3,active), expires_at=CASE WHEN $4 THEN $5::timestamptz ELSE expires_at END WHERE store_id=$1 AND id=$2",
-      [s, param(req, "id"), b.active ?? null, b.expiresAt !== undefined, b.expiresAt ?? null],
-    );
-    if (!res.rowCount) fail("NOT_FOUND", "Coupon not found");
-    await audit(pool, s, actor, "coupon.updated", param(req, "id"), b);
+    const b = z.object(promotionFields).partial().strict().parse(req.body);
+    const fields = Object.keys(b) as (keyof typeof b)[];
+    await tx(pool, async (c) => {
+      const before = await one(c, "SELECT type, automatic FROM coupons WHERE store_id=$1 AND id=$2 FOR UPDATE", [s, param(req, "id")]);
+      if (!before) fail("NOT_FOUND", "Coupon not found");
+      if (before.type === "percent" && (b.value ?? 0) > 100) fail("VALIDATION_ERROR", "Percent cannot exceed 100");
+      if (before.automatic && (b.usageLimit || b.perCustomerLimit))
+        fail("VALIDATION_ERROR", "Automatic promotions cannot have usage limits");
+      if (before.automatic && b.title === "") fail("VALIDATION_ERROR", "Automatic promotions need a title");
+      if (fields.length)
+        await c.query(`UPDATE coupons SET ${fields.map((f, i) => `${COUPON_COLUMN[f]}=$${i + 3}`).join(",")} WHERE store_id=$1 AND id=$2`, [
+          s,
+          param(req, "id"),
+          ...fields.map((f) => b[f]),
+        ]);
+      await audit(c, s, actor, "coupon.updated", param(req, "id"), b);
+    });
+    return { ok: true };
+  });
+  app.delete("/v1/admin/coupons/:id", async (req) => {
+    const { s, actor } = await authorize(req, "discounts:write");
+    await tx(pool, async (c) => {
+      if (await one(c, "SELECT 1 FROM checkout_discounts WHERE store_id=$1 AND coupon_id=$2 LIMIT 1", [s, param(req, "id")]))
+        fail("CONFLICT", "This promotion was already used. Turn it off instead, so that past orders stay complete.");
+      const res = await c.query("DELETE FROM coupons WHERE store_id=$1 AND id=$2", [s, param(req, "id")]);
+      if (!res.rowCount) fail("NOT_FOUND", "Coupon not found");
+      await audit(c, s, actor, "coupon.deleted", param(req, "id"));
+    });
     return { ok: true };
   });
 
-  // ---- Orders, shipments, refunds ----
-  app.get("/v1/admin/orders", async (req) => {
-    const { s } = await authorize(req, "orders:read");
-    return orders.listOrders(pool, s, page.extend({ status: z.string().optional() }).parse(req.query));
+  // ---- Reviews ----
+  app.get("/v1/admin/reviews", async (req) => {
+    const { s } = await authorize(req, "reviews:write");
+    return reviews.listReviews(pool, s, page.extend({ status: z.enum(["pending", "approved", "rejected"]).optional() }).parse(req.query));
   });
-  app.get("/v1/admin/orders/:id", async (req) => {
-    const { s } = await authorize(req, "orders:read");
-    return orders.getOrder(pool, s, param(req, "id"), null);
-  });
-  app.patch("/v1/admin/orders/:id", async (req) => {
-    const b = z
-      .object({
-        status: z.enum(["processing", "cancelled"]).optional(),
-        fulfillmentStatus: z.enum(["shipped", "delivered"]).optional(),
-        trackingNumber: z.string().max(100).optional(),
-      })
-      .strict()
-      .refine((v) => !!v.status !== !!v.fulfillmentStatus, "Send either status or fulfillmentStatus")
-      .parse(req.body);
-    const { s, actor } = await authorize(req, b.status === "cancelled" ? "orders:cancel" : "orders:fulfil");
-    const id = param(req, "id");
-    if (b.status === "cancelled") return payments.cancelOrder(s, id, actor);
-    if (b.status === "processing") return orders.markProcessing(pool, s, id, actor);
-    if (b.fulfillmentStatus === "shipped") return orders.createShipment(pool, s, id, { trackingNumber: b.trackingNumber }, actor);
-    return orders.updateShipment(pool, s, id, { status: "delivered", trackingNumber: b.trackingNumber }, actor);
-  });
-  app.post("/v1/admin/orders/:id/shipment", async (req) => {
-    const { s, actor } = await authorize(req, "orders:fulfil");
-    return orders.createShipment(pool, s, param(req, "id"), orders.shipmentInput.parse(req.body ?? {}), actor);
-  });
-  app.patch("/v1/admin/orders/:id/shipment", async (req) => {
-    const { s, actor } = await authorize(req, "orders:fulfil");
-    return orders.updateShipment(pool, s, param(req, "id"), orders.shipmentPatch.parse(req.body), actor);
-  });
-  app.post("/v1/admin/payments/:id/refunds", async (req) => {
-    const { s, actor } = await authorize(req, "refunds:write");
-    const key = header(req, "idempotency-key");
-    if (!key || key.length > 200) fail("VALIDATION_ERROR", "Idempotency-Key header is required");
-    if (/^(cancel|oversold|external)_/.test(key)) fail("VALIDATION_ERROR", "Idempotency-Key uses a reserved prefix");
-    const { amount } = z.object({ amount: z.number().int().positive() }).strict().parse(req.body);
-    return payments.refund(s, param(req, "id"), amount, key, actor);
+  app.patch("/v1/admin/reviews/:id", async (req) => {
+    const { s, actor } = await authorize(req, "reviews:write");
+    return reviews.moderateReview(pool, s, param(req, "id"), reviews.reviewPatch.parse(req.body), actor);
   });
 
-  // ---- Customers and analytics ----
-  app.get("/v1/admin/customers", async (req) => {
-    const { s } = await authorize(req, "customers:read");
-    return listCustomers(pool, s, page.extend({ search: z.string().max(100).optional() }).parse(req.query));
-  });
-  app.get("/v1/admin/carts/abandoned", async (req) => {
-    const { s } = await authorize(req, "customers:read");
-    const q = z
-      .object({
-        idleHours: z.coerce.number().int().min(1).max(720).default(24),
-        limit: z.coerce.number().int().min(1).max(100).default(50),
-      })
-      .parse(req.query);
-    return abandonedCarts(pool, s, q.idleHours, q.limit);
-  });
-  app.get("/v1/admin/analytics", async (req) => {
-    const { s } = await authorize(req, "analytics:read");
-    return analytics(pool, s, analyticsQuery.parse(req.query));
-  });
-
-  // ---- Settings ----
-  app.get("/v1/admin/settings", async (req) => {
-    const { s } = await authorize(req, "settings:write");
-    const store = await one(
-      pool,
-      `SELECT name, currency, timezone, tax_inclusive AS "taxInclusive", storefront_url AS "storefrontUrl", low_stock_threshold AS "lowStockThreshold" FROM stores WHERE id=$1`,
-      [s],
-    );
-    const shippingMethods = await many(
-      pool,
-      `SELECT id, name, country, price, price_per_kg AS "pricePerKg", max_weight_grams AS "maxWeightGrams", free_over AS "freeOver", active FROM shipping_methods WHERE store_id=$1 ORDER BY country, price`,
-      [s],
-    );
-    const taxRates = await many(pool, `SELECT country, rate_bps AS "rateBps" FROM tax_rates WHERE store_id=$1 ORDER BY country`, [s]);
-    return { store, shippingMethods, taxRates, plugins: plugins.loaded, paymentProviders: payments.available() };
-  });
-  app.patch("/v1/admin/settings", async (req) => {
-    const { s, actor } = await authorize(req, "settings:write");
-    const b = z
-      .object({
-        name: z.string().min(1).max(200),
-        storefrontUrl: z.url({ protocol: /^https?$/ }),
-        timezone,
-        lowStockThreshold: z.number().int().min(0).max(1_000_000),
-      })
-      .partial()
-      .strict()
-      .parse(req.body);
-    await pool.query(
-      "UPDATE stores SET name=COALESCE($2,name), storefront_url=COALESCE($3,storefront_url), timezone=COALESCE($4,timezone), low_stock_threshold=COALESCE($5,low_stock_threshold) WHERE id=$1",
-      [s, b.name ?? null, b.storefrontUrl ?? null, b.timezone ?? null, b.lowStockThreshold ?? null],
-    );
-    await audit(pool, s, actor, "settings.updated", s, b);
-    return { ok: true };
-  });
-  const countryOrAny = z.string().regex(/^([A-Z]{2}|\*)$/);
-  app.post("/v1/admin/shipping-methods", async (req) => {
-    const { s, actor } = await authorize(req, "settings:write");
-    const b = z
-      .object({
-        name: z.string().min(1).max(100),
-        country: countryOrAny,
-        price: z.number().int().min(0),
-        pricePerKg: z.number().int().min(0).default(0),
-        maxWeightGrams: z.number().int().min(1).nullable().default(null),
-        freeOver: z.number().int().min(0).nullable().default(null),
-      })
-      .strict()
-      .parse(req.body);
-    const id = newId("ship");
-    await pool.query(
-      "INSERT INTO shipping_methods (id,store_id,name,country,price,free_over,price_per_kg,max_weight_grams) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
-      [id, s, b.name, b.country, b.price, b.freeOver, b.pricePerKg, b.maxWeightGrams],
-    );
-    await audit(pool, s, actor, "shipping_method.created", id, b);
-    return { id };
-  });
-  app.patch("/v1/admin/shipping-methods/:id", async (req) => {
-    const { s, actor } = await authorize(req, "settings:write");
-    const { active } = z.object({ active: z.boolean() }).strict().parse(req.body);
-    const res = await pool.query("UPDATE shipping_methods SET active=$3 WHERE store_id=$1 AND id=$2", [s, param(req, "id"), active]);
-    if (!res.rowCount) fail("NOT_FOUND", "Shipping method not found");
-    await audit(pool, s, actor, "shipping_method.updated", param(req, "id"), { active });
-    return { ok: true };
-  });
-  app.put("/v1/admin/tax-rates", async (req) => {
-    const { s, actor } = await authorize(req, "settings:write");
-    const b = z
-      .object({ country: z.string().regex(/^[A-Z]{2}$/), rateBps: z.number().int().min(0).max(10000) })
-      .strict()
-      .parse(req.body);
-    await pool.query("INSERT INTO tax_rates VALUES ($1,$2,$3) ON CONFLICT (store_id,country) DO UPDATE SET rate_bps=EXCLUDED.rate_bps", [
-      s,
-      b.country,
-      b.rateBps,
-    ]);
-    await audit(pool, s, actor, "tax_rate.updated", b.country, { rateBps: b.rateBps });
-    return { ok: true };
-  });
-
-  // ---- Outgoing webhooks ----
-  app.get("/v1/admin/webhooks", async (req) => {
-    const { s } = await authorize(req, "webhooks:write");
-    return { endpoints: await events.listEndpoints(pool, s), eventTypes: events.EVENT_TYPES };
-  });
-  app.post("/v1/admin/webhooks", async (req) => {
-    const { s, actor } = await authorize(req, "webhooks:write");
-    const b = z
-      .object({ url: z.url({ protocol: /^https?$/ }).max(2000), events: z.array(z.enum(events.EVENT_TYPES)).min(1) })
-      .strict()
-      .parse(req.body);
-    const endpoint = await events.createEndpoint(pool, s, b.url, b.events, allowPrivateWebhooks);
-    await audit(pool, s, actor, "webhook.created", endpoint.id, { url: b.url, events: b.events });
-    return endpoint;
-  });
-  app.patch("/v1/admin/webhooks/:id", async (req) => {
-    const { s, actor } = await authorize(req, "webhooks:write");
-    const { active } = z.object({ active: z.boolean() }).strict().parse(req.body);
-    const res = await pool.query("UPDATE webhook_endpoints SET active=$3 WHERE store_id=$1 AND id=$2", [s, param(req, "id"), active]);
-    if (!res.rowCount) fail("NOT_FOUND", "Webhook not found");
-    await audit(pool, s, actor, "webhook.updated", param(req, "id"), { active });
-    return { ok: true };
-  });
-  app.delete("/v1/admin/webhooks/:id", async (req) => {
-    const { s, actor } = await authorize(req, "webhooks:write");
-    const res = await pool.query("DELETE FROM webhook_endpoints WHERE store_id=$1 AND id=$2", [s, param(req, "id")]);
-    if (!res.rowCount) fail("NOT_FOUND", "Webhook not found");
-    await audit(pool, s, actor, "webhook.deleted", param(req, "id"));
-    return { ok: true };
-  });
-  app.get("/v1/admin/webhook-deliveries", async (req) => {
-    const { s } = await authorize(req, "webhooks:write");
-    return events.listDeliveries(
-      pool,
-      s,
-      page.extend({ endpointId: z.string().optional(), status: z.enum(["pending", "delivered", "failed"]).optional() }).parse(req.query),
-    );
-  });
-  app.post("/v1/admin/webhook-deliveries/:id/replay", async (req) => {
-    const { s, actor } = await authorize(req, "webhooks:write");
-    await events.replayDelivery(pool, s, param(req, "id"));
-    await audit(pool, s, actor, "webhook.replayed", param(req, "id"));
-    return { ok: true };
-  });
-
-  // ---- Staff, API keys, audit trail ----
-  const role = z.enum(staff.ROLES);
-  app.get("/v1/admin/staff", async (req) => staff.listStaff(pool, (await authorize(req, "staff:write")).s));
-  app.post("/v1/admin/staff", async (req) => {
-    const { s, actor } = await authorize(req, "staff:write");
-    const b = z
-      .object({ email: z.email(), password: z.string().max(200), role })
-      .strict()
-      .parse(req.body);
-    return { id: await staff.createAdminUser(pool, s, b.email, b.password, b.role, actor) };
-  });
-  app.patch("/v1/admin/staff/:id", async (req) => {
-    const { s, actor } = await authorize(req, "staff:write");
-    await staff.changeStaff(pool, s, param(req, "id"), z.object({ role }).strict().parse(req.body).role, actor);
-    return { ok: true };
-  });
-  app.delete("/v1/admin/staff/:id", async (req) => {
-    const { s, actor } = await authorize(req, "staff:write");
-    await staff.changeStaff(pool, s, param(req, "id"), null, actor);
-    return { ok: true };
-  });
-  app.get("/v1/admin/api-keys", async (req) => {
-    const { s } = await authorize(req, "keys:write");
-    return many(
-      pool,
-      `SELECT id, name, kind, hint, created_at AS "createdAt", revoked_at AS "revokedAt" FROM api_keys WHERE store_id=$1 ORDER BY created_at DESC, id`,
-      [s],
-    );
-  });
-  app.post("/v1/admin/api-keys", async (req) => {
-    const { s, actor } = await authorize(req, "keys:write");
-    const b = z
-      .object({ kind: z.enum(["public", "secret"]), name: z.string().min(1).max(100) })
-      .strict()
-      .parse(req.body);
-    const key = await createApiKey(pool, s, b.kind, b.name);
-    await audit(pool, s, actor, "api_key.created", key.id, b);
-    return key;
-  });
-  app.post("/v1/admin/api-keys/:id/revoke", async (req) => {
-    const { s, actor } = await authorize(req, "keys:write");
-    const res = await pool.query("UPDATE api_keys SET revoked_at=now() WHERE store_id=$1 AND id=$2 AND revoked_at IS NULL", [
-      s,
-      param(req, "id"),
-    ]);
-    if (!res.rowCount) fail("NOT_FOUND", "Key not found or already revoked");
-    await audit(pool, s, actor, "api_key.revoked", param(req, "id"));
-    return { ok: true };
-  });
-  app.get("/v1/admin/audit", async (req) => {
-    const { s } = await authorize(req, "audit:read");
-    const q = page.parse(req.query);
-    return many(
-      pool,
-      `SELECT id, actor, action, target, data, created_at AS "createdAt" FROM audit_logs WHERE store_id=$1 ORDER BY id DESC LIMIT $2 OFFSET $3`,
-      [s, q.limit, q.offset],
-    );
-  });
+  adminOrderRoutes(context, authorize);
+  adminSettingsRoutes(context, authorize);
 }

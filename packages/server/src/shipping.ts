@@ -1,15 +1,26 @@
 import { many, type Q } from "./db.js";
 import { CommerceError, fail } from "./errors.js";
 
-export interface ShippingRequest {
+export interface Destination {
   country: string;
   region?: string;
   city?: string;
   postalCode?: string;
+}
+export interface ShippingRequest extends Destination {
   currency: string;
   subtotal: number;
   weightGrams: number;
-  items: { variantId: string; sku: string; quantity: number; unitPrice: number; weightGrams: number }[];
+  items: {
+    variantId: string;
+    sku: string;
+    quantity: number;
+    unitPrice: number;
+    weightGrams: number;
+    lengthMm?: number | null;
+    widthMm?: number | null;
+    heightMm?: number | null;
+  }[];
 }
 export interface ShippingRate {
   id: string;
@@ -42,18 +53,30 @@ export async function withTimeout<T>(promise: Promise<T>, ms: number, label: str
   }
 }
 
-export async function storeMethods(q: Q, storeId: string, country: string, weightGrams: number): Promise<ShippingOption[]> {
+/**
+ * The store's own methods. A method belongs to a zone, and a zone is a list of countries that can be narrowed to regions.
+ * Fallback zones ("rest of the world") count only where no other zone matches.
+ */
+export async function storeMethods(
+  q: Q,
+  storeId: string,
+  to: { country: string; region?: string },
+  weightGrams: number,
+): Promise<ShippingOption[]> {
   return many(
     q,
-    `SELECT id, name, price + price_per_kg * ceil($3::numeric / 1000)::bigint AS price, free_over AS "freeOver" FROM shipping_methods
-    WHERE store_id=$1 AND active AND country IN ($2,'*') AND (max_weight_grams IS NULL OR max_weight_grams >= $3) ORDER BY 3, id`,
-    [storeId, country, weightGrams],
+    `WITH zones AS (SELECT id, fallback FROM shipping_zones WHERE store_id=$1 AND (countries @> ARRAY[$2] OR countries @> ARRAY['*'])
+      AND (cardinality(regions)=0 OR lower($4) IN (SELECT lower(r) FROM unnest(regions) r)))
+    SELECT m.id, m.name, m.price + m.price_per_kg * ceil($3::numeric / 1000)::bigint AS price, m.free_over AS "freeOver" FROM shipping_methods m JOIN zones z ON z.id=m.zone_id
+    WHERE m.store_id=$1 AND m.active AND (m.max_weight_grams IS NULL OR m.max_weight_grams >= $3) AND (NOT z.fallback OR NOT EXISTS (SELECT 1 FROM zones WHERE NOT fallback)) ORDER BY 3, m.id`,
+    [storeId, to.country, weightGrams, to.region ?? ""],
   );
 }
 
 export class Shipping {
   constructor(
     private providers: ShippingProvider[],
+    private disabled: (storeId: string) => Promise<ReadonlySet<string>> = async () => new Set(),
     private log: (message: string) => void = console.error,
   ) {}
 
@@ -69,23 +92,28 @@ export class Shipping {
   }
   /** One broken provider must not hide the other options. */
   async options(q: Q, storeId: string, request: ShippingRequest): Promise<ShippingOption[]> {
-    const own = await storeMethods(q, storeId, request.country, request.weightGrams);
+    const off = await this.disabled(storeId);
+    const own = await storeMethods(q, storeId, request, request.weightGrams);
     const quoted = await Promise.all(
-      this.providers.map((p) =>
-        this.rates(p, request).catch((e: Error) => {
-          this.log(e.message);
-          return [];
-        }),
-      ),
+      this.providers
+        .filter((p) => !off.has(p.name))
+        .map((p) =>
+          this.rates(p, request).catch((e: Error) => {
+            this.log(e.message);
+            return [];
+          }),
+        ),
     );
     return [...own, ...quoted.flat()];
   }
   isProviderRate(id: string) {
     return id.includes(":");
   }
-  async providerRate(id: string, request: ShippingRequest): Promise<ShippingOption> {
+  async providerRate(storeId: string, id: string, request: ShippingRequest): Promise<ShippingOption> {
+    const off = await this.disabled(storeId);
     const provider =
-      this.providers.find((p) => id.startsWith(`${p.name}:`)) ?? fail("SHIPPING_UNAVAILABLE", "Shipping method is not available");
+      this.providers.find((p) => id.startsWith(`${p.name}:`) && !off.has(p.name)) ??
+      fail("SHIPPING_UNAVAILABLE", "Shipping method is not available");
     let rates: ShippingOption[];
     try {
       rates = await this.rates(provider, request);

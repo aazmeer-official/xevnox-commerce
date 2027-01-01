@@ -1,33 +1,75 @@
 #!/usr/bin/env node
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { buildApp } from "./app.js";
+import { type AppOptions, buildApp } from "./app.js";
 import { createProduct, productInput } from "./catalog.js";
-import { createPool, createStore, migrate, newId } from "./db.js";
+import { audit, createPool, createStore, migrate, newId, one, type Pool, pendingMigrations } from "./db.js";
 import { consoleEmail, resendEmail } from "./email.js";
+import { checkIntegrity } from "./integrity.js";
 import type { CommercePlugin } from "./plugins.js";
-import { createAdminUser, ROLES, type Role } from "./staff.js";
+import { createAdminUser } from "./staff.js";
 import { diskStorage } from "./storage.js";
 
 const USAGE = `Usage: xevnox <command>
+  init                                       write .env and xevnox.config.mjs for a new project (never overwrites)
   migrate                                    apply database migrations
   seed                                       create a small demo store and print its keys
   create-store <name> [currency] [timezone]  create an empty store and print its keys
   create-admin <email> [storeId] [role]      create a staff login (password from ADMIN_PASSWORD)
+  suspend-store <storeId>                    stop a store's public API (staff can still sign in)
+  activate-store <storeId>                   undo suspend-store
+  doctor                                     check the configuration, the database and the consistency of all data
+  dev                                        migrate, then serve with development settings and mock payments
   serve                                      start the API, dashboard and background worker`;
 const [command, ...args] = process.argv.slice(2);
 const stop = (message: string): never => {
   console.error(message);
   process.exit(1);
 };
-
 if (existsSync(".env")) process.loadEnvFile(".env"); // Real environment variables win over the file.
-const commands: Record<string, () => Promise<void>> = {
-  async migrate() {
+const env = process.env;
+
+const ENV_FILE = `# Development settings. In production set real environment variables instead of using this file.
+DATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:5432/DATABASE
+PORT=4000
+# The address under which browsers and payment providers reach this API.
+PUBLIC_URL=http://localhost:4000
+CORS_ORIGINS=http://localhost:3000
+MEDIA_DIR=./media
+METRICS_TOKEN=${randomBytes(24).toString("base64url")}
+# Stripe test keys: https://dashboard.stripe.com/test/apikeys
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+# Emails are printed to the terminal until these are set.
+RESEND_API_KEY=
+EMAIL_FROM=
+`;
+const CONFIG_FILE = `// Plugins add payment providers, shipping rates, emails and rules. See docs/extend/plugins.
+export default { plugins: [] };
+`;
+
+interface Config {
+  plugins?: CommercePlugin[];
+  onError?: AppOptions["onError"];
+}
+async function loadConfig(): Promise<Config> {
+  const path = resolve(env.XEVNOX_CONFIG ?? "xevnox.config.mjs");
+  return existsSync(path) ? ((await import(pathToFileURL(path).href)).default ?? {}) : {};
+}
+const list = (value: string | undefined) =>
+  value
+    ?.split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+const commands: Record<string, (pool: Pool) => Promise<void>> = {
+  async migrate(pool) {
     console.log("Applied:", (await migrate(pool)).join(", ") || "nothing new");
   },
-  async seed() {
+  async seed(pool) {
     const store = await createStore(pool, "Demo Store");
     await createProduct(
       pool,
@@ -43,9 +85,12 @@ const commands: Record<string, () => Promise<void>> = {
         ],
       }),
     );
-    await pool.query("INSERT INTO shipping_methods (id,store_id,name,country,price,free_over) VALUES ($1,$2,'Standard','*',500,5000)", [
+    const zone = newId("zone");
+    await pool.query("INSERT INTO shipping_zones (id,store_id,name,countries) VALUES ($1,$2,'Everywhere','{*}')", [zone, store.storeId]);
+    await pool.query("INSERT INTO shipping_methods (id,store_id,name,zone_id,price,free_over) VALUES ($1,$2,'Standard',$3,500,5000)", [
       newId("ship"),
       store.storeId,
+      zone,
     ]);
     await pool.query("INSERT INTO coupons (id,store_id,code,type,value) VALUES ($1,$2,'WELCOME10','percent',10)", [
       newId("cpn"),
@@ -53,16 +98,15 @@ const commands: Record<string, () => Promise<void>> = {
     ]);
     console.log(`Seeded store ${store.storeId}. Keys are shown once:\n  public: ${store.publicKey}\n  secret: ${store.secretKey}`);
   },
-  async "create-store"() {
+  async "create-store"(pool) {
     const [name = stop(USAGE), currency = "usd", timezone = "UTC"] = args;
     const store = await createStore(pool, name, { currency: currency.toLowerCase(), timezone });
     console.log(`Created store ${store.storeId}. Keys are shown once:\n  public: ${store.publicKey}\n  secret: ${store.secretKey}`);
   },
-  async "create-admin"() {
+  async "create-admin"(pool) {
     // Password comes from the environment so it does not land in shell history as an argument.
     const [email = stop(USAGE), storeArg, role = "owner"] = args;
-    const password = process.env.ADMIN_PASSWORD ?? stop("Set ADMIN_PASSWORD (at least 12 characters)");
-    if (!ROLES.includes(role as Role)) stop(`Role must be one of: ${ROLES.join(", ")}`);
+    const password = env.ADMIN_PASSWORD ?? stop("Set ADMIN_PASSWORD (at least 12 characters)");
     const stores = (await pool.query("SELECT id, name FROM stores ORDER BY created_at")).rows;
     const storeId =
       storeArg ??
@@ -71,17 +115,73 @@ const commands: Record<string, () => Promise<void>> = {
         : stop(
             `Pass a storeId. Stores:\n${stores.map((s) => `  ${s.id}  ${s.name}`).join("\n") || "  none, run seed or create-store first"}`,
           ));
-    await createAdminUser(pool, storeId, email, password, role as Role);
+    await createAdminUser(pool, storeId, email, password, role);
     console.log("Admin created. Sign in at /admin");
   },
-  async serve() {
-    const env = process.env;
+  "suspend-store": (pool) => setStatus(pool, "suspended"),
+  "activate-store": (pool) => setStatus(pool, "active"),
+  async doctor(pool) {
+    let problems = 0;
+    const say = (ok: boolean | "note", text: string) => {
+      if (ok === false) problems++;
+      console.log(`${ok === "note" ? "note " : ok ? "ok   " : "FAIL "} ${text}`);
+    };
+    say(Number(process.versions.node.split(".")[0]) >= 22, `Node.js ${process.versions.node} (22 or newer)`);
+    const { version } = (await one(pool, "SELECT current_setting('server_version') AS version, 1 AS ok"))!;
+    say(Number.parseInt(version, 10) >= 15, `PostgreSQL ${version} (15 or newer)`);
+    const missing = await pendingMigrations(pool);
+    say(
+      missing.length === 0,
+      missing.length ? `Migrations missing: ${missing.join(", ")}. Run "xevnox migrate"` : "All migrations are applied",
+    );
+    if (!missing.length) {
+      const broken = await checkIntegrity(pool);
+      for (const b of broken) say(false, `${b.check}: ${b.count} wrong, for example ${b.examples.join(", ")}`);
+      if (!broken.length) say(true, "Stock, orders, payments, refunds and gift cards are consistent");
+    }
+    const production = env.NODE_ENV === "production";
+    if (production && env.ENABLE_MOCK_PAYMENTS === "true") say(false, "ENABLE_MOCK_PAYMENTS must be off in production");
+    say(
+      env.PUBLIC_URL ? (production ? env.PUBLIC_URL.startsWith("https://") : true) : "note",
+      env.PUBLIC_URL
+        ? `PUBLIC_URL is ${env.PUBLIC_URL}${production ? " (needs https in production)" : ""}`
+        : "PUBLIC_URL is not set: download links and payment pages that send customers back will not work",
+    );
+    say(
+      env.CORS_ORIGINS ? true : "note",
+      env.CORS_ORIGINS
+        ? `Browsers may call the API from ${env.CORS_ORIGINS}`
+        : "CORS_ORIGINS is not set: browsers on other addresses cannot call the API",
+    );
+    say(
+      env.MEDIA_DIR ? true : "note",
+      env.MEDIA_DIR ? "Uploads are stored on disk" : "MEDIA_DIR is not set: uploads are off unless a plugin provides storage",
+    );
+    try {
+      const plugins = (await loadConfig()).plugins ?? [];
+      say(true, `Plugins in the configuration: ${plugins.map((p) => p.name).join(", ") || "none"}`);
+      if (!plugins.some((p) => p.permissions?.includes("payments")))
+        say("note", "No payment provider plugin is configured. Bank transfers can still be set up in the dashboard.");
+      if (!plugins.some((p) => p.permissions?.includes("email")) && !(env.RESEND_API_KEY && env.EMAIL_FROM))
+        say("note", "No email provider is configured");
+    } catch (e) {
+      say(false, `The configuration file cannot be loaded: ${(e as Error).message}`);
+    }
+    if (problems) stop(`\n${problems} problem${problems > 1 ? "s" : ""} found`);
+  },
+  async dev(pool) {
+    env.NODE_ENV ??= "development";
+    env.ENABLE_MOCK_PAYMENTS ??= "true";
+    env.ALLOW_PRIVATE_WEBHOOKS ??= "true";
+    await commands.migrate!(pool);
+    await commands.serve!(pool);
+  },
+  async serve(pool) {
     const port = Number(env.PORT ?? 4000);
     const production = env.NODE_ENV === "production";
+    const publicUrl = env.PUBLIC_URL ?? (production ? undefined : `http://localhost:${port}`);
     // Provider-specific code lives in plugins, listed in this optional file.
-    const configPath = resolve(env.XEVNOX_CONFIG ?? "xevnox.config.mjs");
-    const plugins: CommercePlugin[] = existsSync(configPath) ? ((await import(pathToFileURL(configPath).href)).default?.plugins ?? []) : [];
-    const email = env.RESEND_API_KEY && env.EMAIL_FROM ? resendEmail({ apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM }) : undefined;
+    const config = await loadConfig();
     const trust = env.TRUST_PROXY;
     const {
       app,
@@ -89,41 +189,73 @@ const commands: Record<string, () => Promise<void>> = {
       plugins: host,
     } = await buildApp({
       pool,
-      plugins,
-      email,
+      publicUrl,
+      plugins: config.plugins ?? [],
+      onError: config.onError,
       logger: true,
+      email: env.RESEND_API_KEY && env.EMAIL_FROM ? resendEmail({ apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM }) : undefined,
       enableMock: env.ENABLE_MOCK_PAYMENTS === "true",
       allowPrivateWebhooks: env.ALLOW_PRIVATE_WEBHOOKS === "true",
-      storage: env.MEDIA_DIR ? diskStorage({ dir: env.MEDIA_DIR, publicUrl: env.PUBLIC_URL ?? `http://localhost:${port}` }) : undefined,
-      corsOrigins: env.CORS_ORIGINS?.split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
+      storage: env.MEDIA_DIR ? diskStorage({ dir: env.MEDIA_DIR, publicUrl: publicUrl ?? `http://localhost:${port}` }) : undefined,
+      corsOrigins: list(env.CORS_ORIGINS),
       rateLimitMax: env.RATE_LIMIT_MAX ? Number(env.RATE_LIMIT_MAX) : undefined,
+      metricsToken: env.METRICS_TOKEN || undefined,
       trustProxy: trust === undefined || trust === "" ? undefined : /^\d+$/.test(trust) ? Number(trust) : trust,
     });
     if (env.ENABLE_MOCK_PAYMENTS === "true") app.log.warn("Mock payments are ON: orders can be placed without paying");
+    if (!publicUrl) app.log.warn("PUBLIC_URL is not set: download links and payment pages that send customers back will not work");
     if (!host.email) {
       if (production) app.log.warn("No email provider configured: emails stay queued");
       else host.email = consoleEmail;
     }
-    worker.start();
-    const shutdown = async () => {
+    // Several API servers can share one database. WORKER=off leaves the background jobs to the others.
+    if (env.WORKER !== "off") worker.start();
+    let closing = false;
+    const shutdown = async (signal: string) => {
+      if (closing) return;
+      closing = true;
+      app.log.info(`${signal}: finishing open requests and jobs`);
+      // Whatever is still running after this is safe to cut off: it is resumed from the database by the next server.
+      setTimeout(() => process.exit(1), Number(env.SHUTDOWN_SECONDS ?? 25) * 1000).unref();
       await app.close();
       await pool.end();
     };
-    for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => void shutdown());
+    for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void shutdown(signal));
     await app.listen({ port, host: env.HOST ?? "127.0.0.1" });
   },
 };
+async function setStatus(pool: Pool, status: "active" | "suspended") {
+  const [storeId = stop(USAGE)] = args;
+  const res = await pool.query("UPDATE stores SET status=$2 WHERE id=$1", [storeId, status]);
+  if (!res.rowCount) stop("There is no store with this id");
+  await audit(pool, storeId, "system", `store.${status}`, storeId);
+  console.log(`The store is now ${status}.`);
+}
+
 if (!command || command === "help" || command === "--help") {
   console.log(USAGE);
   process.exit(0);
 }
+if (command === "init") {
+  for (const [file, text] of [
+    [".env", ENV_FILE],
+    ["xevnox.config.mjs", CONFIG_FILE],
+  ] as const) {
+    await writeFile(file, text, { flag: "wx", mode: file === ".env" ? 0o600 : 0o644 }).then(
+      () => console.log(`Created ${file}`),
+      (e) => (e.code === "EEXIST" ? console.log(`${file} already exists and was not changed`) : stop(e.message)),
+    );
+  }
+  console.log("Next: put your database address into .env, then run xevnox dev");
+  process.exit(0);
+}
 const run = commands[command] ?? stop(`Unknown command "${command}"\n${USAGE}`);
-const pool = createPool(process.env.DATABASE_URL ?? stop("DATABASE_URL is required"));
+const pool = createPool(env.DATABASE_URL ?? stop("DATABASE_URL is required"), {
+  max: env.DATABASE_POOL_MAX ? Number(env.DATABASE_POOL_MAX) : undefined,
+});
 try {
-  await run();
-  if (command !== "serve") await pool.end();
+  await run(pool);
+  if (command !== "serve" && command !== "dev") await pool.end();
 } catch (e) {
   stop(`${command} failed: ${(e as Error).message}`);
 }

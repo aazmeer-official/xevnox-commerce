@@ -2,40 +2,11 @@ import { type Commerce, type CommerceError, createCommerce } from "@xevnox/comme
 import { createAdmin } from "@xevnox/commerce/admin";
 import { buildApp, createPool, createStore, migrate } from "@xevnox/commerce-server";
 import { stripeProvider } from "@xevnox/commerce-stripe";
-import Stripe from "stripe";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { fakeStripe } from "./fake-stripe.js";
 
 const pool = createPool(process.env.TEST_DATABASE_URL ?? "postgres://xev:xev@127.0.0.1:5432/xevnox_test");
-const webhookSecret = "whsec_test_only";
-const stripe = new Stripe("sk_test_dummy");
-// A fake Stripe API client with real signature verification.
-const intents = new Map<string, any>();
-const refunds = new Map<string, any>();
-let n = 0;
-const fake = {
-  webhooks: stripe.webhooks,
-  paymentIntents: {
-    create: async (p: any) => {
-      const i = { id: `pi_${++n}`, client_secret: `cs_${n}`, status: "requires_payment_method", ...p };
-      intents.set(i.id, i);
-      return i;
-    },
-    retrieve: async (id: string) => intents.get(id),
-    cancel: async (id: string) => {
-      const i = intents.get(id);
-      if (i.status === "succeeded") throw new Error("done");
-      i.status = "canceled";
-      return i;
-    },
-  },
-  refunds: {
-    create: async (p: any, o: any) => {
-      const r = refunds.get(o.idempotencyKey) ?? { id: `re_${++n}`, status: "succeeded", ...p };
-      refunds.set(o.idempotencyKey, r);
-      return r;
-    },
-  },
-} as unknown as Stripe;
+const stripe = fakeStripe();
 
 let server: Awaited<ReturnType<typeof buildApp>>;
 let url: string;
@@ -76,7 +47,7 @@ beforeAll(async () => {
     pool,
     enableMock: true,
     rateLimitMax: 10_000,
-    providers: [stripeProvider({ secretKey: "x", webhookSecret, client: fake })],
+    providers: [stripeProvider({ secretKey: "sk_test_x", webhookSecret: stripe.webhookSecret, client: stripe.client })],
   });
   url = await server.app.listen({ port: 0, host: "127.0.0.1" });
   keys = await createStore(pool, "A");
@@ -156,7 +127,7 @@ describe("security", () => {
     const [order] = await admin.orders.list();
     expect(await code(bAdmin.orders.get(order!.id))).toBe("ORDER_NOT_FOUND");
     expect(await code(bAdmin.payments.refund(order!.paymentId, { amount: 1 }, "x"))).toBe("PAYMENT_FAILED");
-    expect(await code(bAdmin.inventory.adjust(p.variants[0]!.id, { delta: 1, reason: "x" }))).toBe("INSUFFICIENT_STOCK");
+    expect(await code(bAdmin.inventory.adjust(p.variants[0]!.id, { delta: 1, reason: "x" }))).toBe("INVALID_PRODUCT_VARIANT");
   });
   it("hides other customers' orders", async () => {
     const c = shop();
@@ -211,19 +182,14 @@ async function stripeCheckout(stockCount: number) {
   const pay = await c.payments.create({ checkoutId: co.id, provider: "stripe" });
   return { p, c, co, pay };
 }
-function webhook(ref: string, secret = webhookSecret) {
-  const payload = JSON.stringify({ id: `evt_${ref}`, type: "payment_intent.succeeded", data: { object: { id: ref } } });
-  return fetch(`${url}/webhooks/stripe`, {
-    method: "POST",
-    body: payload,
-    headers: { "content-type": "application/json", "stripe-signature": stripe.webhooks.generateTestHeaderString({ payload, secret }) },
-  });
-}
+/** The same event id every time, like a provider that repeats a message. */
+const webhook = (ref: string, secret?: string) =>
+  stripe.send(url, stripe.event("payment_intent.succeeded", stripe.intents.get(ref), `evt_${ref}`), { secret });
 
 describe("payments and webhooks", () => {
   it("rejects a forged signature", async () => {
     const { pay, co, c } = await stripeCheckout(1);
-    intents.get(pay.providerRef).status = "succeeded";
+    stripe.pay(pay.providerRef);
     expect((await webhook(pay.providerRef, "whsec_wrong")).status).toBe(401);
     expect((await c.checkout.get(co.id)).order).toBeNull();
   });
@@ -234,7 +200,7 @@ describe("payments and webhooks", () => {
   });
   it("duplicate concurrent webhooks create exactly one order", async () => {
     const { pay, co, p } = await stripeCheckout(2);
-    intents.get(pay.providerRef).status = "succeeded";
+    stripe.pay(pay.providerRef);
     const res = await Promise.all([1, 2, 3, 4, 5].map(() => webhook(pay.providerRef)));
     expect(res.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
     expect(await count("SELECT count(*) FROM orders WHERE checkout_id=$1", [co.id])).toBe(1);
@@ -249,14 +215,14 @@ describe("payments and webhooks", () => {
     await pool.query("UPDATE checkouts SET expires_at=now() - interval '1 minute' WHERE id=$1", [co.id]);
     await server.payments.expireDue();
     expect(await stock(p.id)).toMatchObject({ on_hand: 1, reserved: 0 });
-    expect(intents.get(pay.providerRef).status).toBe("canceled");
+    expect(stripe.intents.get(pay.providerRef).status).toBe("canceled");
   });
   it("refunds a late payment when the stock has gone, even if delivered twice", async () => {
     const { p, co, pay } = await stripeCheckout(1);
     await pool.query("UPDATE checkouts SET expires_at=now() - interval '1 minute' WHERE id=$1", [co.id]);
     await server.payments.expireDue();
     await admin.inventory.adjust(p.variants[0]!.id, { delta: -1, reason: "sold elsewhere" });
-    intents.get(pay.providerRef).status = "succeeded";
+    stripe.pay(pay.providerRef);
     expect((await webhook(pay.providerRef)).status).toBe(200);
     await admin.inventory.adjust(p.variants[0]!.id, { delta: 1, reason: "restock" });
     expect((await webhook(pay.providerRef)).status).toBe(200);

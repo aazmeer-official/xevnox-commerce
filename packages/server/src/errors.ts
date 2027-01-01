@@ -14,13 +14,20 @@ const STATUS = {
   CHECKOUT_REJECTED: 422,
   PRICE_CHANGED: 409,
   SHIPPING_UNAVAILABLE: 400,
+  GIFT_CARD_INVALID: 400,
+  GIFT_CARD_EXPIRED: 400,
+  GIFT_CARD_EMPTY: 400,
+  GIFT_CARD_USED: 409,
   PAYMENT_FAILED: 402,
   REFUND_FAILED: 402,
   ORDER_NOT_FOUND: 404,
+  RETURN_NOT_ALLOWED: 409,
   INVALID_STATE_TRANSITION: 409,
   CONFLICT: 409,
   RATE_LIMITED: 429,
+  STORE_SUSPENDED: 403,
   PLUGIN_ERROR: 502,
+  UNAVAILABLE: 503,
   INTERNAL_ERROR: 500,
 } as const;
 export type ErrorCode = keyof typeof STATUS;
@@ -39,3 +46,4 @@ export class CommerceError extends Error {
 export function fail(code: ErrorCode, message: string, details?: unknown): never {
   throw new CommerceError(code, message, details);
 }
+export const isCode = (e: unknown, ...codes: ErrorCode[]): e is CommerceError => e instanceof CommerceError && codes.includes(e.code);

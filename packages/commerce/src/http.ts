@@ -18,11 +18,16 @@ export interface HttpOptions {
 }
 export interface RequestOptions {
   method?: string;
-  body?: unknown /** Sent as is, without JSON encoding. */;
+  body?: unknown;
+  /** Sent as is, without JSON encoding. */
   raw?: Uint8Array | Blob;
   headers?: Record<string, string>;
   signal?: AbortSignal;
   query?: object;
+  /** What the answer is. Defaults to JSON. */
+  as?: "json" | "text" | "blob";
+  /** Only for writes the server recognises when they are repeated. */
+  repeatable?: boolean;
 }
 
 export function createHttp(o: HttpOptions) {
@@ -32,8 +37,8 @@ export function createHttp(o: HttpOptions) {
     const url = new URL(o.apiUrl.replace(/\/$/, "") + path);
     for (const [k, v] of Object.entries(r.query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v));
     const method = r.method ?? "GET";
-    // Only reads are retried. Repeating a write could add an item or charge twice.
-    const attempts = method === "GET" ? (o.retries ?? 2) + 1 : 1;
+    // Only reads are retried, and writes that carry an idempotency key. Repeating any other write could add an item or charge twice.
+    const attempts = method === "GET" || r.repeatable ? (o.retries ?? 2) + 1 : 1;
     for (let attempt = 1; ; attempt++) {
       const timeout = AbortSignal.timeout(o.timeoutMs ?? 15_000);
       let res: Response;
@@ -51,7 +56,7 @@ export function createHttp(o: HttpOptions) {
         if (r.signal?.aborted) throw new CommerceError("ABORTED", "Request was cancelled", 0);
         continue;
       }
-      if (res.ok) return (await res.json()) as T;
+      if (res.ok) return (await (r.as === "text" ? res.text() : r.as === "blob" ? res.blob() : res.json())) as T;
       if (res.status >= 502 && attempt < attempts) {
         await new Promise((done) => setTimeout(done, 200 * attempt));
         continue;
@@ -61,3 +66,7 @@ export function createHttp(o: HttpOptions) {
     }
   };
 }
+
+/** Random without crypto.randomUUID, which browsers only offer on https pages. */
+export const randomKey = (): string =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");

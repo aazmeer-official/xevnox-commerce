@@ -1,34 +1,152 @@
-import { many, type Pool, type Q } from "./db.js";
+import { many, one, type Pool, type Q } from "./db.js";
 import { formatAmount as money } from "./money.js";
 
 export interface EmailMessage {
   to: string;
   subject: string;
   text: string;
+  html: string;
+  fromName?: string;
 }
 export interface EmailProvider {
   send(message: EmailMessage, idempotencyKey: string): Promise<void>;
 }
 
-const link = (d: any, path: string) => (d.url ? `${d.url.replace(/\/$/, "")}/${path}?token=${d.token}` : `Token: ${d.token}`);
+/** A template returns plain content. The layout below turns it into text and HTML, so no template can forget to escape a value. */
+interface Content {
+  subject: string;
+  lines: (string | false | null | undefined)[];
+  action?: { label: string; url: string };
+  code?: string;
+}
+const link = (d: any, path: string) => (d.url ? `${d.url.replace(/\/$/, "")}/${path}?token=${d.token}` : null);
+const withToken = (d: any, path: string, label: string) => {
+  const url = link(d, path);
+  return url ? { action: { label, url } } : { code: d.token };
+};
+const track = (d: any) => (d.token && link(d, "track") ? { action: { label: "Track your order", url: link(d, "track")! } } : {});
+
 const templates = {
-  verify_email: (d: any) => [`Verify your email for ${d.store}`, `Confirm your address:\n${link(d, "verify-email")}\nValid for 24 hours.`],
-  password_reset: (d: any) => [
-    `Reset your ${d.store} password`,
-    `${link(d, "reset-password")}\nValid for 1 hour. Ignore this if you did not ask.`,
-  ],
-  order_confirmed: (d: any) => [`Order #${d.number} confirmed`, `We received your payment of ${money(d.total, d.currency)}.`],
-  order_shipped: (d: any) => [
-    `Order #${d.number} has shipped`,
-    ["Your order is on the way.", d.carrier && `Carrier: ${d.carrier}`, d.tracking && `Tracking number: ${d.tracking}`, d.trackingUrl]
-      .filter(Boolean)
-      .join("\n"),
-  ],
-  order_delivered: (d: any) => [`Order #${d.number} was delivered`, "Thank you for your order."],
-  order_cancelled: (d: any) => [`Order #${d.number} was cancelled`, "Any refund is confirmed separately."],
-  refund: (d: any) => ["Your refund was processed", `Refunded: ${money(d.amount, d.currency)}.`],
+  verify_email: (d: any): Content => ({
+    subject: `Verify your email for ${d.store}`,
+    lines: ["Confirm that this is your address. The link is valid for 24 hours."],
+    ...withToken(d, "verify-email", "Verify email"),
+  }),
+  password_reset: (d: any): Content => ({
+    subject: `Reset your ${d.store} password`,
+    lines: ["Choose a new password. The link is valid for 1 hour. Ignore this email if you did not ask for it."],
+    ...withToken(d, "reset-password", "Choose a new password"),
+  }),
+  order_confirmed: (d: any): Content => ({
+    subject: `Order #${d.number} confirmed`,
+    lines: [
+      `We received your payment of ${money(d.total, d.currency)}.`,
+      ...(d.items ?? []),
+      ...(d.downloads ?? []).map((f: any) => `Download ${f.filename}: ${f.url}`),
+    ],
+    ...track(d),
+  }),
+  payment_instructions: (d: any): Content => ({
+    subject: `How to pay for your order at ${d.store}`,
+    lines: [
+      `Transfer ${money(d.amount, d.currency)} before ${d.until}.`,
+      `Bank: ${d.bankName}`,
+      `Account title: ${d.accountTitle}`,
+      `IBAN or account number: ${d.iban}`,
+      `Write this reference on the transfer: ${d.reference}`,
+      d.instructions,
+      "Your items are reserved until then. We confirm the order when the money arrives.",
+    ],
+  }),
+  payment_failed: (d: any): Content => ({
+    subject: `Your payment to ${d.store} did not go through`,
+    lines: [
+      `The payment of ${money(d.amount, d.currency)} was declined. No money was taken.`,
+      "Your items stay reserved for a short while, so you can go back to the checkout and try again.",
+    ],
+  }),
+  order_shipped: (d: any): Content => ({
+    subject: `Order #${d.number} has shipped`,
+    lines: [
+      "Your order is on the way.",
+      d.carrier && `Carrier: ${d.carrier}`,
+      d.tracking && `Tracking number: ${d.tracking}`,
+      d.trackingUrl,
+    ],
+    ...track(d),
+  }),
+  order_delivered: (d: any): Content => ({
+    subject: `Order #${d.number} was delivered`,
+    lines: ["Thank you for your order."],
+    ...track(d),
+  }),
+  order_cancelled: (d: any): Content => ({
+    subject: `Order #${d.number} was cancelled`,
+    lines: ["Anything you paid is returned to you. We confirm each refund separately."],
+  }),
+  refund: (d: any): Content => ({
+    subject: "Your refund was processed",
+    lines: [
+      `Refunded: ${money(d.amount, d.currency)}.`,
+      d.toGiftCard ? "The amount is back on your gift card." : "Banks can take a few days to show it on your statement.",
+    ],
+  }),
+  gift_card: (d: any): Content => ({
+    subject: `A gift card for ${d.store}`,
+    lines: [
+      d.name && `Hello ${d.name},`,
+      `You have a gift card worth ${money(d.amount, d.currency)}.`,
+      d.message,
+      d.until && `Valid until ${d.until}.`,
+      "Enter this code at the checkout. Keep it safe: whoever has the code can spend it.",
+    ],
+    code: d.code,
+    ...(d.url && { action: { label: `Visit ${d.store}`, url: d.url } }),
+  }),
+  return_update: (d: any): Content => ({ subject: `Return #${d.number}: ${d.title}`, lines: [d.text, d.note] }),
+  // ---- To the store ----
+  low_stock: (d: any): Content => ({ subject: `Low stock: ${d.title}`, lines: [`${d.title} (${d.sku}) has ${d.available} left.`] }),
+  refund_failed: (d: any): Content => ({
+    subject: `A refund for order #${d.number ?? "?"} failed`,
+    lines: [
+      `The refund of ${money(d.amount, d.currency)} did not go through: ${d.reason}.`,
+      "The order has not been changed. Open it in the dashboard to try again or to refund in another way.",
+    ],
+  }),
+  payment_review: (d: any): Content => ({ subject: "A payment needs your attention", lines: [d.text] }),
+  return_requested: (d: any): Content => ({
+    subject: `Return #${d.number} requested for order #${d.order}`,
+    lines: [`Reason: ${d.reason}`, "Open Returns in the dashboard to approve or reject it."],
+  }),
+  webhook_failed: (d: any): Content => ({
+    subject: d.turnedOff ? "A webhook was turned off" : "A webhook is failing",
+    lines: [
+      `${d.endpoint}`,
+      `Last error: ${d.error}`,
+      d.turnedOff
+        ? "It failed too often in a row, so we stopped sending. Turn it on again in the dashboard once it works."
+        : "We could not deliver an event after several attempts. You can send it again from the dashboard.",
+    ],
+  }),
 } as const;
 export type Template = keyof typeof templates;
+
+const escapeHtml = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+export function renderEmail(template: Template, data: any): Omit<EmailMessage, "to"> {
+  const c = templates[template](data);
+  const lines = c.lines.filter((l): l is string => !!l);
+  const text = [...lines, c.code && `\n${c.code}\n`, c.action && `${c.action.label}: ${c.action.url}`, `\n${data.store}`]
+    .filter(Boolean)
+    .join("\n");
+  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#f4f4f4;font:16px/1.5 Arial,sans-serif;color:#222">
+<table role="presentation" width="100%" style="max-width:560px;margin:auto;background:#fff"><tr><td style="padding:28px">
+<p style="margin:0 0 20px;font-weight:bold">${escapeHtml(data.store)}</p><h1 style="font-size:22px;line-height:1.3;margin:0 0 16px">${escapeHtml(c.subject)}</h1>
+${lines.map((l) => `<p style="margin:0 0 12px">${/^https?:\/\//.test(l) ? `<a href="${escapeHtml(l)}">${escapeHtml(l)}</a>` : escapeHtml(l)}</p>`).join("\n")}
+${c.code ? `<p style="margin:20px 0;padding:14px;background:#f4f4f4;font:bold 20px monospace;letter-spacing:1px;word-break:break-all">${escapeHtml(c.code)}</p>` : ""}
+${c.action ? `<p style="margin:24px 0 0"><a href="${escapeHtml(c.action.url)}" style="display:inline-block;padding:12px 20px;background:#222;color:#fff;text-decoration:none">${escapeHtml(c.action.label)}</a></p>` : ""}
+</td></tr></table></body></html>`;
+  return { subject: c.subject, text, html, fromName: data.store };
+}
 
 /** Queue inside the caller's transaction, so an email exists only if the change it describes was committed. */
 export async function enqueue(q: Q, storeId: string, to: string, template: Template, data: object, dedupeKey: string) {
@@ -40,7 +158,13 @@ export async function enqueue(q: Q, storeId: string, to: string, template: Templ
     [storeId, to, template, JSON.stringify(data), dedupeKey],
   );
 }
+/** Tells the people who run the store. Does nothing when no alert address is set. */
+export async function alertStore(q: Q, storeId: string, template: Template, data: object, dedupeKey: string) {
+  const store = await one(q, "SELECT alert_email FROM stores WHERE id=$1", [storeId]);
+  if (store?.alert_email) await enqueue(q, storeId, store.alert_email, template, data, dedupeKey);
+}
 
+export const MAX_EMAIL_ATTEMPTS = 5;
 /** Claims due emails with a short lease, commits, then sends. No transaction is held open during network calls. */
 export async function deliverDue(pool: Pool, provider: EmailProvider): Promise<number> {
   const due = await many(
@@ -51,18 +175,17 @@ export async function deliverDue(pool: Pool, provider: EmailProvider): Promise<n
   let sent = 0;
   for (const e of due.sort((a, b) => a.id - b.id)) {
     try {
-      const [subject, text] = templates[e.template as Template](e.data);
-      await provider.send({ to: e.recipient, subject: subject!, text: text! }, `xevnox-email-${e.store_id}-${e.id}`);
-      // Drop the data: it may contain a live reset token.
+      await provider.send({ to: e.recipient, ...renderEmail(e.template, e.data) }, `xevnox-email-${e.store_id}-${e.id}`);
+      // Drop the data: it may contain a live reset token or a gift card code.
       await pool.query("UPDATE emails SET status='sent', data='{}' WHERE id=$1", [e.id]);
       sent++;
     } catch (error) {
       console.error("email failed", e.id, (error as Error).message);
       await pool.query(
-        `UPDATE emails SET status=CASE WHEN attempts >= 5 THEN 'failed' ELSE 'queued' END,
-        data=CASE WHEN attempts >= 5 THEN '{}'::jsonb ELSE data END,
+        `UPDATE emails SET status=CASE WHEN attempts >= $2 THEN 'failed' ELSE 'queued' END,
+        data=CASE WHEN attempts >= $2 THEN '{}'::jsonb ELSE data END,
         next_attempt_at=now() + (interval '1 minute' * power(2, attempts - 1)) WHERE id=$1`,
-        [e.id],
+        [e.id, MAX_EMAIL_ATTEMPTS],
       );
     }
   }
@@ -75,16 +198,20 @@ export const consoleEmail: EmailProvider = {
     console.log(`\n--- email to ${m.to} ---\n${m.subject}\n${m.text}\n---`);
   },
 };
-export function resendEmail(o: { apiKey: string; from: string; fetch?: typeof fetch }): EmailProvider {
+/** https://resend.com/docs/api-reference/emails/send-email */
+export function resendEmail(o: { apiKey: string; from: string; fetch?: typeof fetch; url?: string }): EmailProvider {
   return {
     async send(m, key) {
-      const res = await (o.fetch ?? fetch)("https://api.resend.com/emails", {
+      const res = await (o.fetch ?? fetch)(o.url ?? "https://api.resend.com/emails", {
         method: "POST",
         signal: AbortSignal.timeout(10_000),
         headers: { authorization: `Bearer ${o.apiKey}`, "content-type": "application/json", "idempotency-key": key },
-        body: JSON.stringify({ from: o.from, to: [m.to], subject: m.subject, text: m.text }),
+        body: JSON.stringify({ from: o.from, to: [m.to], subject: m.subject, text: m.text, html: m.html }),
       });
-      if (!res.ok) throw new Error(`Resend responded ${res.status}`);
+      if (!res.ok) {
+        const detail = (await res.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(`Resend responded ${res.status}${detail?.message ? `: ${detail.message}` : ""}`);
+      }
     },
   };
 }
