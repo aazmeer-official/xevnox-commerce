@@ -26,7 +26,15 @@ This reads the workflow file and runs the same commands, every job in a fresh cl
 
 **Status:** all jobs passed this way, see [Testing](TESTING.md#results). **The workflow has never run on GitHub.** There was no repository on GitHub and no account connected. The file was checked against GitHub's schema. What only a run there can show: whether the actions, the service containers and the downloads of the browser and the base images work as written.
 
-To start it, push the repository to GitHub. For a protected main branch, require the five jobs.
+To start it, push the project to a repository on GitHub, on a branch called `main`. From the unpacked archive:
+
+```sh
+git init -b main && git add . && git commit -m "XEVNOX Commerce 0.2.0"
+git remote add origin git@github.com:your-name/xevnox-commerce.git
+git push -u origin main
+```
+
+For a protected main branch, require the five jobs.
 
 ## Archive
 
