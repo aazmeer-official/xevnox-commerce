@@ -49,7 +49,7 @@ The three stores share one backend, each with its own store id, keys, products, 
 
 ## What is not finished
 
-Everything that can be finished without other people is. The full list with evidence is in the [master checklist](MASTER_CHECKLIST.md). What is open needs something from outside:
+The full list with evidence is in the [master checklist](MASTER_CHECKLIST.md). This needs something from outside:
 
 | Open | Needs |
 | --- | --- |
@@ -60,7 +60,9 @@ Everything that can be finished without other people is. The full list with evid
 | Publishing to npm | The `@xevnox` organisation and a decision |
 | An independent security review | Somebody other than the author |
 
-**Left out on purpose:** cash on delivery and wishlist (not in any list of requirements; an order here exists only when its money is confirmed), several shipments for one order, several currencies or customer groups per store, second factor for staff, a hosted cloud version with subscription plans.
+**Named in the original prompt for later, and not built:** PayPal, other international gateways, subscription plans and invoices for a hosted cloud version. Each gateway would be a plugin like the one for Stripe.
+
+**Left out, and in no list of requirements:** cash on delivery and wishlist (an order here exists only when its money is confirmed), several shipments for one order, several currencies or customer groups per store, second factor for staff.
 
 ## If Campus Eats should use this engine
 
