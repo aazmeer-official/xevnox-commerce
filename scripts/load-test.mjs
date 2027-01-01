@@ -256,6 +256,7 @@ async function serve(env = {}) {
     },
     stdio: ["ignore", "ignore", "inherit"],
   });
+  process.once("exit", () => child.kill()); // Also when this script fails.
   const base = `http://127.0.0.1:${port}`;
   for (let i = 0; ; i++) {
     if (
@@ -415,33 +416,49 @@ for (const name of ["sales", "orders", "customers", "products", "inventory"])
     Math.min(SECONDS, 8),
   );
 
-// ---- Everything at once, for longer. Shows whether memory keeps growing. ----
+// ---- Everything at once, for longer. Shows whether memory keeps growing and whether one kind of request slows down the others. ----
+/** Runs one of several actions and keeps the times of each kind apart. */
+const kinds = {};
+const timedAs = async (kind, run) => {
+  const t = performance.now();
+  const problem = await run();
+  kinds[kind] ??= [];
+  kinds[kind].push(performance.now() - t);
+  return problem;
+};
+const perKind = (row, seconds) => {
+  row.kinds = Object.fromEntries(Object.entries(kinds).map(([k, times]) => [k, summary(times, seconds)]));
+  for (const k of Object.keys(kinds)) delete kinds[k];
+  for (const [k, v] of Object.entries(row.kinds))
+    console.log(`   ${k.padEnd(12)} ${String(v.perSecond).padStart(7)}/s  p50 ${v.p50}  p95 ${v.p95}  p99 ${v.p99} ms`);
+};
 if (!only || "mixed".includes(only)) {
   const samples = [];
   const timer = setInterval(async () => samples.push(await memory(server.pid).catch(() => 0)), 2000);
   const mixed = await measure(
     server,
-    "mixed: 60% browse, 15% search, 10% sign in, 15% buy",
-    50,
+    "mixed",
+    40,
     () => {
       const r = Math.random();
-      return r < 0.3
-        ? person.list()
-        : r < 0.6
-          ? person.product()
-          : r < 0.75
-            ? person.search()
-            : r < 0.85
-              ? person.login()
-              : person.buy(anyVariant());
+      if (r < 0.35) return timedAs("list", person.list);
+      if (r < 0.7) return timedAs("product", person.product);
+      if (r < 0.85) return timedAs("search", person.search);
+      if (r < 0.87) return timedAs("sign in", person.login);
+      return timedAs("purchase", () => person.buy(anyVariant()));
     },
-    SECONDS * 6,
+    SECONDS * 8,
   );
   clearInterval(timer);
-  if (mixed) {
-    mixed.memoryOverTime = samples;
-    console.log(`   memory: ${idle} MB before any request, then ${samples.filter((_, i) => i % 5 === 0).join(", ")} MB`);
-  }
+  perKind(mixed, SECONDS * 8);
+  mixed.memoryOverTime = samples;
+  console.log(`   memory: ${idle} MB before any request, then ${samples.filter((_, i) => i % 5 === 0).join(", ")} MB`);
+}
+if (!only || "rush".includes(only)) {
+  const rush = await measure(server, "rush: 60 sign in at once while 10 browse", 70, (who) =>
+    who < 60 ? timedAs("sign in", person.login) : timedAs("product", person.product),
+  );
+  perKind(rush, SECONDS);
 }
 
 // ---- One thing that everybody wants ----
