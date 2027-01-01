@@ -32,6 +32,9 @@ jobs:
       - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
       - name: Every journey through the three stores and the dashboard
         run: pnpm test:e2e
+      - name: What the page showed when a journey failed
+        if: failure()
+        run: cat test-results/*/error-context.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with: { name: "playwright-${{ matrix.browser }}", path: test-results }
