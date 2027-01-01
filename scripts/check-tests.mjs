@@ -176,6 +176,13 @@ const CHANGES = [
   ],
   ["late money uses a discount code that is used up", "payments.js", "await claimCouponsAgain(c, co);", "", ["payments"]],
   [
+    "late money for a deleted account becomes an order without an address",
+    "payments.js",
+    'if (ordered || co.email.endsWith(".invalid")) {',
+    "if (ordered) {",
+    ["payments"],
+  ],
+  [
     "nobody asks about requests that a customer has left behind",
     "payments.js",
     "THEN now() + interval '2 days' END",

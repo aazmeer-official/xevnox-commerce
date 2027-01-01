@@ -18,9 +18,9 @@ Measured on 1 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Lin
 
 | Check | Result |
 | --- | --- |
-| Unit and integration tests, 18 files | 291 of 291 passed |
-| Browser journeys with production builds of the shops | 16 of 16 passed |
-| Protections removed on purpose | 50 of 50 noticed |
+| Unit and integration tests, 18 files | 320 of 320 passed |
+| Browser journeys with production builds of the shops | 17 of 17 passed |
+| Protections removed on purpose | 59 of 59 noticed |
 | Container test | 19 of 19 passed, with stand-in base images, see [Docker](DOCKER.md#the-test) |
 | CI steps in fresh clones | All passed, except the download of the browser, which was already there |
 | Known vulnerabilities | None |
@@ -63,47 +63,47 @@ One small machine for everything: two processors (Intel Xeon, 2.3 GHz), 8 GB. Th
 
 | What | At once | Per second | p50 | p95 | p99 |
 | --- | --: | --: | --: | --: | --: |
-| Product list | 50 | 913 | 54 | 69 | 77 |
-| Category, cheapest first | 50 | 658 | 75 | 92 | 101 |
-| Search | 50 | 934 | 54 | 69 | 78 |
-| Product page | 50 | 2,514 | 20 | 26 | 34 |
-| Reviews of a product | 50 | 2,537 | 19 | 25 | 32 |
-| Whole purchase, 7 requests | 10 | 55 | 181 | 217 | 278 |
-| Whole purchase, 7 requests | 50 | 60 | 835 | 885 | 903 |
-| Whole purchase, 7 requests | 100 | 60 | 1,663 | 1,756 | 1,797 |
-| Whole purchase, 7 requests | 200 | 59 | 3,322 | 3,446 | 3,498 |
-| Sign in | 10 | 7.5 | 1,313 | 1,400 | 1,402 |
-| Staff: orders, newest first | 5 | 432 | 11 | 20 | 26 |
-| Staff: search an order by email | 5 | 343 | 14 | 26 | 33 |
-| Staff: customers | 5 | 1,439 | 3 | 6 | 10 |
-| Staff: numbers of 30 days | 5 | 9 | 520 | 700 | 722 |
-| Staff: numbers of a year | 2 | 5 | 381 | 413 | 471 |
-| CSV of all 50,000 orders | 1 | 2 | 529 | 560 | 560 |
+| Product list | 50 | 885 | 55 | 74 | 85 |
+| Category, cheapest first | 50 | 674 | 73 | 90 | 100 |
+| Search | 50 | 927 | 54 | 69 | 78 |
+| Product page | 50 | 2,368 | 21 | 28 | 35 |
+| Reviews of a product | 50 | 2,303 | 21 | 30 | 35 |
+| Whole purchase, 7 requests | 10 | 48 | 206 | 248 | 316 |
+| Whole purchase, 7 requests | 50 | 54 | 919 | 1,009 | 1,031 |
+| Whole purchase, 7 requests | 100 | 50 | 1,863 | 2,547 | 2,636 |
+| Whole purchase, 7 requests | 200 | 51 | 3,883 | 4,107 | 4,168 |
+| Sign in | 10 | 7.6 | 1,309 | 1,362 | 1,383 |
+| Staff: orders, newest first | 5 | 411 | 12 | 21 | 26 |
+| Staff: search an order by email | 5 | 184 | 26 | 47 | 55 |
+| Staff: customers | 5 | 1,276 | 4 | 7 | 12 |
+| Staff: numbers of 30 days | 5 | 9 | 518 | 647 | 783 |
+| Staff: numbers of a year | 2 | 5 | 394 | 467 | 519 |
+| CSV of all 50,000 orders | 1 | 2 | 588 | 619 | 619 |
 
-**Purchases** stop at about 60 per second, whether 50 or 200 people buy. Orders of one store take their number one after the other, and the two processors are busy. More buyers wait longer; nothing breaks.
+**Purchases** stop at 50 to 58 per second in five runs, whether 50 or 200 people buy. Orders of one store take their number one after the other, and the two processors are busy. More buyers wait longer; nothing breaks. The rule that one cart cannot become two orders costs a part of it: measured in turns on this machine, the version before that rule was 3 to 11% faster.
 
-**Signing in** is slow on purpose, because passwords are hashed with an expensive function. It uses one processor here, so a flood of sign-ins cannot stop the shop: while 60 people signed in at the same moment, product pages still took 6 ms (p50) and 12 ms (p99).
+**Signing in** is slow on purpose, because passwords are hashed with an expensive function. It uses one processor here, so a flood of sign-ins cannot stop the shop: while 60 people signed in at the same moment, product pages still took 6 ms (p50) and 12 ms (p99), and the last of the 60 waited 15 seconds.
 
-**Everything mixed**, 40 people for the same time: 214 requests and 29 purchases per second, half of all requests under 6 ms.
+**Everything mixed**, 40 people for the same time: 188 requests and 26 purchases per second, half of all requests under 8 ms.
 
-**Memory**: 82 MB after the start, 303 MB under load, and no more in ten samples. **Processor**: about half of one for the server and 1.2 for PostgreSQL during purchases.
+**Memory**: 83 MB after the start, 328 MB at most under load, and no growth in 13 samples. **Processor**: about half of one for the server and 1.2 for PostgreSQL during purchases.
 
 ### Registered is not the same as at once
 
-There were 10,000 registered customers in the database. That says nothing about how many shop at the same moment. What counts is the table above: on this machine, 60 purchases per second with up to 200 people buying without a pause.
+There were 10,000 registered customers in the database. That says nothing about how many shop at the same moment. What counts is the table above: on this machine, 50 purchases per second with up to 200 people buying without a pause.
 
 ### Many buyers, few pieces
 
-400 people bought the same item at the same moment, with 100 in stock. 100 got an order, 300 were told that it is sold out. Nothing was left, nothing stayed reserved. After 8,191 orders in this test, all 15 rules of `doctor` held.
+400 people bought the same item at the same moment, with 100 in stock. 100 got an order, 300 were told that it is sold out. Nothing was left, nothing stayed reserved. After 9,291 orders in this test, all 15 rules of `doctor` held.
 
 ### How many database connections
 
 | Connections | Purchases per second, 50 buyers | p95 |
 | --: | --: | --: |
-| 2 | 45 | 1,276 |
-| 5 | 48 | 1,383 |
-| 10 | 49 | 1,257 |
-| 20 | 44 | 1,485 |
+| 2 | 45 | 1,417 |
+| 5 | 51 | 1,148 |
+| 10 | 48 | 1,312 |
+| 20 | 44 | 1,381 |
 
 More connections do not help here. The default of 10 stays.
 

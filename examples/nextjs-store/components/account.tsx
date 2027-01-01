@@ -145,7 +145,7 @@ function Account() {
       {addresses.map((a) => (
         <details key={a.id} className="order">
           <summary>
-            {a.address.name}, {a.address.line1}, {a.address.city} {a.address.postalCode}, {a.address.country}
+            {[a.address.name, a.address.line1, a.address.postalCode, a.address.city, a.address.country].filter(Boolean).join(", ")}
             {a.isDefault && " (used first)"}
           </summary>
           <AddressForm saved={a} />

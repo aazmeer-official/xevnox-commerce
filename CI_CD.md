@@ -24,7 +24,7 @@ pnpm ci:local
 
 This reads the workflow file and runs the same commands, every job in a fresh clone of the last commit. PostgreSQL and, for the `test` job, `stripe-mock` must be running. Name jobs to run only those: `pnpm ci:local quality test`.
 
-**Status:** all jobs passed this way, see [Testing](TESTING.md#results). **The workflow has never run on GitHub.** There was no repository on GitHub and no account connected. The file was checked against GitHub's schema. What only a run there can show: whether the actions, the service containers and the downloads of the browser and the base images work as written.
+**Status:** all jobs passed this way, see [Testing](TESTING.md#results). The first run was worth it: the browser tests failed in the fresh clone, because they started the demo twice. They would have failed on GitHub too, and were corrected. **The workflow has never run on GitHub.** There was no repository on GitHub and no account connected. The file was checked against GitHub's schema. What only a run there can show: whether the actions, the service containers and the downloads of the browser and the base images work as written.
 
 To start it, push the project to a repository on GitHub, on a branch called `main`. From the unpacked archive:
 

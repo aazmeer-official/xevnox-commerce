@@ -333,7 +333,7 @@ const shopper = (base, key) => {
     },
   };
 };
-const anyVariant = () => `var_${pick(SIZE.products)}_1`;
+const anyVariant = () => `var_${1 + pick(SIZE.products - 1)}_1`; // The first product sells out in a part of its own.
 
 await mkdir(`${root}.load`, { recursive: true });
 console.log(

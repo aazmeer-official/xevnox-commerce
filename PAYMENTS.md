@@ -69,7 +69,7 @@ Stripe's form is described in [Stripe](docs/payments/stripe.md).
 
 If no webhook ever comes, the worker asks the provider by itself: after a minute, later every ten minutes, as long as the payment is open.
 
-**Late money.** A payment can succeed after its checkout has ended. If the goods, the gift cards and a discount code with a limit are still free, the order is created. If the customer had begun again with the same cart, the new checkout gives back what it held, and its payment is called off. If something is gone, the money goes back automatically. Bank transfers that come late are found under **Bank transfers**, by reference or email, and booked there.
+**Late money.** A payment can succeed after its checkout has ended. If the goods, the gift cards and a discount code with a limit are still free, the order is created. If the customer had begun again with the same cart, the new checkout gives back what it held, and its payment is called off. If something is gone, or the customer has deleted the account since, the money goes back automatically. Bank transfers that come late are found under **Bank transfers**, by reference or email, and booked there.
 
 **Paid twice.** One payment becomes the order. The other is refunded automatically. That is also true when a customer started to pay, began again with the same cart, and then completed both payments: one cart becomes one order.
 
