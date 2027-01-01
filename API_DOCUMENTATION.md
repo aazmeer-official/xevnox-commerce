@@ -190,7 +190,7 @@ Send a secret key or a staff session. Which role may do what is under [Roles](do
 | `GET /v1/admin/refunds` | `payments:read` | `status` |
 | `POST /v1/admin/refunds/:id/payout` | `refunds:write` | `{ status, bankReference, note }`, for refunds that staff send |
 | `GET /v1/admin/payment-events` | `payments:read` | Messages from providers: `status` |
-| `GET /v1/admin/transfers` | `payments:read` | Bank transfers and payouts: `direction`, `status` |
+| `GET /v1/admin/transfers` | `payments:read` | Bank transfers and payouts: `direction`, `status`, `search` for a reference or email |
 | `POST /v1/admin/transfers/:ref/confirm` | `payments:write` | `{ amount, bankReference, note }` |
 | `POST /v1/admin/transfers/:ref/reject` | `payments:write` | `{ note }` |
 | `GET /v1/admin/reconciliations` | `payments:read` | Past runs |

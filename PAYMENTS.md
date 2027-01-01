@@ -41,6 +41,8 @@ else if (checkout.payment?.status === "failed") console.log(checkout.payment.fai
 
 Calling `create` again with the same provider continues the same payment. With another provider, the first payment is called off.
 
+JazzCash and Easypaisa cannot call off a request. The customer may still confirm it on the phone, and Easypaisa does not tell us when that happens. So the server keeps asking about requests that were left behind, for two days and less and less often.
+
 Stripe's form is described in [Stripe](docs/payments/stripe.md).
 
 ## The life of a payment
@@ -59,17 +61,17 @@ Stripe's form is described in [Stripe](docs/payments/stripe.md).
 | 10 | Signature is checked | the plugin | Wrong or missing: 401, and nothing is stored |
 | 11 | Message is stored, then used | `receive` | Repeats stop here. A crash afterwards: the worker continues |
 | 12 | Provider is asked for the truth | `sync` | Amount, currency and our reference must match, otherwise nothing is confirmed and the store is told |
-| 13 | Order is created | `placeOrder` | One transaction behind a lock on the checkout. `orders.checkout_id` is unique |
+| 13 | Order is created | `placeOrder` | One transaction behind locks on the checkout and the cart. `orders.checkout_id` is unique |
 | 14 | Stock is sold, gift cards are spent | same transaction | All or nothing |
 | 15 | Customer is told | queue in the same transaction | Sent afterwards. A fixed key stops duplicates |
 | 16 | Refund | `refundOrder`, `settle` | See below |
 | 17 | Reconciliation | `reconciliation.ts` | See below |
 
-If no webhook ever comes, the worker asks the provider by itself: after a minute, then less and less often.
+If no webhook ever comes, the worker asks the provider by itself: after a minute, later every ten minutes, as long as the payment is open.
 
-**Late money.** A payment can succeed after its checkout has ended. If goods and gift cards are still there, the order is created. If not, the money goes back automatically.
+**Late money.** A payment can succeed after its checkout has ended. If the goods, the gift cards and a discount code with a limit are still free, the order is created. If the customer had begun again with the same cart, the new checkout gives back what it held, and its payment is called off. If something is gone, the money goes back automatically. Bank transfers that come late are found under **Bank transfers**, by reference or email, and booked there.
 
-**Paid twice.** One payment becomes the order. The other is refunded automatically.
+**Paid twice.** One payment becomes the order. The other is refunded automatically. That is also true when a customer started to pay, began again with the same cart, and then completed both payments: one cart becomes one order.
 
 ## States
 

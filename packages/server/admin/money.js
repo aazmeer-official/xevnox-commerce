@@ -251,13 +251,14 @@ const transfers = {
     return [
       el("p", {}, "Compare this list with your bank account. An order is created only after you confirm that its money has arrived."),
       filters("transfers", [
+        ["search", "Reference or email", { value: query.get("search") ?? "" }],
         ["status", "Status", { options: [any, "pending", "succeeded", "failed", "cancelled"], value: query.get("status") ?? "" }],
       ]),
       table(
         "Bank transfers",
         ["Reference", "Started", "Email", num("Amount"), "Status", "Reserved until", "Bank reference", "Order"],
         list.map((t) => [
-          t.status === "pending" && can("payments:write") ? link(`transfers/${encodeURIComponent(t.ref)}`, t.ref) : t.ref,
+          t.status !== "succeeded" && can("payments:write") ? link(`transfers/${encodeURIComponent(t.ref)}`, t.ref) : t.ref,
           when(t.createdAt),
           t.email ?? "",
           num(money(t.amount)),
@@ -273,9 +274,11 @@ const transfers = {
   },
 };
 async function transferPage(ref) {
-  const t = (await api("/transfers?direction=in&status=pending&limit=100")).find((x) => x.ref === ref);
+  const t = (await api(`/transfers?${new URLSearchParams({ direction: "in", search: ref })}`)).find((x) => x.ref === ref);
   const back = el("p", {}, link("transfers", "All bank transfers"));
-  if (!t) return [back, panel("This transfer does not wait for a decision any more.")];
+  if (!t) return [back, panel("There is no transfer with this reference.")];
+  if (t.status === "succeeded") return [back, panel("This transfer was confirmed.", " ", orderLink(t))];
+  const waits = t.status === "pending";
   const path = `/transfers/${encodeURIComponent(ref)}`;
   return [
     back,
@@ -285,8 +288,14 @@ async function transferPage(ref) {
         ["Expected", money(t.amount)],
         ["From", t.email],
         ["Started", when(t.createdAt)],
-        ["Goods reserved until", when(t.reservedUntil)],
+        waits ? ["Goods reserved until", when(t.reservedUntil)] : ["Status", state(t.status)],
       ]),
+      !waits &&
+        el(
+          "p",
+          {},
+          "The goods are not reserved any more. If the money has arrived after all, confirm it here. The order is created if everything is still in stock. Otherwise a refund appears under Refunds, for you to send.",
+        ),
     ),
     form(
       [
@@ -300,13 +309,14 @@ async function transferPage(ref) {
         location.hash = "transfers";
       },
     ),
-    details(
-      "The money did not arrive",
-      form([["note", "Reason, shown to the customer", { wide: true }]], "Reject the transfer", async (f) => {
-        await api(`${path}/reject`, "POST", f);
-        location.hash = "transfers";
-      }),
-    ),
+    waits &&
+      details(
+        "The money did not arrive",
+        form([["note", "Reason, shown to the customer", { wide: true }]], "Reject the transfer", async (f) => {
+          await api(`${path}/reject`, "POST", f);
+          location.hash = "transfers";
+        }),
+      ),
   ];
 }
 

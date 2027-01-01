@@ -439,6 +439,13 @@ describe("Easypaisa", () => {
       reference: "98765432",
     });
     expect(new Date((await o.c.checkout.get(o.checkout.id)).expiresAt).getTime()).toBeGreaterThan(Date.now() + 23 * 3_600_000);
+    // The customer may go to the shop hours later, and nobody tells us. The order must not take hours more.
+    await pool.query("UPDATE payments SET created_at=now() - interval '12 hours', next_check_at=now() WHERE id=$1", [pay.id]);
+    await env.payments.work();
+    const wait = (await pool.query("SELECT extract(epoch FROM next_check_at - now())::int AS seconds FROM payments WHERE id=$1", [pay.id]))
+      .rows;
+    expect(wait[0].seconds).toBeGreaterThan(500);
+    expect(wait[0].seconds).toBeLessThanOrEqual(600);
     easy.transactions.get(pay.providerRef)!.status = "PAID";
     await pool.query("UPDATE payments SET next_check_at=now() WHERE id=$1", [pay.id]);
     await env.payments.work();
@@ -447,6 +454,90 @@ describe("Easypaisa", () => {
   it("accepts no webhooks, because there is no signature to check", async () => {
     expect((await env.raw("POST", "/webhooks/easypaisa", {}, { orderId: "x", transactionStatus: "PAID" })).status).toBe(404);
   });
+});
+
+describe("customers who change their mind while the gateway still waits for them", () => {
+  const phone = { mobileNumber: "03451234567" };
+  const ask = async (c: ReturnType<Env["shop"]>, checkoutId: string) => {
+    easy.next = "slow";
+    return c.payments.create({ checkoutId, provider: "easypaisa", details: phone });
+  };
+  const confirmOnPhone = (ref: string) => {
+    easy.transactions.get(ref)!.status = "PAID";
+  };
+  /** The worker asks again after a while. Nobody has told us anything: Easypaisa sends no messages. */
+  const later = async () => {
+    await pool.query("UPDATE payments SET next_check_at=now() WHERE next_check_at IS NOT NULL");
+    await env.payments.work();
+  };
+  const orders = async (ids: string[]) =>
+    (await pool.query("SELECT checkout_id FROM orders WHERE checkout_id = ANY($1)", [ids])).rows.map((r) => r.checkout_id);
+
+  it("finds the first payment when it is confirmed after another method was chosen", async () => {
+    const o = await open();
+    const first = await ask(o.c, o.checkout.id);
+    jazz.next = "ask";
+    await o.c.payments.create({
+      checkoutId: o.checkout.id,
+      provider: "jazzcash",
+      details: { mobileNumber: "03001234567", cnicLast6: "345678" },
+    });
+    expect((await state(o.checkout.id)).map((p) => p.status)).toEqual(["cancelled", "pending"]);
+    confirmOnPhone(first.providerRef);
+    await later();
+    expect((await o.c.checkout.get(o.checkout.id)).status).toBe("completed");
+    expect((await state(o.checkout.id)).map((p) => p.status)).toEqual(["succeeded", "cancelled"]);
+  }, 20_000);
+  it("gives the last piece to the first checkout when that one is paid, and ends the second", async () => {
+    const c = env.shop();
+    const product = await env.product(1, 99_950);
+    await c.cart.add(product.id);
+    const input = { email: "pk@example.com", shippingAddress: address, shippingMethodId: env.shippingMethodId };
+    const one = await c.checkout.create(input);
+    const first = await ask(c, one.id);
+    await c.checkout.cancel(one.id);
+    const two = await c.checkout.create({ ...input, note: "Ring the bell" });
+    const second = await ask(c, two.id);
+    confirmOnPhone(first.providerRef);
+    await later();
+    expect(await orders([one.id, two.id])).toEqual([one.id]);
+    expect((await c.checkout.get(two.id)).status).toBe("cancelled");
+    expect(await code(c.payments.create({ checkoutId: two.id, provider: "easypaisa", details: phone }))).toBe("CONFLICT");
+    expect(await env.stock(product.id)).toEqual({ on_hand: 0, reserved: 0 });
+    // The second request is confirmed as well. It is found and goes back.
+    confirmOnPhone(second.providerRef);
+    await later();
+    expect(await orders([one.id, two.id])).toEqual([one.id]);
+    expect((await pool.query("SELECT amount, status FROM refunds WHERE payment_id=$1", [second.id])).rows).toEqual([
+      { amount: two.total, status: "pending" },
+    ]);
+  }, 40_000);
+  it("stops asking when the gateway says no, and after two days", async () => {
+    const watched = async (id: string) =>
+      (await pool.query("SELECT watch_until IS NOT NULL AS watched FROM payments WHERE id=$1", [id])).rows[0].watched;
+    const o = await open();
+    const declined = await ask(o.c, o.checkout.id);
+    await o.c.checkout.cancel(o.checkout.id);
+    expect(await watched(declined.id!)).toBe(true);
+    easy.transactions.get(declined.providerRef)!.status = "FAILED";
+    await later();
+    expect(await watched(declined.id!)).toBe(false);
+
+    const quiet = await open();
+    const forgotten = await ask(quiet.c, quiet.checkout.id);
+    await quiet.c.checkout.cancel(quiet.checkout.id);
+    await later();
+    expect(await watched(forgotten.id!)).toBe(true);
+    await pool.query(
+      "UPDATE payments SET created_at=created_at - interval '47 hours', watch_until=watch_until - interval '47 hours' WHERE id=$1",
+      [forgotten.id],
+    );
+    await later();
+    expect(await watched(forgotten.id!)).toBe(false);
+    easy.seen.length = 0;
+    await later();
+    expect(easy.seen.filter((r) => r.body.orderId === forgotten.providerRef)).toEqual([]);
+  }, 40_000);
 });
 
 describe("both", () => {

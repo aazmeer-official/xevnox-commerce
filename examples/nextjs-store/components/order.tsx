@@ -39,9 +39,20 @@ export function OrderView() {
     return (
       <>
         <h1 className="page">This checkout is {checkout.status}</h1>
-        <p>
-          Nothing was charged, and your bag is still there. <Link href="/checkout">Start again</Link>
-        </p>
+        {checkout.payment?.status === "succeeded" ? (
+          <p>Your payment arrived too late for it, so the money goes back to you. We email you when it is on its way.</p>
+        ) : (
+          <>
+            <p>
+              No payment has reached us, and your bag is still there. <Link href="/checkout">Start again</Link>
+            </p>
+            {checkout.payment && (
+              <p>
+                Have you paid already? Then you get an email as soon as it arrives: your order if everything is still here, or a refund.
+              </p>
+            )}
+          </>
+        )}
       </>
     );
   const money = (v: number) => formatMoney(v, checkout.currency);

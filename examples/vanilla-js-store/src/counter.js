@@ -231,7 +231,13 @@ export async function thanks() {
   if (!c.order)
     return [
       h("h1", {}, `This order is ${c.status}`),
-      h("p", {}, "Nothing was charged. ", h("a", { href: "#/basket" }, "Back to your basket")),
+      ...(c.payment?.status === "succeeded"
+        ? [h("p", {}, "Your money came after that, so it goes back to you. We email you when it is on its way.")]
+        : [
+            h("p", {}, "No payment has reached us. ", h("a", { href: "#/basket" }, "Back to your basket")),
+            c.payment &&
+              h("p", {}, "Paid already? We email you when the money is here: your order if we still have everything, or a refund."),
+          ]),
     ];
   showCount({ items: [] });
   return [

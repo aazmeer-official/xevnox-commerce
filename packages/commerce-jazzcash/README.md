@@ -39,4 +39,4 @@ Because of this the code never guesses: an answer it does not know counts as "st
 
 - The card page needs the merchant password as a hidden form field. That is how JazzCash built it, and every customer can read it. The integrity salt, which protects the amounts, is never sent. Prefer the wallet.
 - Refunds are made by your staff in the JazzCash portal and confirmed in the dashboard. JazzCash has a refund request, but nothing in its documentation makes a repeated request harmless, so after a lost answer the customer could be paid twice.
-- A wallet request the customer ignores cannot be taken back. It expires with the reservation. Money that still arrives later is marked for refund automatically.
+- A wallet request the customer ignores cannot be taken back. It expires with the reservation. The server asks about it for two more days. Money that still arrives becomes the order if everything is still there, and a refund otherwise.

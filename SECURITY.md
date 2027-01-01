@@ -47,6 +47,7 @@ All of these were reproduced with a failing test first and are fixed.
 | Answers with personal data could be kept by a shared cache | Medium | `private, no-store` |
 | The IPv6 check for webhook addresses missed some reserved ranges | Medium | Only the public range is allowed |
 | Password hashing used a low cost | Medium | Raised. Old hashes are renewed at the next sign-in |
+| A discount code for one use could be used again and again with payments that cannot be called off: start to pay, let the checkout end, confirm afterwards | Medium | The limit is checked again when money arrives late. If it was reached, the money goes back |
 | Written with escapes, `__proto__` passed the JSON check | Low | Fastify's own parser refuses it |
 | `/media/` passed any name to the storage plugin | Low | Only image names |
 | Two inputs caused a server error instead of a clear refusal | Low | 400 and 404 |

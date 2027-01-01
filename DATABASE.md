@@ -18,7 +18,7 @@ In the repository `pnpm db:migrate` does the same with the address from `.env`. 
 - Times are `timestamptz`.
 - What has to be true is a constraint, not a hope in the code: no negative stock, no more reserved than there is, one order per checkout, one open payment per checkout, one idempotency key per refund.
 
-The demo database has 55 tables with 66 foreign keys, 66 check constraints, 43 unique constraints, 172 indexes and 7 triggers.
+The demo database has 55 tables with 66 foreign keys, 66 check constraints, 43 unique constraints, 173 indexes and 7 triggers.
 
 ## Tables
 
@@ -57,6 +57,7 @@ Files in `packages/server/migrations` run in order, all missing ones in **one** 
 | `004_payment_ledger` | Several payments per order, refund groups, stored provider messages, transfers, gift cards, reconciliation |
 | `005_commerce` | Collections, files for sale, locations, zones, tax rules, returns, reviews, roles |
 | `006_speed` | Indexes and the search text |
+| `007_late_payments` | How long an abandoned JazzCash or Easypaisa request is still asked about |
 
 `005` computes each old order line's share of discount and tax, to the last paisa. `upgrade.test.ts` runs all of this on a database that the phase 3 version has filled, and compares every amount, unit and account before and after.
 

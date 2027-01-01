@@ -30,6 +30,8 @@ What could go wrong with money, what stops it, and which test shows that it does
 | The customer claims to have paid | There is no such request. `sync` has no body | `integration.test.ts` "a signed event alone cannot mark an unpaid intent as paid" |
 | The customer sends their own price | Unknown fields are refused | `integration.test.ts` "ignores client-supplied prices" |
 | The customer pays twice | The second payment is refunded | "returns the extra money when a customer pays twice" |
+| The customer begins again with the same cart, and then both payments arrive | A lock on the cart. One cart becomes one order, the other payment is refunded | "make one order when both payments arrive at the same moment", and the same one after the other |
+| A discount code with a limit is used up before late money arrives | The limit is checked again under the lock that checkouts use | "goes back when the limit of the discount code … was reached in the meantime" |
 | The pay button is pressed twice, or the answer is lost | One open payment per checkout, and our row id is the provider's idempotency key | `integration.test.ts` "retrying payment creation reuses one intent" |
 | JazzCash cannot recognise repeats | A repeated request only looks and never asks for money again | `providers.test.ts` "does not ask for the money twice when the answer is lost or the button is pressed again" |
 | An answer in JazzCash's name has a wrong signature, or Easypaisa answers about another payment | The answer is thrown away. The payment stays open and is asked about again | `providers.test.ts` "does not believe an answer that is signed with another key", "does not believe a paid answer about another …" |

@@ -618,9 +618,13 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
         post<Ok>(`${admin}/refunds/${id(refundId)}/payout`, body),
     },
     transfers: {
-      list: (query: Paging & { direction?: Transfer["direction"]; status?: Transfer["status"] } = {}) =>
+      /** `search` looks at the reference, the bank's reference and the email. */
+      list: (query: Paging & { direction?: Transfer["direction"]; status?: Transfer["status"]; search?: string } = {}) =>
         http<Transfer[]>(`${admin}/transfers`, { query }),
-      /** The money is on your account. The amount must be exactly the amount of the payment, and a bank reference works only once. */
+      /**
+       * The money is on your account. The amount must be exactly the amount of the payment, and a bank reference works only once.
+       * This also works after the checkout has ended. The order is then created if the goods are still there, otherwise the money goes back.
+       */
       confirm: (ref: string, body: { amount: number; bankReference: string; note?: string }) =>
         post<Ok>(`${admin}/transfers/${id(ref)}/confirm`, body),
       reject: (ref: string, body: { note: string }) => post<Ok>(`${admin}/transfers/${id(ref)}/reject`, body),

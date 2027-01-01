@@ -60,7 +60,7 @@ The packages depend on each other in one direction only: plugins need the server
 4. The order is created in one transaction: payments are tied to it, reserved stock becomes sold stock, gift card money is spent, the cart is closed, and the email and events are queued.
 5. An unfinished checkout ends after 30 minutes and gives everything back.
 
-Locks are always taken in the same order, so two requests cannot wait for each other for ever: checkout, then variants, then gift cards, then the store's order counter. For an existing order: order, payments, refunds. If the database still stops a transaction because of a deadlock, it is repeated up to three times.
+Locks are taken in the same order, so two requests cannot wait for each other for ever: checkout, cart, discount code, variants, gift cards, then the store's order counter. For an existing order: order, payments, refunds. Changing a checkout first gives back what it held and cannot keep to that order completely. When the database stops a transaction because of a deadlock, it is repeated up to three times.
 
 The order number comes from one counter per store, without gaps. It is taken in the last statement of the transaction, because every other order of that store waits while it is held.
 

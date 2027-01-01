@@ -11,7 +11,7 @@
 - Only `Payments.sync` turns money into an order, and only `Payments.settle` changes the state of a refund.
 - Call providers, plugins and other networks outside of database transactions. Write down what you are about to do first.
 - Every query on store data filters by `store_id`, and every admin route starts with `authorize`.
-- Lock in this order: checkout, variants, gift cards, order counter. For orders: order, payments, refunds.
+- Lock in this order: checkout, cart, discount code, variants, gift cards, order counter. For orders: order, payments, refunds.
 - Change the database with a new file in `packages/server/migrations`. Never edit one that exists.
 - Examples in the documentation are type-checked, and routes, events and settings are compared with the code. `pnpm check` tells you what to update.
 

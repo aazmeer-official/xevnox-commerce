@@ -1,4 +1,5 @@
 import type pg from "pg";
+import { claimCouponsAgain } from "./cart.js";
 import { amountDue, type Line, physical, releaseCheckout } from "./checkout.js";
 import { audit, many, newId, one, type Pool, type Q, sha256, tx } from "./db.js";
 import { alertStore, enqueue } from "./email.js";
@@ -35,14 +36,28 @@ export interface RefundResult {
   refunds: { id: string; paymentId: string; provider: string; amount: number; status: RefundStatus; failure: string | null }[];
 }
 export const MAX_EVENT_ATTEMPTS = 12;
-type Outcome = { state: "done" | "open" } | { state: "surplus" | "mismatch"; paymentId: string; problem?: string };
+type Outcome =
+  | { state: "open" }
+  /** `pointless`: other open requests for the same cart. Their providers are told after the commit. */
+  | { state: "done"; pointless?: { provider: string; ref: string }[] }
+  | { state: "surplus" | "mismatch"; paymentId: string; problem?: string };
 interface Part {
   paymentId: string;
   amount: number;
 }
+/**
+ * One cart becomes one order, also when its customer started to pay, began again and then both payments arrive.
+ * Called before a checkout is locked. The lock on the cart makes two checkouts of the same cart wait for each other.
+ */
+async function cartIsOrdered(c: Q, cartId: string) {
+  await c.query("SELECT 1 FROM carts WHERE id=$1 FOR NO KEY UPDATE", [cartId]);
+  return !!(await one(c, "SELECT 1 FROM orders o JOIN checkouts k ON k.id=o.checkout_id WHERE k.cart_id=$1 LIMIT 1", [cartId]));
+}
 
 export class Payments {
   private providers: Map<string, PaymentProvider>;
+  /** Gateways where a customer can still confirm a request that we have given up. */
+  private uncancellable: string[];
   readonly bank: BankTransferProvider;
   private log: (message: string) => void;
   constructor(
@@ -52,6 +67,7 @@ export class Payments {
   ) {
     this.bank = new BankTransferProvider(pool);
     this.providers = new Map([...providers, this.bank].map((p) => [p.name, p]));
+    this.uncancellable = providers.filter((p) => p.cancellable === false).map((p) => p.name);
     this.log = options.log ?? console.error;
   }
   provider(name: string): PaymentProvider {
@@ -176,12 +192,16 @@ export class Payments {
     offered: ReadonlySet<string>,
   ): Promise<{ co: any; payment?: any; inTheWay?: any }> {
     return tx(this.pool, async (c) => {
-      const co = await one(c, "SELECT * FROM checkouts WHERE store_id=$1 AND id=$2 AND token_hash=$3 FOR UPDATE", [
-        storeId,
-        checkoutId,
-        sha256(token),
-      ]);
-      if (!co) fail("CHECKOUT_NOT_FOUND", "Checkout not found");
+      const found =
+        (await one(c, "SELECT cart_id FROM checkouts WHERE store_id=$1 AND id=$2 AND token_hash=$3", [
+          storeId,
+          checkoutId,
+          sha256(token),
+        ])) ?? fail("CHECKOUT_NOT_FOUND", "Checkout not found");
+      const ordered = await cartIsOrdered(c, found.cart_id);
+      const co = await one(c, "SELECT * FROM checkouts WHERE id=$1 FOR UPDATE", [checkoutId]);
+      if (ordered && co.status !== "completed")
+        fail("CONFLICT", "An earlier payment for this cart has gone through, so it is ordered already. The confirmation is in your inbox.");
       if (co.expires_at <= new Date() || co.status === "expired") fail("CHECKOUT_EXPIRED", "Checkout has expired");
       if (!["pending", "awaiting_payment"].includes(co.status)) fail("INVALID_STATE_TRANSITION", `Checkout is ${co.status}`);
       const due = await amountDue(c, co);
@@ -236,7 +256,18 @@ export class Payments {
       if (status === "pending" && provider.cancellable !== false)
         fail("CONFLICT", "The first payment is still being processed. Please wait for its result.");
     }
-    await this.pool.query("UPDATE payments SET status='cancelled', updated_at=now() WHERE id=$1 AND status='pending'", [payment.id]);
+    await this.abandon(this.pool, "id", payment.id);
+  }
+  /**
+   * Our side of giving up. Where the request cannot be called off, the customer may still confirm it on the phone, and some gateways
+   * never tell us. So those are asked about for two more days, less and less often. After that only the daily comparison looks.
+   */
+  private async abandon(q: Q, by: "id" | "checkout_id", id: string) {
+    await q.query(
+      `UPDATE payments SET status='cancelled', updated_at=now(), next_check_at=now() + interval '1 minute',
+      watch_until=CASE WHEN provider = ANY($2) AND provider_ref IS NOT NULL THEN now() + interval '2 days' END WHERE ${by}=$1 AND status='pending'`,
+      [id, this.uncancellable],
+    );
   }
 
   /**
@@ -246,6 +277,14 @@ export class Payments {
   async sync(providerName: string, ref: string): Promise<void> {
     const intent = await this.provider(providerName).retrieveIntent(ref);
     const result = await tx(this.pool, (c) => this.apply(c, providerName, ref, intent));
+    if (result.state === "done")
+      for (const other of result.pointless ?? [])
+        try {
+          // Paid in the same moment? Then it is found here and goes back.
+          if ((await this.provider(other.provider).cancelIntent(other.ref)) === "succeeded") await this.sync(other.provider, other.ref);
+        } catch (e) {
+          this.log(`${other.provider} payment ${other.ref} could not be called off: ${(e as Error).message}`);
+        }
     if (result.state === "surplus") await this.returnSurplus(result.paymentId);
     if (result.state === "mismatch")
       fail("PAYMENT_FAILED", "The provider reports different payment details, so nothing was confirmed", { problem: result.problem });
@@ -256,12 +295,19 @@ export class Payments {
     ref: string,
     intent: Awaited<ReturnType<PaymentProvider["retrieveIntent"]>>,
   ): Promise<Outcome> {
-    const found = await one(c, "SELECT id, checkout_id FROM payments WHERE provider=$1 AND provider_ref=$2", [providerName, ref]);
+    const found = await one(
+      c,
+      "SELECT p.id, p.checkout_id, k.cart_id FROM payments p JOIN checkouts k ON k.id=p.checkout_id WHERE p.provider=$1 AND p.provider_ref=$2",
+      [providerName, ref],
+    );
     if (!found) fail("NOT_FOUND", "Unknown payment reference");
+    const ordered = await cartIsOrdered(c, found.cart_id);
     const co = await one(c, "SELECT * FROM checkouts WHERE id=$1 FOR UPDATE", [found.checkout_id]);
     const pay = await one(c, "SELECT * FROM payments WHERE id=$1 FOR UPDATE", [found.id]);
     const event = { payment: { id: pay.id, provider: pay.provider, amount: pay.amount, currency: pay.currency, checkoutId: co.id } };
     if (intent.status !== "succeeded") {
+      // We had given it up already, and now the gateway has too.
+      if (intent.status !== "pending" && pay.watch_until) await c.query("UPDATE payments SET watch_until=NULL WHERE id=$1", [pay.id]);
       if (intent.status === "pending" || !canTransition(paymentTransitions, pay.status, intent.status)) return { state: "open" };
       await c.query("UPDATE payments SET status=$2, failure=$3, updated_at=now() WHERE id=$1", [
         pay.id,
@@ -299,29 +345,48 @@ export class Payments {
       });
       return { state: "mismatch", paymentId: pay.id, problem };
     }
-    await c.query("UPDATE payments SET status='succeeded', failure=NULL, updated_at=now() WHERE id=$1", [pay.id]);
+    await c.query("UPDATE payments SET status='succeeded', failure=NULL, watch_until=NULL, updated_at=now() WHERE id=$1", [pay.id]);
     await emit(c, pay.store_id, "payment.succeeded", event, `payment.succeeded:${pay.id}`);
-    if (await one(c, "SELECT 1 FROM orders WHERE checkout_id=$1", [co.id])) return { state: "surplus", paymentId: pay.id };
+    if (ordered) {
+      // When another checkout of the same cart was faster, nothing that this one holds is needed any more.
+      if (co.status === "awaiting_payment") await releaseCheckout(c, co, "cancelled");
+      return { state: "surplus", paymentId: pay.id };
+    }
     if (co.status === "expired" || co.status === "cancelled") {
-      // The money is late. The order is still created if the goods and the gift cards are available again.
+      // The money is late. The order is still created if the coupon, the goods and the gift cards are available again.
       await c.query("SAVEPOINT late");
       try {
+        // The customer may have begun again with the same cart. What the new checkout holds is needed for the one that is paid.
+        const other = await one(
+          c,
+          "SELECT * FROM checkouts WHERE cart_id=$1 AND id<>$2 AND status IN ('pending','awaiting_payment') FOR UPDATE",
+          [co.cart_id, co.id],
+        );
+        if (other) await releaseCheckout(c, other, "cancelled");
+        await claimCouponsAgain(c, co as { id: string; email: string });
         await reserve(c, co.store_id, physical(co.lines as Line[]));
         await holdAgain(c, co.store_id, co.id);
       } catch (e) {
-        if (!isCode(e, "INSUFFICIENT_STOCK") && !isCardProblem(e)) throw e;
+        if (!isCode(e, "INSUFFICIENT_STOCK") && !isCode(e, "INVALID_COUPON") && !isCardProblem(e)) throw e;
         await c.query("ROLLBACK TO SAVEPOINT late");
         return { state: "surplus", paymentId: pay.id };
       }
     }
     if ((await amountDue(c, co)) !== pay.amount) throw new Error(`Payment ${pay.id} does not match what is left to pay`);
+    const pointless = await many<{ id: string; provider: string; ref: string | null }>(
+      c,
+      `SELECT p.id, p.provider, p.provider_ref AS ref FROM payments p JOIN checkouts k ON k.id=p.checkout_id
+      WHERE k.cart_id=$1 AND p.id<>$2 AND p.status='pending'`,
+      [co.cart_id, pay.id],
+    );
+    for (const p of pointless) await this.abandon(c, "id", p.id);
     await placeOrder(c, co, pay.id, this.options.publicUrl);
-    return { state: "done" };
+    return { state: "done", pointless: pointless.flatMap(({ provider, ref }) => (ref ? [{ provider, ref }] : [])) };
   }
   /** Something about the money is not as agreed. Nothing is confirmed, and a person has to look at it. */
   private async refuse(c: Q, pay: any, problem: string, data: object) {
     await c.query(
-      "UPDATE payments SET status=CASE WHEN status='pending' THEN 'failed' ELSE status END, failure=$2, updated_at=now() WHERE id=$1",
+      "UPDATE payments SET status=CASE WHEN status='pending' THEN 'failed' ELSE status END, failure=$2, watch_until=NULL, updated_at=now() WHERE id=$1",
       [pay.id, `The provider reported a different ${problem}`],
     );
     await audit(c, pay.store_id, "system", "payment.mismatch", pay.id, { problem, ...data });
@@ -370,7 +435,7 @@ export class Payments {
     await tx(this.pool, async (c) => {
       const co = await one(c, "SELECT * FROM checkouts WHERE id=$1 FOR UPDATE", [checkoutId]);
       if (!co || !["pending", "awaiting_payment"].includes(co.status)) return;
-      await c.query("UPDATE payments SET status='cancelled', updated_at=now() WHERE checkout_id=$1 AND status='pending'", [checkoutId]);
+      await this.abandon(c, "checkout_id", checkoutId);
       await releaseCheckout(c, co, to);
     });
   }
@@ -899,11 +964,14 @@ export class Payments {
     await this.each(due, (e) => this.process(e.provider, e.event, e.attempts));
   }
   private async checkPayments() {
-    // Ask less and less often: every minute at first, then after a third of the payment's age.
+    // Ask less and less often: every minute at first, then after a third of the payment's age. Somebody is waiting for an open payment,
+    // perhaps for the cash paid at a shop hours later, so those are never left alone for more than ten minutes.
     const due = await many(
       this.pool,
-      `UPDATE payments SET next_check_at=now() + GREATEST(interval '1 minute', (now() - created_at) / 3) WHERE id IN
-      (SELECT id FROM payments WHERE status='pending' AND next_check_at <= now() ORDER BY next_check_at LIMIT 50 FOR UPDATE SKIP LOCKED) RETURNING *`,
+      `UPDATE payments p SET next_check_at=due.again, watch_until=CASE WHEN p.watch_until > due.again THEN p.watch_until END
+      FROM (SELECT id, now() + LEAST(GREATEST(interval '1 minute', (now() - created_at) / 3), CASE WHEN status='pending' THEN interval '10 minutes' END) AS again FROM payments
+        WHERE (status='pending' OR watch_until IS NOT NULL) AND next_check_at <= now() ORDER BY next_check_at LIMIT 50 FOR UPDATE SKIP LOCKED) due
+      WHERE p.id=due.id RETURNING p.*`,
     );
     await this.each(due, async (p) => {
       if (p.provider_ref) return this.sync(p.provider, p.provider_ref);
@@ -1030,14 +1098,19 @@ export async function listRefunds(q: Q, storeId: string, f: { status?: string; p
     [storeId, f.status ?? null, f.paymentId ?? null, f.limit, f.offset],
   );
 }
-export const listTransfers = (q: Q, storeId: string, f: { direction?: string; status?: string; limit: number; offset: number }) =>
+export const listTransfers = (
+  q: Q,
+  storeId: string,
+  f: { direction?: string; status?: string; search?: string; limit: number; offset: number },
+) =>
   many(
     q,
     `SELECT t.ref, t.direction, t.amount, t.currency, t.status, t.bank_reference AS "bankReference", t.note, t.decided_by AS "decidedBy", t.decided_at AS "decidedAt", t.created_at AS "createdAt", k.email, o.number AS "orderNumber", o.id AS "orderId", k.expires_at AS "reservedUntil"
     FROM manual_transfers t LEFT JOIN refunds r ON r.id=t.ref AND t.direction='out' LEFT JOIN payments p ON p.id=r.payment_id OR (t.direction='in' AND p.provider='bank_transfer' AND p.provider_ref=t.ref)
     LEFT JOIN checkouts k ON k.id=p.checkout_id LEFT JOIN orders o ON o.id=p.order_id
-    WHERE t.store_id=$1 AND ($2::text IS NULL OR t.direction=$2) AND ($3::text IS NULL OR t.status=$3) ORDER BY t.status='pending' DESC, t.created_at DESC, t.ref LIMIT $4 OFFSET $5`,
-    [storeId, f.direction ?? null, f.status ?? null, f.limit, f.offset],
+    WHERE t.store_id=$1 AND ($2::text IS NULL OR t.direction=$2) AND ($3::text IS NULL OR t.status=$3)
+      AND ($4::text IS NULL OR concat_ws(' ', t.ref, t.bank_reference, k.email) ILIKE $4) ORDER BY t.status='pending' DESC, t.created_at DESC, t.ref LIMIT $5 OFFSET $6`,
+    [storeId, f.direction ?? null, f.status ?? null, f.search ? `%${f.search.replace(/[\\%_]/g, "\\$&")}%` : null, f.limit, f.offset],
   );
 export const listPaymentEvents = (q: Q, storeId: string, f: { status?: string; limit: number; offset: number }) =>
   many(

@@ -203,6 +203,48 @@ test("a bank transfer waits for staff, and the open page notices when the money 
   await expect(page.getByRole("heading", { name: /Order #\d+ is confirmed/ })).toBeVisible({ timeout: 15_000 });
 });
 
+test("money for a checkout that the customer had left becomes one order", async ({ page, browser }) => {
+  const mail = `late-${unique()}@example.com`;
+  const order = async () => {
+    await page.goto(`${TAANA}/checkout`);
+    await page.getByLabel("Email").fill(mail);
+    await fill(page, lahore);
+    await page.getByLabel("Bank transfer").check();
+    await page.getByRole("button", { name: /^Pay PKR/ }).click();
+    await expect(page.getByRole("heading", { name: /^Send PKR/ })).toBeVisible();
+    return (await page.getByText(/^BT-/).textContent())!;
+  };
+  await page.goto(`${TAANA}/shop/loom-end-tote`);
+  await page.getByRole("button", { name: "Add to bag" }).click();
+  await expect(page.getByRole("link", { name: "Bag (1)" })).toBeVisible();
+  const first = await order();
+  const second = await order(); // Begins again, although the money for the first one is already on its way.
+  expect(second).not.toBe(first);
+
+  const staff = await staffPage(browser, "taana");
+  await menu(staff, "Bank transfers");
+  await staff.getByLabel("Reference or email").fill(first);
+  await staff.getByRole("button", { name: "Show" }).click();
+  await expect(staff.getByRole("row", { name: new RegExp(second) })).toHaveCount(0);
+  await expect(staff.getByRole("row", { name: new RegExp(first) })).toContainText("cancelled");
+  await staff.getByRole("link", { name: first }).click();
+  await expect(staff.getByText(/The goods are not reserved any more/)).toBeVisible();
+  await expect(staff.getByText("The money did not arrive")).toHaveCount(0);
+  await staff.getByLabel(/Amount on your bank statement/).fill("2556.60");
+  await fill(staff, { "Bank's transaction number": `FT-${unique()}` });
+  await staff.getByRole("button", { name: "The money has arrived" }).click();
+  const row = staff.getByRole("row", { name: new RegExp(first) });
+  await expect(row).toContainText("succeeded");
+  await expect(row.getByRole("link", { name: /^#\d+$/ })).toBeVisible();
+  await expect(staff.getByRole("row", { name: new RegExp(second) })).toContainText("cancelled");
+  await staff.context().close();
+
+  await expect(page.getByRole("heading", { name: "This checkout is cancelled" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/No payment has reached us/)).toBeVisible();
+  await expect(page.getByText(/Have you paid already\? Then you get an email/)).toBeVisible();
+  await email(mail, /Order #\d+/);
+});
+
 test("a forgotten password is replaced through the link in the email", async ({ page }) => {
   const mail = `reset-${unique()}@example.com`;
   await page.goto(`${TAANA}/account`);

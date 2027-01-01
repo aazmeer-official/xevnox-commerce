@@ -175,7 +175,11 @@ export function adminOrderRoutes({ app, pool, payments, reconciliation }: RouteC
       pool,
       s,
       page
-        .extend({ direction: z.enum(["in", "out"]).optional(), status: z.enum(["pending", "succeeded", "failed", "cancelled"]).optional() })
+        .extend({
+          direction: z.enum(["in", "out"]).optional(),
+          status: z.enum(["pending", "succeeded", "failed", "cancelled"]).optional(),
+          search: z.string().trim().max(100).optional(),
+        })
         .parse(req.query),
     );
   });

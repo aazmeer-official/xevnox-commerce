@@ -322,6 +322,37 @@ export interface PriceOptions {
   forCheckout: boolean;
 }
 
+/** When a use is about to be counted, the caller holds the row lock of the coupon. */
+async function assertUsesLeft(
+  q: Q,
+  coupon: Pick<StoredPromotion, "id" | "usageLimit" | "perCustomerLimit">,
+  email: string | undefined,
+  ownCheckoutId = "",
+) {
+  const used = async (extra: string, params: unknown[]) =>
+    (
+      await one(
+        q,
+        `SELECT count(*)::int AS n FROM checkout_discounts d JOIN checkouts k ON k.id=d.checkout_id
+      WHERE d.coupon_id=$1 AND k.id<>$2 AND k.status IN ('pending','awaiting_payment','completed')${extra}`,
+        [coupon.id, ownCheckoutId, ...params],
+      )
+    ).n as number;
+  if (coupon.usageLimit !== null && (await used("", [])) >= coupon.usageLimit) fail("INVALID_COUPON", "Coupon usage limit reached");
+  if (coupon.perCustomerLimit !== null && email && (await used(" AND k.email=$3", [email.toLowerCase()])) >= coupon.perCustomerLimit)
+    fail("INVALID_COUPON", "You have already used this coupon");
+}
+/** For a checkout that had ended and is paid after all. Its coupon was free for others in the meantime. */
+export async function claimCouponsAgain(c: Q, checkout: { id: string; email: string }) {
+  const coupons = await many<StoredPromotion>(
+    c,
+    `SELECT ${PROMO} FROM coupons WHERE id IN (SELECT coupon_id FROM checkout_discounts WHERE checkout_id=$1)
+    AND (usage_limit IS NOT NULL OR per_customer_limit IS NOT NULL) ORDER BY id FOR UPDATE`,
+    [checkout.id],
+  );
+  for (const coupon of coupons) await assertUsesLeft(c, coupon, checkout.email, checkout.id);
+}
+
 export async function priceLines(q: Q, storeId: string, lines: CartLine[], o: PriceOptions): Promise<Priced> {
   const store = await one(q, "SELECT currency, tax_inclusive FROM stores WHERE id=$1", [storeId]);
   let coupon: StoredPromotion | null = null;
@@ -336,20 +367,7 @@ export async function priceLines(q: Q, storeId: string, lines: CartLine[], o: Pr
     if (o.forCheckout && found && (found.usageLimit !== null || found.perCustomerLimit !== null)) found = await read(" FOR UPDATE");
     if (!found) fail("INVALID_COUPON", "Coupon not found");
     coupon = labelled(found);
-    const used = (extra: string, params: unknown[]) =>
-      one(
-        q,
-        `SELECT count(*)::int AS n FROM checkout_discounts d JOIN checkouts k ON k.id=d.checkout_id
-      WHERE d.coupon_id=$1 AND k.id<>$2 AND k.status IN ('pending','awaiting_payment','completed')${extra}`,
-        [coupon!.id, o.ownCheckoutId ?? "", ...params],
-      );
-    if (coupon.usageLimit !== null && (await used("", [])).n >= coupon.usageLimit) fail("INVALID_COUPON", "Coupon usage limit reached");
-    if (
-      coupon.perCustomerLimit !== null &&
-      o.email &&
-      (await used(" AND k.email=$3", [o.email.toLowerCase()])).n >= coupon.perCustomerLimit
-    )
-      fail("INVALID_COUPON", "You have already used this coupon");
+    await assertUsesLeft(q, coupon, o.email, o.ownCheckoutId);
   }
   const automatic = (
     await many<StoredPromotion>(q, `SELECT ${PROMO} FROM coupons WHERE store_id=$1 AND automatic AND active ORDER BY created_at, id`, [

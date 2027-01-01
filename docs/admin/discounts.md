@@ -14,7 +14,7 @@ await admin.discounts.create({ automatic: true, title: "Summer sale", type: "per
 
 - **The customer gets the best price.** Promotions marked `combinable` are added up. Everything else stands alone. Of all the possibilities, the one with the lowest total wins.
 - With `category`, `tag` or `productIds`, only matching items are discounted, and only they count towards `minSubtotal`. Given together, all of them must match.
-- `usageLimit` counts open checkouts too, so a limit cannot be passed by many people paying at once. A checkout that runs out gives its use back.
+- `usageLimit` counts open checkouts too, so a limit cannot be passed by many people paying at once. A checkout that runs out gives its use back. When its payment arrives after that and the limit was reached by others, the money goes back.
 - `perCustomerLimit` goes by the email address used at checkout. Somebody with two addresses can use a coupon twice.
 - Automatic promotions cannot have usage limits.
 - Codes ignore upper and lower case.

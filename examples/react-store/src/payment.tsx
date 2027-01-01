@@ -74,9 +74,20 @@ export function OrderPage() {
     return (
       <>
         <h1>This checkout is {checkout.status}</h1>
-        <p>
-          Nothing was charged. <a href="#/cart">Back to the cart</a>
-        </p>
+        {checkout.payment?.status === "succeeded" ? (
+          <p>Your payment arrived after that. The money goes back to you, and we email you when it is on its way.</p>
+        ) : (
+          <>
+            <p>
+              No payment has reached us. <a href="#/cart">Back to the cart</a>
+            </p>
+            {checkout.payment && (
+              <p>
+                If you have paid already, we email you when the money arrives: with your order, or with a refund if something is sold out.
+              </p>
+            )}
+          </>
+        )}
       </>
     );
   const money = (v: number) => formatMoney(v, checkout.currency);

@@ -580,6 +580,124 @@ describe("refunds", () => {
   });
 });
 
+describe("money that comes after the checkout has ended", () => {
+  const discount = async (limit: object) => {
+    const couponCode = `LATE${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
+    await env.admin.discounts.create({ code: couponCode, type: "fixed", value: 300, ...limit });
+    const product = await env.product(5, 1000);
+    const start = async (email: string) => {
+      const c = env.shop();
+      await c.cart.add(product.id);
+      const checkout = await c.checkout.create({ email, couponCode, shippingAddress: address, shippingMethodId: env.shippingMethodId });
+      const pay = await c.payments.create({ checkoutId: checkout.id, provider: "stripe" });
+      const settle = async () => {
+        stripe.pay(pay.providerRef);
+        await stripe.send(env.url, succeeded({ pay }));
+        return (await c.checkout.get(checkout.id)).status;
+      };
+      return { c, checkout, pay, settle };
+    };
+    const uses = () =>
+      count(
+        "checkout_discounts d JOIN coupons u ON u.id=d.coupon_id JOIN checkouts k ON k.id=d.checkout_id WHERE u.code=$1 AND k.status='completed'",
+        [couponCode],
+      );
+    return { start, uses, product };
+  };
+  it("still gets the agreed price when nobody has used the discount code since", async () => {
+    const { start, uses } = await discount({ usageLimit: 1, perCustomerLimit: 1 });
+    const slow = await start("p@example.com");
+    await slow.c.checkout.cancel(slow.checkout.id);
+    expect(await slow.settle()).toBe("completed");
+    expect(await uses()).toBe(1);
+  });
+  it.each([
+    ["for everybody", { usageLimit: 1 }, "other@example.com"],
+    ["for one customer", { perCustomerLimit: 1 }, "p@example.com"],
+  ])("goes back when the limit of the discount code %s was reached in the meantime", async (_what, limit, next) => {
+    const { start, uses, product } = await discount(limit);
+    const slow = await start("p@example.com");
+    await slow.c.checkout.cancel(slow.checkout.id);
+    expect(await (await start(next)).settle()).toBe("completed");
+    expect(await slow.settle()).toBe("cancelled");
+    expect(await uses()).toBe(1);
+    expect(await rows("SELECT amount, status FROM refunds WHERE payment_id=$1", [slow.pay.id])).toEqual([
+      { amount: slow.checkout.total, status: "succeeded" },
+    ]);
+    expect(await env.stock(product.id)).toEqual({ on_hand: 4, reserved: 0 });
+  });
+  it("uses a discount code once when two late payments arrive at the same moment", async () => {
+    const { start, uses } = await discount({ usageLimit: 1 });
+    const both = [await start("a@example.com")];
+    await both[0]!.c.checkout.cancel(both[0]!.checkout.id);
+    both.push(await start("b@example.com"));
+    await both[1]!.c.checkout.cancel(both[1]!.checkout.id);
+    stripe.state.delayMs = 15;
+    expect((await Promise.all(both.map((o) => o.settle()))).sort()).toEqual(["cancelled", "completed"]);
+    expect(await uses()).toBe(1);
+  });
+});
+
+describe("two checkouts of one cart", () => {
+  /** The customer starts to pay, changes something in the order and starts again. The first payment cannot always be called off. */
+  const twice = async () => {
+    const product = await env.product(5, 1000);
+    const c = env.shop();
+    await c.cart.add(product.id);
+    const input = { email: "p@example.com", shippingAddress: address, shippingMethodId: env.shippingMethodId };
+    const start = async () => {
+      const checkout = await c.checkout.create(input);
+      const pay = await c.payments.create({ checkoutId: checkout.id, provider: "stripe" });
+      const settle = async () => {
+        stripe.pay(pay.providerRef);
+        return (await stripe.send(env.url, succeeded({ pay }))).status;
+      };
+      return { checkout, pay, settle };
+    };
+    const first = await start();
+    await c.checkout.cancel(first.checkout.id);
+    const second = await start();
+    const result = async () => ({
+      orders: await count("orders o JOIN checkouts k ON k.id=o.checkout_id WHERE k.id = ANY($1)", [
+        [first.checkout.id, second.checkout.id],
+      ]),
+      refunds: await rows("SELECT payment_id, amount, status FROM refunds WHERE payment_id = ANY($1)", [[first.pay.id, second.pay.id]]),
+      stock: await env.stock(product.id),
+    });
+    return { c, first, second, result };
+  };
+  it("make one order when the first payment arrives after the second", async () => {
+    const { first, second, result } = await twice();
+    await second.settle();
+    await first.settle();
+    expect(await result()).toEqual({
+      orders: 1,
+      refunds: [{ payment_id: first.pay.id, amount: 1200, status: "succeeded" }],
+      stock: { on_hand: 4, reserved: 0 },
+    });
+  });
+  it("make one order when the first payment arrives before the second", async () => {
+    const { c, first, second, result } = await twice();
+    await first.settle();
+    expect(await code(c.payments.create({ checkoutId: second.checkout.id, provider: "stripe" }))).toBe("CONFLICT");
+    await second.settle();
+    await pool.query("UPDATE checkouts SET expires_at=now() WHERE id=$1 AND status='awaiting_payment'", [second.checkout.id]);
+    await env.payments.expireDue();
+    expect(await result()).toEqual({
+      orders: 1,
+      refunds: [{ payment_id: second.pay.id, amount: 1200, status: "succeeded" }],
+      stock: { on_hand: 4, reserved: 0 },
+    });
+  });
+  it("make one order when both payments arrive at the same moment", async () => {
+    const { first, second, result } = await twice();
+    stripe.state.delayMs = 15;
+    expect(await Promise.all([first.settle(), second.settle()])).toEqual([200, 200]);
+    const { orders, refunds } = await result();
+    expect([orders, refunds.length, refunds[0].amount, refunds[0].status]).toEqual([1, 1, 1200, "succeeded"]);
+  });
+});
+
 describe("bank transfer", () => {
   const bank = { bankName: "Habib Bank", accountTitle: "Test Store", iban: "PK36SCBL0000001123456702", holdHours: 24 };
   beforeAll(() => pool.query("UPDATE stores SET bank_transfer=$1", [bank]));
@@ -639,6 +757,50 @@ describe("bank transfer", () => {
     expect(await env.admin.orders.get(placed.id)).toMatchObject({ status: "cancelled", paymentStatus: "refunded" });
     expect((await env.stock(o.product.id)).on_hand).toBe(3);
     expect(await code(env.admin.refunds.payout(r!.id, { status: "succeeded", bankReference: "OUT-9" }))).toBe("CONFLICT");
+  });
+  it("books a transfer that arrives after the customer gave up, or sends it back when the goods are gone", async () => {
+    const late = async (soldOut: boolean) => {
+      const o = await order();
+      await o.c.checkout.cancel(o.checkout.id);
+      expect(await env.stock(o.product.id)).toEqual({ on_hand: 3, reserved: 0 });
+      if (soldOut) await env.admin.inventory.adjust(o.product.variants[0]!.id, { delta: -3, reason: "sold" });
+      // Staff find it by the reference on the bank statement, in small letters or with a part missing.
+      const [found] = await env.admin.transfers.list({ direction: "in", search: o.pay.providerRef.slice(3, 11).toLowerCase() });
+      expect(found).toMatchObject({ ref: o.pay.providerRef, status: "cancelled", email: "bank@example.com" });
+      await env.admin.transfers.confirm(found!.ref, { amount: 1200, bankReference: `LATE-${soldOut}` });
+      return o;
+    };
+    const fine = await late(false);
+    expect((await fine.c.checkout.get(fine.checkout.id)).status).toBe("completed");
+    expect(await env.stock(fine.product.id)).toEqual({ on_hand: 2, reserved: 0 });
+    const gone = await late(true);
+    expect((await gone.c.checkout.get(gone.checkout.id)).status).toBe("cancelled");
+    const payout = (await env.admin.transfers.list({ direction: "out", status: "pending", search: "bank@example.com" }))[0]!;
+    expect(payout).toMatchObject({ amount: 1200, orderId: null });
+    await env.admin.refunds.payout(payout.ref, { status: "succeeded", bankReference: "BACK-1" });
+    expect(await rows("SELECT status FROM refunds WHERE payment_id=$1", [gone.pay.id])).toEqual([{ status: "succeeded" }]);
+  });
+  it("calls off every other request for the cart as soon as one of them is paid", async () => {
+    const o = await order();
+    await o.c.checkout.cancel(o.checkout.id);
+    const again = await o.c.checkout.create({
+      email: "bank@example.com",
+      shippingAddress: address,
+      shippingMethodId: env.shippingMethodId,
+    });
+    const card = await o.c.payments.create({ checkoutId: again.id, provider: "stripe" });
+    await env.admin.transfers.confirm(o.pay.providerRef, { amount: 1200, bankReference: "FT-first" });
+    expect(await count("orders WHERE checkout_id=$1", [o.checkout.id])).toBe(1);
+    expect((await o.c.checkout.get(again.id)).status).toBe("cancelled");
+    expect(stripe.intents.get(card.providerRef).status).toBe("canceled");
+
+    const p = await order();
+    await p.c.checkout.cancel(p.checkout.id);
+    const next = await p.c.checkout.create({ email: "bank@example.com", shippingAddress: address, shippingMethodId: env.shippingMethodId });
+    const transfer = await p.c.payments.create({ checkoutId: next.id, provider: "bank_transfer" });
+    await env.admin.transfers.confirm(p.pay.providerRef, { amount: 1200, bankReference: "FT-second" });
+    // Nobody has to check the other transfer on the bank statement any more.
+    expect(await env.admin.transfers.list({ search: transfer.providerRef })).toMatchObject([{ status: "cancelled" }]);
   });
   it("is offered only when the store has set it up, and a server key cannot change the account", async () => {
     expect((await env.shop().store.get()).paymentProviders).toContain("bank_transfer");

@@ -397,8 +397,9 @@ export async function updateCheckout(
   };
   const seen = await prepare(pool, services, storeId, access, draft);
   await tx(pool, async (c) => {
-    const current = await open(c, true);
+    // The cart first, in the same order as payments.
     await requireCart(c, storeId, co.cart_id, access, true);
+    const current = await open(c, true);
     await unreserve(c, storeId, physical(current.lines));
     await releaseCards(c, storeId, id);
     // A card that is not chosen again must not be charged if a payment arrives late.

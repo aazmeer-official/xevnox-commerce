@@ -66,12 +66,15 @@ The first version that is prepared for publishing. Nothing was published to npm 
 - Search, price sorting, dashboard and reports were unusable with 50,000 orders. See [Testing](TESTING.md#what-the-load-test-improved).
 - Without an address for alerts, a store heard nothing about failed refunds and disputes. Now every owner does.
 - A card payment could be chosen in Kilohertz and Nukkar, but there was no form for it.
-- 15 findings of the security audit, see [Security](SECURITY.md#what-the-audit-found).
+- A customer who started to pay, began again with the same cart and then completed both payments got two orders. Now it is one, and the second payment goes back.
+- A JazzCash or Easypaisa request that was confirmed after the customer had left it was only found by the daily comparison. Now the server finds it within minutes.
+- Staff could not book a bank transfer that arrived after its checkout had ended.
+- 16 findings of the security audit, see [Security](SECURITY.md#what-the-audit-found).
 
 ### Update
 
 1. Back up. Try the migration on a copy, as described in [Database](DATABASE.md#before-you-migrate-a-live-shop).
-2. Stop the old servers, run `xevnox migrate` (`004`, `005`, `006`), start the new ones, run `xevnox doctor`.
+2. Stop the old servers, run `xevnox migrate` (`004` to `007`), start the new ones, run `xevnox doctor`.
 3. Add `permissions` to your own plugins. Check `NODE_ENV`, `PUBLIC_URL` and `RATE_LIMIT_STRICT_MAX`.
 4. In Stripe, add the events `charge.dispute.created` and `charge.dispute.closed` to the webhook.
 

@@ -30,6 +30,7 @@ Easypaisa's Merchant Integration Guide (version 4.1.2) is given to merchants and
 
 ## Good to know
 
-- Easypaisa has no signed webhook that could be checked, so the server accepts none. It asks for the state of every open payment itself, every 30 seconds to 10 minutes.
+- Easypaisa has no signed webhook that could be checked, so the server accepts none. It asks for the state of every open payment itself: after a minute, and later every ten minutes. A page that is open asks more often.
+- A request cannot be called off. When a customer leaves it and confirms it on the phone later, the server finds the money, because it keeps asking for two days. It becomes the order if everything is still there, and a refund otherwise.
 - There is no refund request in the guide. Your staff send the money and confirm it in the dashboard with the bank reference.
 - An answer the code does not know counts as "still waiting" and never as paid.
