@@ -354,7 +354,7 @@ describe("recovering from interruptions", () => {
     await c.cart.add(product.id);
     const checkout = await c.checkout.create({ email: "p@example.com", shippingAddress: address, shippingMethodId: env.shippingMethodId });
     stripe.state.failCreate = new Error("socket hang up");
-    expect(await code(c.payments.create({ checkoutId: checkout.id, provider: "stripe" }))).toBe("INTERNAL_ERROR");
+    expect(await code(c.payments.create({ checkoutId: checkout.id, provider: "stripe" }))).toBe("UNAVAILABLE");
     stripe.state.failCreate = null;
     const intents = stripe.intents.size;
     await pool.query("UPDATE payments SET next_check_at=now() WHERE checkout_id=$1", [checkout.id]);
@@ -364,6 +364,74 @@ describe("recovering from interruptions", () => {
     expect(await count("payments WHERE checkout_id=$1", [checkout.id])).toBe(1);
     stripe.pay(again.providerRef);
     expect((await c.payments.verify(checkout.id)).status).toBe("completed");
+  });
+});
+
+describe("a provider that does not do its job", () => {
+  const failures: [string, Error][] = [
+    ["its key is wrong", Object.assign(new Error("Invalid API Key provided: sk_test_***wrong"), { statusCode: 401 })],
+    ["it is asked too often", Object.assign(new Error("Too many requests hit the API too quickly"), { statusCode: 429 })],
+    ["it does not know a field", Object.assign(new Error("Received unknown parameter: automatic_things"), { statusCode: 400 })],
+    ["it cannot be reached", new Error("socket hang up")],
+  ];
+  /** The customer learns what to do. The reason is for the operator alone. */
+  const expectHidden = async (call: Promise<unknown>, error: Error) => {
+    const answer = await call.then(
+      () => null,
+      (e) => e,
+    );
+    expect(answer).toMatchObject({ code: "UNAVAILABLE", message: expect.stringContaining("choose another way to pay") });
+    expect(JSON.stringify(answer) + answer.message).not.toContain(error.message);
+    expect(logged.join("\n")).toContain(error.message);
+  };
+  it.each(failures)("tells the customer to pay in another way and the operator why, when %s", async (_what, error) => {
+    const product = await env.product(3);
+    const c = env.shop();
+    await c.cart.add(product.id);
+    const checkout = await c.checkout.create({ email: "p@example.com", shippingAddress: address, shippingMethodId: env.shippingMethodId });
+    logged.length = 0;
+    stripe.state.failCreate = error;
+    await expectHidden(c.payments.create({ checkoutId: checkout.id, provider: "stripe" }), error);
+    // The same while the customer waits for an answer on the payment page.
+    stripe.state.failCreate = null;
+    await c.payments.create({ checkoutId: checkout.id, provider: "stripe" });
+    logged.length = 0;
+    const { retrieve } = stripe.client.paymentIntents;
+    (stripe.client.paymentIntents as any).retrieve = () => Promise.reject(error);
+    try {
+      await expectHidden(c.payments.verify(checkout.id), error);
+    } finally {
+      (stripe.client.paymentIntents as any).retrieve = retrieve;
+    }
+    // Another way to pay still works.
+    await c.payments.create({ checkoutId: checkout.id, provider: "mock" });
+    await c.payments.mockComplete(checkout.id);
+    expect((await c.payments.verify(checkout.id)).status).toBe("completed");
+  });
+  it("tells staff what the provider said", async () => {
+    const { list } = stripe.client.paymentIntents;
+    // Stripe answers lists page by page, and fails when the first one is read.
+    (stripe.client.paymentIntents as any).list = async function* () {
+      yield await Promise.reject(failures[0]![1]);
+    };
+    try {
+      const period = { provider: "stripe", from: new Date(Date.now() - 3_600_000).toISOString(), to: new Date().toISOString() };
+      expect(await env.admin.reconciliation.run(period).catch((e) => e)).toMatchObject({
+        code: "UNAVAILABLE",
+        message: "The payment provider stripe reported a problem: Invalid API Key provided: sk_test_***wrong",
+      });
+    } finally {
+      (stripe.client.paymentIntents as any).list = list;
+    }
+  });
+  it("says so when the rest after a gift card is too small for a card payment", async () => {
+    const product = await env.product(3);
+    const c = env.shop();
+    await c.cart.add(product.id);
+    const checkout = await c.checkout.create({ email: "p@example.com", shippingAddress: address, shippingMethodId: env.shippingMethodId });
+    stripe.state.failCreate = Object.assign(new Error("Amount must be at least $0.50 usd"), { statusCode: 400, code: "amount_too_small" });
+    const answer = await c.payments.create({ checkoutId: checkout.id, provider: "stripe" }).catch((e) => e);
+    expect(answer).toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("too small") });
   });
 });
 

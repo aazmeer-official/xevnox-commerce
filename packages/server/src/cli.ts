@@ -9,7 +9,7 @@ import { createProduct, productInput } from "./catalog.js";
 import { audit, createPool, createStore, migrate, newId, one, type Pool, pendingMigrations } from "./db.js";
 import { consoleEmail, resendEmail } from "./email.js";
 import { checkIntegrity } from "./integrity.js";
-import type { CommercePlugin } from "./plugins.js";
+import { type CommercePlugin, PluginHost } from "./plugins.js";
 import { createAdminUser } from "./staff.js";
 import { diskStorage } from "./storage.js";
 
@@ -162,12 +162,22 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
     try {
       const plugins = (await loadConfig()).plugins ?? [];
       say(true, `Plugins in the configuration: ${plugins.map((p) => p.name).join(", ") || "none"}`);
-      if (!plugins.some((p) => p.permissions?.includes("payments")))
+      const host = new PluginHost({ info: () => undefined, warn: console.warn, error: console.error });
+      await host.load(plugins);
+      for (const p of host.payments)
+        if (!p.check) say("note", `${p.name} is set up. Only a payment shows whether its keys are right`);
+        else
+          await p.check().then(
+            (found) => say(true, `${p.name} accepts the keys: ${found}`),
+            (e) => say(false, `${p.name} cannot be used: ${(e as Error).message}`),
+          );
+      await host.close();
+      if (!host.payments.length)
         say("note", "No payment provider plugin is configured. Bank transfers can still be set up in the dashboard.");
       if (!plugins.some((p) => p.permissions?.includes("email")) && !(env.RESEND_API_KEY && env.EMAIL_FROM))
         say("note", "No email provider is configured");
     } catch (e) {
-      say(false, `The configuration file cannot be loaded: ${(e as Error).message}`);
+      say(false, `The configuration cannot be used: ${(e as Error).message}`);
     }
     if (problems) stop(`\n${problems} problem${problems > 1 ? "s" : ""} found`);
   },

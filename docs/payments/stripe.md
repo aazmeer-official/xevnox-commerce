@@ -19,6 +19,8 @@ STRIPE_WEBHOOK_SECRET=whsec_...
    - `charge.dispute.created`, `charge.dispute.closed`
 4. Copy the endpoint's signing secret into `STRIPE_WEBHOOK_SECRET` and restart. To change it later without losing an event, put the old and the new one there, separated by a comma.
 
+5. Run `xevnox doctor`. It asks Stripe whether the key works, and says whether it is a test key or a live one.
+
 To try real test payments in the demo, run `STRIPE_PUBLISHABLE_KEY=pk_test_... pnpm demo:setup`, build the stores again, and start `pnpm demo` with the two variables above in your shell.
 
 For local work, `stripe listen --forward-to localhost:4000/webhooks/stripe` prints a signing secret.

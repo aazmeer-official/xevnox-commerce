@@ -189,6 +189,13 @@ const CHANGES = [
     "for (const other of [])",
     ["payments"],
   ],
+  [
+    "a wrong key at the provider looks like a mistake of the customer",
+    "payments.js",
+    "...providers.map(guarded)",
+    "...providers",
+    ["payments"],
+  ],
   ["a return is paid back twice", "returns.js", "if (running.parts && !running.failed)", "if (false)", ["features"]],
   [
     "anybody can write messages in JazzCash's name",

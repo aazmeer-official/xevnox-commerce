@@ -39,6 +39,9 @@ describe.skipIf(!host)("the requests we send to Stripe", () => {
     expect(["pending", "succeeded", "cancelled", "failed"]).toContain(await provider.cancelIntent(intent.ref));
     expect((await provider.listTransactions!(range))[0]).toMatchObject({ ref: expect.stringMatching(/^pi_/), createdAt: expect.any(Date) });
   });
+  it("are valid for the question whether the key works", async () => {
+    expect(await provider.check!()).toBe("test mode, no real money");
+  });
   it("are valid for refunds", async () => {
     const refund = await provider.refund!({ ref: "pi_123", amount: 100, currency: "usd", idempotencyKey: "re_ours" });
     expect(refund.ref).toMatch(/^re_/);

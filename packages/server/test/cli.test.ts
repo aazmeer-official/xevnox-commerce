@@ -98,6 +98,24 @@ describe("a new project from the command line", () => {
     expect(await run(["doctor"])).toMatchObject({ status: 1, text: expect.stringContaining("a live server needs https") });
     expect(await run(["doctor"], { ENABLE_MOCK_PAYMENTS: "true", NODE_ENV: "production" })).toMatchObject({ status: 1 });
   });
+  it("asks the payment providers whether the keys work", async () => {
+    await writeFile(
+      join(cwd, "shop.config.mjs"),
+      `const pays = (name, check) => ({ name, version: "1", permissions: ["payments"], setup: (x) => x.addPaymentProvider({ name, check }) });
+      export default { plugins: [
+        pays("good", async () => "test mode"),
+        pays("bad", process.env.WRONG_KEY && (async () => { throw new Error("Invalid API Key provided") })),
+      ] };`,
+    );
+    const env = { NODE_ENV: "development", XEVNOX_CONFIG: "shop.config.mjs" };
+    const fine = await run(["doctor"], env);
+    expect(fine.status).toBe(0);
+    expect(fine.text).toContain("ok    good accepts the keys: test mode");
+    expect(fine.text).toContain("note  bad is set up. Only a payment shows whether its keys are right");
+    const wrong = await run(["doctor"], { ...env, WRONG_KEY: "1" });
+    expect(wrong.status).toBe(1);
+    expect(wrong.text).toContain("FAIL  bad cannot be used: Invalid API Key provided");
+  });
   it("can close a shop and open it again", async () => {
     await run(["suspend-store", storeId]);
     expect((await pool.query("SELECT status FROM stores")).rows[0].status).toBe("suspended");

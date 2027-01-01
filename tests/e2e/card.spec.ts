@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { buildApp, createPool } from "@xevnox/commerce-server";
 import { stripeProvider } from "@xevnox/commerce-stripe";
 import { fakeStripe } from "../../packages/server/test/fake-stripe";
-import { API, expect, fill, HTTP_4XX, KILOHERTZ, NUKKAR, TAANA, test, unique } from "./helpers";
+import { API, expect, fill, KILOHERTZ, NUKKAR, TAANA, test, unique } from "./helpers";
 
 /*
  * Card payments in every store. Stripe itself cannot be used without an account, so two stand-ins take its place: one for its API behind
@@ -66,6 +66,12 @@ async function payByCard(page: Page, seen: Awaited<ReturnType<typeof withStripe>
   await page.getByLabel("Card", { exact: true }).check();
   const order = page.getByRole("button", { name: /^(Pay|Place order)/ });
   await expect(order).toBeEnabled();
+  // Stripe refuses our key. The customer learns what to do, not why, and can go on as soon as it works again.
+  stripe.state.failCreate = Object.assign(new Error("Invalid API Key provided"), { statusCode: 401 });
+  await order.click();
+  await expect(page.getByText(/^This payment method does not work at the moment/)).toBeVisible();
+  await expect(page.getByText("Invalid API Key")).toHaveCount(0);
+  stripe.state.failCreate = null;
   await order.click();
   const form = page.getByRole("heading", { name: /^Pay .+ by card$/ });
   await expect(form).toBeVisible();
@@ -95,7 +101,7 @@ async function payByCard(page: Page, seen: Awaited<ReturnType<typeof withStripe>
 }
 
 const lahore = { "Full name": "Sana Tariq", "Street and house number": "12 Mall Road", City: "Lahore", "Postal code": "54000" };
-test.use({ allowed: HTTP_4XX });
+test.use({ allowed: /status of (4\d\d|503)/ });
 test("Taana takes a card", async ({ page }) => {
   const seen = await withStripe(page);
   await page.goto(`${TAANA}/shop/check-tee`);

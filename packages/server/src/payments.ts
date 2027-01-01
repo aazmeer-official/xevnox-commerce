@@ -8,7 +8,7 @@ import { emit } from "./events.js";
 import { blockOrderCards, credit, holdAgain, isCardProblem } from "./gift-cards.js";
 import { reserve } from "./inventory.js";
 import { finishCancel, getOrder, lockOrder, placeOrder } from "./orders.js";
-import { BankTransferProvider, type PaymentProvider, type ProviderEvent, type RefundStatus } from "./providers.js";
+import { BankTransferProvider, guarded, type PaymentProvider, type ProviderEvent, type RefundStatus } from "./providers.js";
 import { settleReturn } from "./returns.js";
 import { assertTransition, canTransition, orderTransitions, paymentTransitions, refundTransitions } from "./states.js";
 
@@ -72,7 +72,7 @@ export class Payments {
     private options: PaymentsOptions = {},
   ) {
     this.bank = new BankTransferProvider(pool);
-    this.providers = new Map([...providers, this.bank].map((p) => [p.name, p]));
+    this.providers = new Map([...providers.map(guarded), this.bank].map((p) => [p.name, p]));
     this.uncancellable = providers.filter((p) => p.cancellable === false).map((p) => p.name);
     this.log = options.log ?? console.error;
   }

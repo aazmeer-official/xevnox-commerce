@@ -12,7 +12,7 @@ import { clientKey } from "./limits.js";
 import { Metrics } from "./metrics.js";
 import { Payments } from "./payments.js";
 import { type CommercePlugin, PluginHost, type PluginLogger } from "./plugins.js";
-import { MockProvider, type PaymentProvider } from "./providers.js";
+import { MockProvider, type PaymentProvider, ProviderError } from "./providers.js";
 import { Reconciliation } from "./reconciliation.js";
 import { header, param, type RouteContext } from "./routes.js";
 import { Shipping } from "./shipping.js";
@@ -125,7 +125,12 @@ export async function buildApp(o: AppOptions) {
     exposedHeaders: ["x-request-id", "content-disposition"],
     maxAge: 600,
   });
-  await app.register(rateLimit, { max: o.rateLimitMax ?? 300, timeWindow: "1 minute", keyGenerator: (req) => clientKey(req.ip) });
+  await app.register(rateLimit, {
+    max: o.rateLimitMax ?? 300,
+    timeWindow: "1 minute",
+    keyGenerator: (req) => clientKey(req.ip),
+    errorResponseBuilder: () => new CommerceError("RATE_LIMITED", "Too many requests"),
+  });
   app.addHook("onRequest", async (req, reply) => {
     reply.header("x-request-id", req.id);
   });
@@ -180,20 +185,27 @@ export async function buildApp(o: AppOptions) {
       e = new CommerceError("VALIDATION_ERROR", "The text contains characters that cannot be stored");
     else if (code === "40P01" || code === "40001")
       e = new CommerceError("CONFLICT", "Too many changes at the same moment, please try again");
-    else if (status === 429) e = new CommerceError("RATE_LIMITED", "Too many requests");
-    else if (status >= 400 && status < 500)
+    // Only for what Fastify itself refuses. On any other error a status code belongs to somebody else's API, such as a file store.
+    else if (code?.startsWith("FST_") && status < 500)
       e = new CommerceError("VALIDATION_ERROR", status === 413 ? "Request body is too large" : "Bad request");
     else {
-      request.log.error(error);
-      if (!o.logger) log((error as Error).stack ?? String(error));
+      const provider = error instanceof ProviderError ? `Payment provider ${error.provider}: ${error.message}` : undefined;
+      request.log.error(error, provider);
+      if (!o.logger) log(provider ?? (error as Error).stack ?? String(error));
       o.onError?.(error, { requestId: request.id, method: request.method, route: request.routeOptions.url ?? "unknown" });
       // No details leave the server. The id leads from a customer's message to the log line.
-      const busy = /timeout exceeded when trying to connect|ECONNREFUSED|Connection terminated/.test((error as Error).message ?? "");
-      e = new CommerceError(
-        busy ? "UNAVAILABLE" : "INTERNAL_ERROR",
-        busy ? "The service is busy, please try again in a moment" : "Something went wrong",
-        { requestId: request.id },
-      );
+      const requestId = { requestId: request.id };
+      if (error instanceof ProviderError)
+        e = new CommerceError(
+          "UNAVAILABLE",
+          request.url.startsWith("/v1/admin/")
+            ? `The payment provider ${error.provider} reported a problem: ${error.message}`
+            : "This payment method does not work at the moment. Please try again, or choose another way to pay",
+          requestId,
+        );
+      else if (/timeout exceeded when trying to connect|ECONNREFUSED|Connection terminated/.test((error as Error).message ?? ""))
+        e = new CommerceError("UNAVAILABLE", "The service is busy, please try again in a moment", requestId);
+      else e = new CommerceError("INTERNAL_ERROR", "Something went wrong", requestId);
     }
     reply.status(e.status).send({ error: { code: e.code, message: e.message, details: e.details } });
   });

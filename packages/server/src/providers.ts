@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { many, one, type Pool } from "./db.js";
-import { fail } from "./errors.js";
+import { CommerceError, fail } from "./errors.js";
 
 export type IntentStatus = "pending" | "succeeded" | "cancelled" | "failed";
 export type RefundStatus = "pending" | "succeeded" | "failed";
@@ -106,10 +106,41 @@ export interface PaymentProvider {
   parseWebhook?(rawBody: Buffer, headers: Record<string, string | string[] | undefined>): ProviderEvent | null;
   /** Body sent back to the provider after a webhook was stored. */
   readonly webhookReply?: unknown;
+  /** Asks for something harmless, so that `doctor` can find a wrong key before a customer does. Answers with what was found, such as "test mode". */
+  check?(): Promise<string>;
   /** Used by reconciliation. Without them only payments we already know about can be compared. */
   listTransactions?(range: { from: Date; to: Date }): Promise<ProviderTransaction[]>;
   listRefunds?(range: { from: Date; to: Date }): Promise<ProviderRefund[]>;
 }
+/**
+ * Something that a provider's code threw. Its status code is left behind: "401" from a payment gateway means that the shop's key is wrong,
+ * and is no answer to the customer's request.
+ */
+export class ProviderError extends Error {
+  constructor(
+    readonly provider: string,
+    cause: unknown,
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "ProviderError";
+  }
+}
+const CALLS = ["createIntent", "retrieveIntent", "cancelIntent", "refund", "retrieveRefund", "listTransactions", "listRefunds"];
+/** The same provider, with its failures told apart from ours. A CommerceError passes as it is, because it is written for the customer. */
+export const guarded = (provider: PaymentProvider): PaymentProvider =>
+  new Proxy(provider, {
+    get(target, key) {
+      const value = Reflect.get(target, key);
+      if (typeof value !== "function" || !CALLS.includes(String(key))) return value;
+      return async (...args: unknown[]) => {
+        try {
+          return await value.apply(target, args);
+        } catch (e) {
+          throw e instanceof CommerceError ? e : new ProviderError(target.name, e);
+        }
+      };
+    },
+  });
 /** Used by the engine itself, so no plugin may claim them. */
 export const RESERVED_PROVIDERS = ["mock", "free", "gift_card", "bank_transfer"];
 

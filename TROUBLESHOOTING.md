@@ -36,6 +36,8 @@ Start with `node packages/server/dist/cli.js doctor`, or `docker compose run --r
 
 **`VALIDATION_ERROR: Payment provider "..." is not configured`.** It is not in the configuration, is switched off for this store, or does not take the store's currency. `commerce.store.get()` lists what is offered.
 
+**"This payment method does not work at the moment" in the shop.** The provider refused the request or could not be reached. The reason is in the server's log, in a line with `Payment provider`. Most often a key is wrong: run `doctor`, which asks Stripe whether the key works.
+
 **The customer paid but there is no order.** Open the payment in the dashboard and press Sync, or wait: the server asks by itself, and every day for the last three days. If it stays like this, look at the payment's messages. `The provider reported a different amount` means exactly that. Compare it at the provider before you do anything else.
 
 **Stripe webhooks answer 401.** The signing secret belongs to another endpoint, or something in front changes the body. Also check that test events go to a server with a test key.

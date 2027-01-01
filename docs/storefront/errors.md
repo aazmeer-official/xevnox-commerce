@@ -40,7 +40,7 @@ try {
 | `RATE_LIMITED` | 429 | Wait and try again |
 | `INTERNAL_ERROR` | 500 | Details are in the server log only, under the id in `details` |
 | `PLUGIN_ERROR` | 502 | A plugin failed |
-| `UNAVAILABLE` | 503 | Too busy, or not ready. Try again |
+| `UNAVAILABLE` | 503 | Too busy, not ready, or the payment provider does not answer. The message says what the customer can do |
 
 These come from the SDK itself and have status 0: `NETWORK_ERROR`, `TIMEOUT`, `ABORTED`, `CONFIG_ERROR`.
 

@@ -62,12 +62,19 @@ export function stripeProvider(options: StripeOptions): PaymentProvider {
     async createIntent({ amount, currency, idempotencyKey, metadata }) {
       // Stripe's pages disagree whether its amounts have decimals. A wrong guess would charge a hundredth or a hundred times the price.
       if (currency === "ugx") throw new CommerceError("VALIDATION_ERROR", "Card payments in UGX are not supported");
-      return toIntent(
-        await stripe.paymentIntents.create(
-          { amount: amount * factor(currency), currency, metadata, automatic_payment_methods: { enabled: true } },
-          { idempotencyKey },
-        ),
-      );
+      try {
+        return toIntent(
+          await stripe.paymentIntents.create(
+            { amount: amount * factor(currency), currency, metadata, automatic_payment_methods: { enabled: true } },
+            { idempotencyKey },
+          ),
+        );
+      } catch (e) {
+        // Happens when a gift card covers almost everything.
+        if ((e as { code?: string }).code === "amount_too_small")
+          throw new CommerceError("VALIDATION_ERROR", "The amount is too small for this payment method. Please choose another way to pay");
+        throw e;
+      }
     },
     async retrieveIntent(ref) {
       return toIntent(await stripe.paymentIntents.retrieve(ref));
@@ -106,6 +113,10 @@ export function stripeProvider(options: StripeOptions): PaymentProvider {
     parseWebhook(rawBody, headers) {
       const event = verify(rawBody, String(headers["stripe-signature"] ?? ""));
       return toProviderEvent(event);
+    },
+    async check() {
+      await stripe.paymentIntents.list({ limit: 1 });
+      return live ? "live mode" : "test mode, no real money";
     },
     async listTransactions({ from, to }) {
       const all = [];

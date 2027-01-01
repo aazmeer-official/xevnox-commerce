@@ -112,6 +112,10 @@ export const provider: PaymentProvider = {
   parseWebhook(rawBody, headers) {
     return { id: "event-id", ref: "their-id", type: "payment.updated" };
   },
+  // Optional. `xevnox doctor` calls it to find a wrong key before a customer does. Ask for something harmless, and throw when it is refused
+  async check() {
+    return "test mode";
+  },
   // Optional, for the daily comparison
   async listTransactions({ from, to }) {
     return [];

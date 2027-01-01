@@ -70,6 +70,7 @@ The first version that is prepared for publishing. Nothing was published to npm 
 - A JazzCash or Easypaisa request that was confirmed after the customer had left it was only found by the daily comparison. Now the server finds it within minutes.
 - Staff could not book a bank transfer that arrived after its checkout had ended.
 - Card payments in ISK charged a hundredth of the price, because Stripe wants that currency written with two decimals.
+- With a wrong Stripe key, customers saw "Bad request" and the log stayed empty. Now they are told to pay in another way, the log has the reason, and `xevnox doctor` checks the key.
 - A return could never be finished when its refund was first refused because part of the money had gone back already.
 - 16 findings of the security audit, see [Security](SECURITY.md#what-the-audit-found).
 
