@@ -40,15 +40,15 @@ createdb xevnox
 pnpm install
 pnpm build
 pnpm db:migrate
-node packages/server/dist/cli.js create-store "My Shop" pkr Asia/Karachi
-ADMIN_PASSWORD='at least 12 characters' node packages/server/dist/cli.js create-admin you@example.com
+pnpm xevnox create-store "My Shop" pkr Asia/Karachi
+ADMIN_PASSWORD='at least 12 characters' pnpm xevnox create-admin you@example.com
 pnpm dev
 ```
 
 `create-store` prints a public and a secret key, once. `pnpm db:seed` is the alternative with a few products in it. Check everything with:
 
 ```sh
-node packages/server/dist/cli.js doctor
+pnpm xevnox doctor
 ```
 
 After the release, an empty folder will be enough: `npm install @xevnox/commerce-server && npx xevnox init && npx xevnox dev`.
@@ -57,7 +57,7 @@ After the release, an empty folder will be enough: `npm install @xevnox/commerce
 
 The server, the shops and the demo use nothing that Windows lacks, and work in folders with spaces in the name. They were only run on Linux so far. Three things are different:
 
-- In PowerShell, a variable is set before the command: `$env:ADMIN_PASSWORD='at least 12 characters'; node packages/server/dist/cli.js create-admin you@example.com`.
+- In PowerShell, a variable is set before the command: `$env:ADMIN_PASSWORD='at least 12 characters'; pnpm xevnox create-admin you@example.com`.
 - `createdb` and `psql` are in the `bin` folder of PostgreSQL. The program pgAdmin, which comes with it, can create the user and the databases as well.
 - `pnpm ci:local` and the container test need Linux, for example WSL.
 

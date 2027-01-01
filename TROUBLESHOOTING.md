@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with `node packages/server/dist/cli.js doctor`, or `docker compose run --rm api doctor`. It finds most of what is listed here. Every error message shown to a customer has an id; search the server's log for it.
+Start with `pnpm xevnox doctor`, or `docker compose run --rm api doctor`. It finds most of what is listed here. Every error message shown to a customer has an id; search the server's log for it.
 
 ## Start
 

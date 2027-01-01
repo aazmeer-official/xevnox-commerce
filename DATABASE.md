@@ -6,7 +6,7 @@ PostgreSQL 16 (15 works too). It is the only place where anything is stored, apa
 
 ```sh
 createdb xevnox
-DATABASE_URL=postgres://user:password@127.0.0.1:5432/xevnox node packages/server/dist/cli.js migrate
+DATABASE_URL=postgres://user:password@127.0.0.1:5432/xevnox pnpm xevnox migrate
 ```
 
 In the repository `pnpm db:migrate` does the same with the address from `.env`. No extension is required. `pg_trgm` is switched on when the database user may do that, and makes searching faster; without it the search works, only slower.
@@ -69,8 +69,8 @@ Try it on a copy first:
 deploy/backup.sh ./backups                                            # needs DATABASE_URL
 createdb xevnox_copy
 DATABASE_URL=postgres://user:password@127.0.0.1:5432/xevnox_copy deploy/restore.sh ./backups/xevnox-...
-DATABASE_URL=postgres://user:password@127.0.0.1:5432/xevnox_copy node packages/server/dist/cli.js migrate
-DATABASE_URL=postgres://user:password@127.0.0.1:5432/xevnox_copy node packages/server/dist/cli.js doctor
+DATABASE_URL=postgres://user:password@127.0.0.1:5432/xevnox_copy pnpm xevnox migrate
+DATABASE_URL=postgres://user:password@127.0.0.1:5432/xevnox_copy pnpm xevnox doctor
 ```
 
 Then stop the servers, migrate the real database, start the new version. `006_speed` creates indexes and blocks writes while it does: 1.1 seconds on a shop with 50,000 orders. A migration that has to wait more than 15 seconds for a lock gives up and changes nothing.
@@ -86,7 +86,7 @@ A query may run for 10 seconds, a request waits at most 10 seconds for a connect
 ## Is the data right?
 
 ```sh
-node packages/server/dist/cli.js doctor
+pnpm xevnox doctor
 ```
 
 It checks 15 rules over all data, among them: stock equals the sum of its movements, reserved stock equals the open checkouts, every gift card balance equals its ledger, the payments of an order add up to its total, nobody was refunded more than they paid, every cancelled order was refunded. The list is in `packages/server/src/integrity.ts`. The crash, concurrency and load tests run the same checks.
@@ -102,8 +102,8 @@ This writes one folder with the database, the uploaded files and checksums. The 
 ```sh
 createdb xevnox_restored
 DATABASE_URL=postgres://.../xevnox_restored MEDIA_DIR=new-media deploy/restore.sh ./backups/xevnox-20270101T120000Z
-DATABASE_URL=postgres://.../xevnox_restored node packages/server/dist/cli.js migrate
-DATABASE_URL=postgres://.../xevnox_restored node packages/server/dist/cli.js doctor
+DATABASE_URL=postgres://.../xevnox_restored pnpm xevnox migrate
+DATABASE_URL=postgres://.../xevnox_restored pnpm xevnox doctor
 ```
 
 `restore.sh` refuses a database that is not empty, so it can never overwrite a shop. Point `DATABASE_URL` and `MEDIA_DIR` at the restored data and restart. `node scripts/docker-smoke.mjs` does all of this with containers and compares the orders.

@@ -3,7 +3,7 @@
 The server serves it at `/admin`. Create the first login on the command line:
 
 ```sh
-ADMIN_PASSWORD='at least 12 characters' node packages/server/dist/cli.js create-admin you@example.com
+ADMIN_PASSWORD='at least 12 characters' pnpm xevnox create-admin you@example.com
 ```
 
 With more than one store, add the store id and a role: `create-admin you@example.com store_... manager`.

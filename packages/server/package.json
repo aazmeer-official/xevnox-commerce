@@ -16,9 +16,10 @@
     }
   },
   "bin": {
-    "xevnox": "./dist/cli.js"
+    "xevnox": "./bin/xevnox.js"
   },
   "files": [
+    "bin",
     "dist",
     "migrations",
     "admin"
