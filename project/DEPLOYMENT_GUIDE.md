@@ -5,7 +5,7 @@ The short way with one server and containers. Each step links to the page with t
 1. **A server** with Linux, 2 GB of memory and Docker. Two names that point to it, for example `api.shop.example` and `shop.example`.
 2. **The code:** `git clone`, then `cp .env.example .env`.
 3. **Settings** in `.env`: a strong `POSTGRES_PASSWORD`, `PUBLIC_URL=https://api.shop.example`, `CORS_ORIGINS=https://shop.example`, the keys of your payment and email provider, `OPERATOR_EMAIL`, `METRICS_TOKEN`. All of them: [Environment setup](../ENVIRONMENT_SETUP.md#settings).
-4. **Pin the images:** `node scripts/pin-images.mjs >> .env`.
+4. **Pin the images:** `cat deploy/images.env >> .env`.
 5. **Start with HTTPS:** see [Docker](../DOCKER.md). Migrations run by themselves before the server starts.
 6. **Ask the doctor:** `docker compose run --rm api doctor`. Go on only when it finds nothing.
 7. **A store and your login:** `create-store "My Shop" pkr Asia/Karachi`, then `create-admin`. Sign in at `/admin` and set up two-step sign-in. Make a second owner.

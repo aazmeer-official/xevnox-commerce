@@ -109,8 +109,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22 }
       - name: Build the image and test the containers
-        run: node scripts/docker-smoke.mjs --https
-      - name: The same base images by their content, for deploy/images.env
+        run: |
+          set -a && . deploy/images.env && set +a
+          node scripts/docker-smoke.mjs --https
+      - name: The newest base images by their content, for the next deploy/images.env
         run: node scripts/pin-images.mjs
 
   # The release archive, unpacked in an empty folder and tested there.

@@ -70,10 +70,10 @@ docker compose run --rm -e DATABASE_URL=postgres://xevnox@db:5432/restored api d
 `node:22-slim`, `postgres:16` and `caddy:2` are names that get new content from time to time. To use exactly what you have tested, name the images by their content:
 
 ```sh
-node scripts/pin-images.mjs >> .env
+cat deploy/images.env >> .env
 ```
 
-It needs Docker Hub, which was blocked on the machine where this was made, so it was not run, and the repository contains no digests that nobody has checked. Run it again now and then: a pinned image gets no security updates by itself.
+The file holds the images that the container test on GitHub runs with. A pinned image gets no security updates by itself, so renew it now and then on a machine that reaches Docker Hub: `node scripts/pin-images.mjs > deploy/images.env`, then `node scripts/docker-smoke.mjs --https`.
 
 ## The test
 

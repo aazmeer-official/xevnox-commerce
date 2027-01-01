@@ -174,8 +174,10 @@ for (const [file, text] of pages)
     if (/^(https?|mailto):/.test(target)) continue;
     links++;
     const [path, anchor] = target.split("#");
-    const to = path ? normalize(join(dirname(file), path)) : file;
-    if (path.startsWith("/") || !existsSync(join(root, to))) problems.push(`${file}: ${target} leads nowhere`);
+    // The front page is served from another folder than it lies in, so its links start at the top of the site, without ".md".
+    const front = file === "docs/index.md" && path.startsWith("/");
+    const to = front ? `${path.slice(1)}.md` : path ? normalize(join(dirname(file), path)) : file;
+    if ((path.startsWith("/") && !front) || !existsSync(join(root, to))) problems.push(`${file}: ${target} leads nowhere`);
     else if (anchor && !anchors(to).has(anchor)) problems.push(`${file}: ${to} has no heading #${anchor}`);
   }
 console.log(`${links} links checked`);

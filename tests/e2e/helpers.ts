@@ -18,7 +18,11 @@ export const test = base.extend<{ allowed: RegExp | undefined }>({
   allowed: [undefined, { option: true }],
   page: async ({ page, allowed }, use) => {
     const problems: string[] = [];
-    page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
+    page.on("pageerror", (e) => {
+      // WebKit's words for a page that Next.js was loading ahead when the visitor went on to another one. Nothing is missing then.
+      if (/_rsc=\S+ due to access control checks/.test(e.message)) return;
+      problems.push(`page error: ${e.message}`);
+    });
     page.on("console", (m) => {
       if (m.type() === "error" && !allowed?.test(m.text())) problems.push(`console: ${m.text()}`);
     });

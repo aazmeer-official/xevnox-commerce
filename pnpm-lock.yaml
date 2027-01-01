@@ -122,6 +122,9 @@ importers:
 
   docs:
     devDependencies:
+      '@fontsource-variable/schibsted-grotesk':
+        specifier: ^6.0.2
+        version: 6.0.2
       vitepress:
         specifier: ^1.6.4
         version: 1.6.4(@algolia/client-search@5.68.0)(@types/node@22.20.8)(@types/react@19.3.4)(lightningcss@1.33.0)(postcss@8.5.35)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(search-insights@2.17.3)(typescript@5.9.3)(yaml@2.9.1)
@@ -819,6 +822,9 @@ packages:
 
   '@fontsource-variable/saira@6.0.2':
     resolution: {integrity: sha512-9VXNt8Y+XPOucTqQdxt8NEM8yy00JUFmRV2CeHAehpfD8OUTfqpDB+do+kRahqe7nSzXyPvFzyRSlP40SpsW7A==}
+
+  '@fontsource-variable/schibsted-grotesk@6.0.2':
+    resolution: {integrity: sha512-5KmO9us4Dx7dEb8pBHOodRlphFLa+ga3XvfWsK7JgPV7FzKcnSv3lshrwUg2Oa/p3mSuEo76ik1bVyijwjYuIg==}
 
   '@iconify-json/simple-icons@1.2.108':
     resolution: {integrity: sha512-aZDRhPQgRxPI+8DdTVjWl50D6Ui0utcbqgRpppZT7HH5L8qo3YnGMhAA8T7GIPhRPDQx+zfu+fkFeWvq+VtJtw==}
@@ -3012,6 +3018,8 @@ snapshots:
   '@fontsource-variable/public-sans@6.0.2': {}
 
   '@fontsource-variable/saira@6.0.2': {}
+
+  '@fontsource-variable/schibsted-grotesk@6.0.2': {}
 
   '@iconify-json/simple-icons@1.2.108':
     dependencies:

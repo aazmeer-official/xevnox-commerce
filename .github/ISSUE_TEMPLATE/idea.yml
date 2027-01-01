@@ -1,0 +1,8 @@
+name: Something is missing
+description: A feature or a provider that you need
+body:
+  - type: textarea
+    attributes: { label: What you want to do, description: "The situation in your shop, rather than the solution" }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: How you do it today }

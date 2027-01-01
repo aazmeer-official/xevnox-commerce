@@ -5,6 +5,8 @@ const docs = (text: string, file: string) => page(text, `/docs/${file}`);
 // The site shows the same files that people read in the repository: the documents in its root and the guides in docs/.
 export default defineConfig({
   title: "XEVNOX Commerce",
+  // GitHub Pages shows a project below its name.
+  base: process.env.DOCS_BASE ?? "/",
   description: "Headless commerce backend and TypeScript SDK",
   srcDir: "..",
   srcExclude: ["examples/**", "packages/create-xevnox-app/templates/**", "**/CHANGELOG.md", ".*/**", "packages/*/dist/**"],

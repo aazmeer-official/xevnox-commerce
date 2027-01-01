@@ -59,7 +59,6 @@ The full list with evidence is in the [master checklist](MASTER_CHECKLIST.md). T
 | --- | --- |
 | A real payment with Stripe, JazzCash and Easypaisa | Accounts and keys, see [Payments](PAYMENTS.md#set-up-a-provider) |
 | A real email through Resend | An API key and a verified domain |
-| Base images pinned to exact versions | One run of `scripts/pin-images.mjs` on a machine that can reach Docker Hub |
 | Publishing to npm | The `@xevnox` organisation and a decision |
 | A security review by an independent expert | A person other than the author. The review of 1 January 2027 was made by an AI assistant that read the source and did not run it |
 

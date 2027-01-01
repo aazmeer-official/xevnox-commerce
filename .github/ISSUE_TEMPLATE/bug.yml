@@ -1,0 +1,15 @@
+name: Something does not work
+description: The software did something other than what the documentation says
+body:
+  - type: markdown
+    attributes: { value: "A security problem? Please do not write it here. See SECURITY.md. Never paste keys, passwords or data of customers." }
+  - type: textarea
+    attributes: { label: What you did, description: "The smallest steps that show it, with code if there is any" }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: What happened, description: "With the error code and the request id, if there was one" }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: What you expected }
+  - type: input
+    attributes: { label: Versions, description: "XEVNOX, Node.js, PostgreSQL, operating system" }

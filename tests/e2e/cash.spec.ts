@@ -34,6 +34,7 @@ test("cash on delivery: ordered without paying, sent, and paid when the courier 
   await staff.getByRole("link", { name: `#${number}` }).click();
   await staff.getByRole("button", { name: "Mark shipped" }).click();
   await staff.getByRole("button", { name: "Mark delivered" }).click();
+  await expect(staff.locator("dd", { hasText: "delivered" })).toBeVisible(); // The page has loaded again.
   const received = staff.getByLabel(/Amount received/);
   await received.fill("1");
   await staff.getByRole("button", { name: "Cash received" }).click();
@@ -55,11 +56,12 @@ test("cash on delivery: a refused parcel is cancelled and nothing has to be refu
   await staff.getByRole("button", { name: "Mark shipped" }).click();
   await expect(staff.getByRole("button", { name: "Cancel order" })).toHaveCount(0);
   await staff.getByRole("button", { name: "Mark returned" }).click();
+  await expect(staff.getByText(/there is no cash to expect/)).toBeVisible();
   await staff.getByRole("button", { name: "Cancel order" }).click();
   await expect(staff.locator("dd", { hasText: "never paid" })).toBeVisible();
   expect((await email(mail, /was cancelled/)).text).toContain("You have not paid anything");
 
   await menu(staff, "Settings");
-  await expect(staff.getByText(/Customers can pay in cash when the parcel arrives, up to PKR 10,000\.00, in PK/)).toBeVisible();
+  await expect(staff.getByText(/Customers can pay in cash when the parcel arrives, up to PKR\s10,000\.00, in PK/)).toBeVisible();
   await staff.context().close();
 });

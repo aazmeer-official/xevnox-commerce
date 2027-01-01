@@ -8,6 +8,7 @@
     "preview": "vitepress preview --port 3100"
   },
   "devDependencies": {
+    "@fontsource-variable/schibsted-grotesk": "^6.0.2",
     "vitepress": "^1.6.4"
   }
 }
