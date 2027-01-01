@@ -3,7 +3,7 @@ import type { SearchProvider } from "./catalog.js";
 import type { Address, Line } from "./checkout.js";
 import { audit, many, type Pool, type Q } from "./db.js";
 import type { EmailProvider } from "./email.js";
-import { CommerceError, fail } from "./errors.js";
+import { CommerceError, fail, reasonOf } from "./errors.js";
 import { type CommerceEvent, EVENT_VERSION, type EventType } from "./events.js";
 import { type PaymentProvider, RESERVED_PROVIDERS } from "./providers.js";
 import { type ShippingProvider, withTimeout } from "./shipping.js";
@@ -166,7 +166,7 @@ export class PluginHost {
       try {
         await this.loadOne(plugin);
       } catch (e) {
-        const error = e instanceof PluginError ? e : new PluginError(plugin?.name ?? "unknown", (e as Error).message, { cause: e });
+        const error = e instanceof PluginError ? e : new PluginError(plugin?.name ?? "unknown", reasonOf(e), { cause: e });
         if (!plugin?.optional) {
           await this.close();
           throw error;
@@ -296,7 +296,7 @@ export class PluginHost {
           "checkout validator",
         );
       } catch (e) {
-        this.logger.error(`[${v.plugin}] ${(e as Error).message}`);
+        this.logger.error(`[${v.plugin}] ${reasonOf(e)}`);
         throw new CommerceError("PLUGIN_ERROR", "Checkout could not be validated, please try again");
       }
       if (reason) throw new CommerceError("CHECKOUT_REJECTED", String(reason).slice(0, 500));
@@ -340,13 +340,13 @@ export class PluginHost {
           done.add(name);
         } catch (e) {
           failed = true;
-          this.logger.error(`[${name}] ${row.type} ${row.id}: ${(e as Error).message}`);
+          this.logger.error(`[${name}] ${row.type} ${row.id}: ${reasonOf(e)}`);
           // The last failure is kept where staff can see it.
           if (row.attempts >= 5)
             await audit(pool, row.store_id, "system", "plugin.failed", name, {
               event: row.id,
               type: row.type,
-              error: (e as Error).message.slice(0, 300),
+              error: reasonOf(e).slice(0, 300),
             });
         }
       }
@@ -363,7 +363,7 @@ export class PluginHost {
       try {
         await plugin.close?.();
       } catch (e) {
-        this.logger.error(`[${plugin.name}] close failed: ${(e as Error).message}`);
+        this.logger.error(`[${plugin.name}] close failed: ${reasonOf(e)}`);
       }
     }
   }

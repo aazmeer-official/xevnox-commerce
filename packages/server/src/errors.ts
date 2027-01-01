@@ -49,3 +49,18 @@ export function fail(code: ErrorCode, message: string, details?: unknown): never
   throw new CommerceError(code, message, details);
 }
 export const isCode = (e: unknown, ...codes: ErrorCode[]): e is CommerceError => e instanceof CommerceError && codes.includes(e.code);
+/**
+ * What went wrong, in words, and never empty. Node reports a host with several addresses that all refuse as an AggregateError
+ * without a message, so the reasons are inside.
+ */
+export function reasonOf(e: unknown): string {
+  const error = e as { message?: string; errors?: unknown[]; cause?: unknown; code?: string; name?: string } | null | undefined;
+  return (
+    error?.message ||
+    error?.errors?.map(reasonOf).join("; ") ||
+    (error?.cause ? reasonOf(error.cause) : "") ||
+    error?.code ||
+    error?.name ||
+    String(e || "Unknown error")
+  );
+}

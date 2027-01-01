@@ -64,6 +64,15 @@ describe("backups", () => {
     expect(readFileSync(join(dir, "new-media/picture.png"), "utf8")).toBe("a picture");
     await pool.query("DROP DATABASE xevnox_restored_test");
   }, 60_000);
+  it("are not made with tools of another version than the server", () => {
+    // What GitHub's machines had: pg_dump 17 writes a setting that PostgreSQL 16 refuses when the backup is restored.
+    const tools = mkdtempSync(join(dir, "tools-"));
+    writeFileSync(join(tools, "pg_dump"), "#!/bin/sh\necho 'pg_dump (PostgreSQL) 99.1'\n", { mode: 0o755 });
+    const r = script("backup.sh", [join(dir, "other")], { PATH: `${tools}:${process.env.PATH}` });
+    expect(r.status).toBe(1);
+    expect(r.all).toContain("pg_dump has version 99 and the database 16");
+    expect(existsSync(join(dir, "other"))).toBe(false);
+  });
   it("that were changed are refused", () => {
     const { out } = script("backup.sh", [join(dir, "b")], { BACKUP_CERT: cert });
     const file = join(out, "database.dump.cms");

@@ -1,5 +1,5 @@
 import { many, type Q } from "./db.js";
-import { CommerceError } from "./errors.js";
+import { CommerceError, reasonOf } from "./errors.js";
 import type { TaxRate } from "./pricing.js";
 import { type Destination, withTimeout } from "./shipping.js";
 
@@ -40,7 +40,7 @@ export async function providerTaxRates(provider: TaxProvider, request: TaxReques
       appliesToShipping: !!r.appliesToShipping,
     }));
   } catch (e) {
-    log((e as Error).message);
+    log(reasonOf(e));
     // Selling without tax would leave the store owing it, so the checkout waits instead.
     throw new CommerceError("PLUGIN_ERROR", "Tax cannot be calculated right now, please try again");
   }

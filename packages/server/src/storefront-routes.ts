@@ -4,7 +4,7 @@ import * as catalog from "./catalog.js";
 import { address, checkoutInput, checkoutPatch, createCheckout, getCheckout, updateCheckout } from "./checkout.js";
 import * as customers from "./customers.js";
 import { one, sha256 } from "./db.js";
-import { fail } from "./errors.js";
+import { fail, reasonOf } from "./errors.js";
 import * as giftCards from "./gift-cards.js";
 import { invoiceHtml } from "./invoice.js";
 import { clientKey, limitAttempts } from "./limits.js";
@@ -377,7 +377,7 @@ export function storefrontRoutes({ app, pool, payments, plugins, shipping, mock,
     try {
       return provider.parseWebhook(raw, req.headers);
     } catch (e) {
-      log(`${provider.name} message refused: ${(e as Error).message}`);
+      log(`${provider.name} message refused: ${reasonOf(e)}`);
       fail("UNAUTHORIZED", "Invalid webhook signature");
     }
   };

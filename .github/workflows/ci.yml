@@ -57,10 +57,13 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build
         run: pnpm build
+      - name: Tools of PostgreSQL 16
+        run: command -v /usr/lib/postgresql/16/bin/pg_dump || (sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && sudo apt-get install -y postgresql-client-16)
       - name: Unit tests
         run: pnpm test:unit
       - name: Integration tests
-        run: pnpm test:integration
+        # The backup scripts need the tools of the same version as the database, and the newest may come first in PATH.
+        run: PATH="/usr/lib/postgresql/16/bin:$PATH" pnpm test:integration
 
   e2e:
     runs-on: ubuntu-latest
@@ -118,6 +121,8 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22 }
+      - name: Tools of PostgreSQL 16
+        run: command -v /usr/lib/postgresql/16/bin/pg_dump || (sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && sudo apt-get install -y postgresql-client-16)
       - name: Create
         run: node scripts/make-archive.mjs
       - name: Unpack, install, build and test
@@ -125,6 +130,6 @@ jobs:
           unzip -q XEVNOX-FINAL-PRODUCTION.zip -d "$RUNNER_TEMP/archive"
           cd "$RUNNER_TEMP/archive/xevnox-commerce"
           pnpm install --frozen-lockfile
-          pnpm test
+          PATH="/usr/lib/postgresql/16/bin:$PATH" pnpm test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { path: XEVNOX-FINAL-PRODUCTION.zip, archive: false, if-no-files-found: error }

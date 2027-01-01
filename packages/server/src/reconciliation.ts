@@ -1,6 +1,6 @@
 import { audit, many, newId, one, type Pool, type Q } from "./db.js";
 import { alertStore } from "./email.js";
-import { fail } from "./errors.js";
+import { fail, reasonOf } from "./errors.js";
 import type { Payments } from "./payments.js";
 import type { Intent, PaymentProvider, ProviderRefund, ProviderTransaction } from "./providers.js";
 
@@ -102,7 +102,7 @@ export class Reconciliation {
     } catch (e) {
       await this.pool.query("UPDATE reconciliation_runs SET status='failed', error=$2, finished_at=now() WHERE id=$1", [
         id,
-        (e as Error).message.slice(0, 500),
+        reasonOf(e).slice(0, 500),
       ]);
       throw e;
     }
@@ -311,7 +311,7 @@ export class Reconciliation {
       await run();
       return true;
     } catch (e) {
-      this.log(`reconciliation: ${(e as Error).message}`);
+      this.log(`reconciliation: ${reasonOf(e)}`);
       return false;
     }
   }
@@ -347,7 +347,7 @@ export class Reconciliation {
           await client.query("SELECT pg_advisory_unlock(hashtext($1))", [key]);
         }
       } catch (e) {
-        this.log(`reconciliation of ${d.provider} failed: ${(e as Error).message}`);
+        this.log(`reconciliation of ${d.provider} failed: ${reasonOf(e)}`);
       } finally {
         client.off("error", ignore);
         client.release();

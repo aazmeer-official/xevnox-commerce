@@ -1,5 +1,5 @@
 import { many, type Q } from "./db.js";
-import { CommerceError, fail } from "./errors.js";
+import { CommerceError, fail, reasonOf } from "./errors.js";
 
 export interface Destination {
   country: string;
@@ -118,7 +118,7 @@ export class Shipping {
     try {
       rates = await this.rates(provider, request);
     } catch (e) {
-      this.log((e as Error).message);
+      this.log(reasonOf(e));
       throw new CommerceError("PLUGIN_ERROR", "This shipping method cannot be priced right now");
     }
     return rates.find((r) => r.id === id) ?? fail("SHIPPING_UNAVAILABLE", "Shipping method is not available for this address");

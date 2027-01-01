@@ -5,7 +5,7 @@ import { request as httpsRequest } from "node:https";
 import { BlockList, isIP, type LookupFunction } from "node:net";
 import { audit, many, newId, newToken, one, type Pool, type Q, tx } from "./db.js";
 import { alertStore } from "./email.js";
-import { fail } from "./errors.js";
+import { fail, reasonOf } from "./errors.js";
 import type { Permission } from "./staff.js";
 
 export const EVENT_TYPES = [
@@ -332,7 +332,7 @@ export async function deliverWebhooks(pool: Pool, o: DeliveryOptions = {}): Prom
           );
           if (status < 200 || status > 299) error = `Receiver responded ${status}`;
         } catch (e) {
-          error = (e as Error).message.slice(0, 300);
+          error = reasonOf(e).slice(0, 300);
         }
       await tx(pool, async (c) => {
         await c.query("INSERT INTO webhook_attempts (delivery_id,attempt,response_status,error,duration_ms) VALUES ($1,$2,$3,$4,$5)", [
@@ -342,10 +342,11 @@ export async function deliverWebhooks(pool: Pool, o: DeliveryOptions = {}): Prom
           error,
           Date.now() - started,
         ]);
-        if (!error) {
+        // Only an answer counts as delivered, never the mere absence of an error text.
+        if (status !== null && error === null) {
           await c.query("UPDATE webhook_deliveries SET status='delivered', delivered_at=now() WHERE id=$1", [d.id]);
           await c.query("UPDATE webhook_endpoints SET failures=0 WHERE id=$1 AND failures>0", [d.endpoint_id]);
-        } else if (!d.active || d.attempts >= MAX_WEBHOOK_ATTEMPTS) await giveUp(c, d, error);
+        } else if (!d.active || d.attempts >= MAX_WEBHOOK_ATTEMPTS) await giveUp(c, d, error ?? "No answer");
         else
           await c.query("UPDATE webhook_deliveries SET next_attempt_at=now() + make_interval(secs => $2) WHERE id=$1", [
             d.id,

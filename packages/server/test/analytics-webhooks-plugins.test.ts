@@ -1,3 +1,4 @@
+import dns from "node:dns";
 import { verifyWebhook } from "@xevnox/commerce/webhooks";
 import {
   backoffSeconds,
@@ -176,6 +177,26 @@ describe("outgoing webhooks", () => {
     expect(bodies.find((b) => b.type === "inventory.updated").data).toMatchObject({ onHand: 7, available: 7, delta: 2 });
     await env.admin.webhooks.remove(hook.id);
     r.close();
+  });
+  it("does not take a receiver for reached because its error has no text", async () => {
+    const hook = await env.admin.webhooks.create({ url: "http://two-addresses.test:9/", events: ["coupon.created"] });
+    // A name with an IPv6 and an IPv4 address: Node tries both and then reports an AggregateError whose message is empty.
+    const lookup = vi.spyOn(dns, "lookup").mockImplementation(((_h: string, _o: object, done: (e: null, a: object[]) => void) =>
+      done(null, [
+        { address: "::1", family: 6 },
+        { address: "127.0.0.1", family: 4 },
+      ])) as unknown as typeof dns.lookup);
+    await env.admin.webhooks.test(hook.id);
+    await deliverWebhooks(pool, { allowPrivate: true });
+    lookup.mockRestore();
+    const [d] = (
+      await pool.query(
+        "SELECT status, (SELECT error FROM webhook_attempts a WHERE a.delivery_id=d.id) AS error FROM webhook_deliveries d WHERE endpoint_id=$1",
+        [hook.id],
+      )
+    ).rows;
+    expect(d).toMatchObject({ status: "pending", error: expect.stringContaining("ECONNREFUSED") });
+    await env.admin.webhooks.remove(hook.id);
   });
   it("retries with backoff, records every attempt, gives up, and can be replayed", async () => {
     const r = await receiver();

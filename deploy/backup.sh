@@ -15,6 +15,13 @@ if [ -n "${BACKUP_CERT:-}" ]; then
   command -v openssl > /dev/null || { echo "Encryption needs openssl" >&2; exit 1; }
   openssl x509 -in "$BACKUP_CERT" -noout || { echo "BACKUP_CERT is not a certificate" >&2; exit 1; }
 fi
+# A newer pg_dump writes settings that an older server does not know, so the backup could not be restored where it came from.
+tool=$(pg_dump --version | grep -oE '[0-9]+' | head -1)
+server=$(psql "$DATABASE_URL" -Atc "SELECT current_setting('server_version_num')::int / 10000")
+if [ "$tool" != "$server" ]; then
+  echo "pg_dump has version $tool and the database $server. Use the tools of version $server, for example PATH=/usr/lib/postgresql/$server/bin:\$PATH" >&2
+  exit 1
+fi
 umask 077 # A backup holds customer data. Only its owner may read it.
 part="$root/incomplete-$name"
 mkdir -p "$part"

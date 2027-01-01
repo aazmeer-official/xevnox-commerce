@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { many, one, type Pool } from "./db.js";
-import { CommerceError, fail } from "./errors.js";
+import { CommerceError, fail, reasonOf } from "./errors.js";
 
 export type IntentStatus = "pending" | "succeeded" | "cancelled" | "failed";
 export type RefundStatus = "pending" | "succeeded" | "failed";
@@ -128,7 +128,7 @@ export class ProviderError extends Error {
     readonly provider: string,
     cause: unknown,
   ) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    super(reasonOf(cause), { cause });
     this.name = "ProviderError";
   }
 }

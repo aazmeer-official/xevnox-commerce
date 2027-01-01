@@ -7,7 +7,7 @@ import { ZodError } from "zod";
 import { adminRoutes } from "./admin-routes.js";
 import { one, type Pool, pendingMigrations, sha256 } from "./db.js";
 import type { EmailProvider } from "./email.js";
-import { CommerceError, fail } from "./errors.js";
+import { CommerceError, fail, reasonOf } from "./errors.js";
 import { clientKey } from "./limits.js";
 import { Metrics } from "./metrics.js";
 import { Payments } from "./payments.js";
@@ -215,7 +215,7 @@ export async function buildApp(o: AppOptions) {
             : "This payment method does not work at the moment. Please try again, or choose another way to pay",
           requestId,
         );
-      else if (/timeout exceeded when trying to connect|ECONNREFUSED|Connection terminated/.test((error as Error).message ?? ""))
+      else if (/timeout exceeded when trying to connect|ECONNREFUSED|Connection terminated/.test(reasonOf(error)))
         e = new CommerceError("UNAVAILABLE", "The service is busy, please try again in a moment", requestId);
       else e = new CommerceError("INTERNAL_ERROR", "Something went wrong", requestId);
     }

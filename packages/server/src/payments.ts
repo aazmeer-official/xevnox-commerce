@@ -3,7 +3,7 @@ import { claimCouponsAgain } from "./cart.js";
 import { amountDue, type Line, physical, releaseCheckout } from "./checkout.js";
 import { audit, many, newId, one, type Pool, type Q, sha256, tx } from "./db.js";
 import { alertStore, DELETED_EMAIL, enqueue } from "./email.js";
-import { fail, isCode } from "./errors.js";
+import { fail, isCode, reasonOf } from "./errors.js";
 import { emit } from "./events.js";
 import { blockOrderCards, credit, holdAgain, isCardProblem } from "./gift-cards.js";
 import { reserve } from "./inventory.js";
@@ -309,7 +309,7 @@ export class Payments {
           // Paid in the same moment? Then it is found here and goes back.
           if ((await this.provider(other.provider).cancelIntent(other.ref)) === "succeeded") await this.sync(other.provider, other.ref);
         } catch (e) {
-          this.log(`${other.provider} payment ${other.ref} could not be called off: ${(e as Error).message}`);
+          this.log(`${other.provider} payment ${other.ref} could not be called off: ${reasonOf(e)}`);
         }
     if (result.state === "surplus") await this.returnSurplus(result.paymentId);
     if (result.state === "mismatch")
@@ -492,7 +492,7 @@ export class Payments {
         await this.close(id, "expired");
         done++;
       } catch (e) {
-        this.log(`expiry of ${id} failed: ${(e as Error).message}`);
+        this.log(`expiry of ${id} failed: ${reasonOf(e)}`);
         // Let others go first next time, so one stuck checkout cannot block the queue.
         await this.pool.query(
           "UPDATE checkouts SET expires_at=now() + interval '5 minutes' WHERE id=$1 AND status='awaiting_payment' AND expires_at <= now()",
@@ -631,7 +631,7 @@ export class Payments {
       "SELECT id FROM refunds WHERE store_id=$1 AND group_key=$2 AND status='pending' ORDER BY length(idempotency_key), idempotency_key",
       [storeId, key],
     );
-    for (const r of open) await this.execute(r.id).catch((e) => this.log(`refund ${r.id} will be retried: ${(e as Error).message}`));
+    for (const r of open) await this.execute(r.id).catch((e) => this.log(`refund ${r.id} will be retried: ${reasonOf(e)}`));
     const refunds = await many(
       this.pool,
       `SELECT r.id, r.payment_id AS "paymentId", p.provider, r.amount, r.status, r.failure FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE r.store_id=$1 AND r.group_key=$2 ORDER BY length(r.idempotency_key), r.idempotency_key`,
@@ -811,9 +811,9 @@ export class Payments {
       await this.pool.query(
         `UPDATE payment_events SET status=$3, last_error=$4, next_attempt_at=now() + make_interval(secs => $5),
         store_id=COALESCE(store_id,(SELECT store_id FROM payments WHERE provider=$1 AND provider_ref=$6)), payment_id=COALESCE(payment_id,(SELECT id FROM payments WHERE provider=$1 AND provider_ref=$6)) WHERE provider=$1 AND event_id=$2`,
-        [provider, event.id, final ? "failed" : "received", (e as Error).message.slice(0, 500), delay, event.ref],
+        [provider, event.id, final ? "failed" : "received", reasonOf(e).slice(0, 500), delay, event.ref],
       );
-      this.log(`${provider} event ${event.id}: ${(e as Error).message}`);
+      this.log(`${provider} event ${event.id}: ${reasonOf(e)}`);
       return false;
     }
   }
@@ -1007,7 +1007,7 @@ export class Payments {
     for (const step of steps) await step().catch((e) => this.log(`payment worker: ${(e as Error).stack}`));
   }
   private each = async (rows: any[], run: (row: any) => Promise<unknown>) => {
-    for (const row of rows) await run(row).catch((e) => this.log(`payment worker: ${row.id ?? row.event_id}: ${(e as Error).message}`));
+    for (const row of rows) await run(row).catch((e) => this.log(`payment worker: ${row.id ?? row.event_id}: ${reasonOf(e)}`));
   };
   private async retryEvents() {
     const due = await many(

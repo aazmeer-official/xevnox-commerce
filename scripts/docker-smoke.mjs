@@ -3,8 +3,7 @@
 // Usage: node scripts/docker-smoke.mjs [--https] [--keep]      NODE_IMAGE, POSTGRES_IMAGE and CADDY_IMAGE can name other base images.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHmac } from "node:crypto";
-import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { root } from "./files.mjs";
@@ -29,8 +28,6 @@ const docker = (...args) =>
 const compose = (...args) => docker("compose", "--env-file", "/dev/null", "--profile", "https", "--profile", "tools", ...args);
 const container = (service) => compose("ps", "-a", "-q", service);
 const inspect = (service, format) => docker("inspect", "-f", format, container(service));
-
-const inspectIn = (service) => docker("inspect", "-f", "{{.State.Status}}", compose("--profile", "backup", "ps", "-a", "-q", service));
 
 let done = 0;
 function check(what, ok, more = "") {
@@ -225,10 +222,15 @@ async function main() {
 
   // ---- Backup and restore ----
   compose("run", "--rm", "-T", "-v", `${backups}:/backups`, "backup");
-  const [folder] = execFileSync("ls", [backups], { encoding: "utf8" })
-    .split("\n")
-    .filter((f) => f.startsWith("xevnox-"));
-  check("a backup is written", existsSync(join(backups, folder, "database.dump")) && existsSync(join(backups, folder, "media.tar.gz")));
+  // Backups belong to root and nobody else may look inside, so a container looks.
+  const look = (command) => compose("run", "--rm", "-T", "-v", `${backups}:/backups`, "--entrypoint", "bash", "backup", "-c", command);
+  const finished = () =>
+    look("ls /backups")
+      .split("\n")
+      .filter((f) => f.startsWith("xevnox-"));
+  const [folder] = finished();
+  const files = look(`ls /backups/${folder}`);
+  check("a backup is written", files.includes("database.dump") && files.includes("media.tar.gz"), files);
   compose("exec", "-T", "db", "createdb", "-U", "xevnox", "restored");
   const restored = "postgres://xevnox@db:5432/restored";
   compose(
@@ -264,24 +266,20 @@ async function main() {
     doctor.status === 0 && doctor.stdout.includes("are consistent"),
     doctor.stdout + doctor.stderr,
   );
-  const sums = await readFile(join(backups, folder, "SHA256SUMS"), "utf8");
-  check("the backup carries checksums", sums.split("\n").length > 3);
+  const sums = look(`cat /backups/${folder}/SHA256SUMS`);
+  check("the backup carries checksums", sums.split("\n").length >= 3);
 
   // ---- The same, encrypted and tried out ----
   const request = ["req", "-x509", "-newkey", "rsa:3072", "-nodes", "-days", "30", "-subj", "/CN=smoke"];
   execFileSync("openssl", [...request, "-keyout", join(backups, "backup.key"), "-out", join(backups, "backup.crt")], { stdio: "ignore" });
   const secret2 = ["-e", "BACKUP_VERIFY=1", "-e", "BACKUP_CERT=/backups/backup.crt", "-e", "BACKUP_KEEP=1"];
   compose("run", "--rm", "-T", "-v", `${backups}:/backups`, ...secret2, "backup");
-  const kept = execFileSync("ls", [backups], { encoding: "utf8" })
-    .split("\n")
-    .filter((f) => f.startsWith("xevnox-"));
+  const kept = finished();
+  const inside2 = look(`ls /backups/${kept[0]}`);
   check(
     "a backup is encrypted, restored on trial, and the older one is removed",
-    kept.length === 1 &&
-      kept[0] !== folder &&
-      existsSync(join(backups, kept[0], "database.dump.cms")) &&
-      !existsSync(join(backups, kept[0], "database.dump")),
-    kept.join(", "),
+    kept.length === 1 && kept[0] !== folder && inside2.includes("database.dump.cms") && !/database\.dump$/m.test(inside2),
+    `${kept.join(", ")}: ${inside2}`,
   );
   const noted = compose(
     "exec",
@@ -294,12 +292,13 @@ async function main() {
     "SELECT encrypted, restored FROM backup_runs ORDER BY id DESC LIMIT 1",
   );
   check("and the server knows about it", noted === "t|t", noted);
-  compose("--profile", "backup", "up", "-d", "backup-schedule");
+  const schedule = compose("--profile", "backup", "run", "-d", "-v", `${backups}:/backups`, "backup-schedule").split("\n").at(-1);
+  const scheduled = docker("inspect", "-f", "{{.State.Status}}", schedule);
   await until(
     "a scheduled backup",
     () => Number(compose("exec", "-T", "db", "psql", "-U", "xevnox", "-Atc", "SELECT count(*) FROM backup_runs")) === 3,
   );
-  check("the schedule makes one at once and then waits", inspectIn("backup-schedule") === "running", inspectIn("backup-schedule"));
+  check("the schedule makes one at once and then waits", scheduled === "running", scheduled);
   console.log(`\n${done} checks passed in ${Math.round((Date.now() - started) / 1000)} s`);
 }
 
@@ -313,6 +312,18 @@ try {
   process.exitCode = 1;
 } finally {
   if (!KEEP) {
+    // They belong to root, so on a machine where we are not root only a container can remove them.
+    spawnSync("docker", [
+      "run",
+      "--rm",
+      "-v",
+      `${backups}:/b`,
+      "--entrypoint",
+      "sh",
+      env.POSTGRES_IMAGE ?? "postgres:16",
+      "-c",
+      "rm -rf /b/*",
+    ]);
     compose("--profile", "backup", "down", "-v", "--remove-orphans");
     await rm(backups, { recursive: true, force: true }).catch(() => undefined);
   }

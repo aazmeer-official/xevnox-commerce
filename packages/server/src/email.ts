@@ -1,4 +1,5 @@
 import { many, one, type Pool, type Q } from "./db.js";
+import { reasonOf } from "./errors.js";
 import { formatAmount as money } from "./money.js";
 
 export interface EmailMessage {
@@ -187,7 +188,7 @@ export async function deliverDue(pool: Pool, provider: EmailProvider): Promise<n
       await pool.query("UPDATE emails SET status='sent', data='{}' WHERE id=$1", [e.id]);
       sent++;
     } catch (error) {
-      console.error("email failed", e.id, (error as Error).message);
+      console.error("email failed", e.id, reasonOf(error));
       await pool.query(
         `UPDATE emails SET status=CASE WHEN attempts >= $2 THEN 'failed' ELSE 'queued' END,
         data=CASE WHEN attempts >= $2 THEN '{}'::jsonb ELSE data END,

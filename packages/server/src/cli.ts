@@ -9,6 +9,7 @@ import { backupAge, backupIsLate } from "./backups.js";
 import { createProduct, productInput } from "./catalog.js";
 import { audit, createPool, createStore, migrate, newId, one, type Pool, pendingMigrations } from "./db.js";
 import { consoleEmail, resendEmail } from "./email.js";
+import { reasonOf } from "./errors.js";
 import { checkIntegrity } from "./integrity.js";
 import { PRIVILEGED } from "./mfa.js";
 import { type CommercePlugin, PluginHost } from "./plugins.js";
@@ -203,7 +204,7 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
     try {
       checked = settings();
     } catch (e) {
-      say(false, (e as Error).message);
+      say(false, reasonOf(e));
     }
     const production = !developing();
     if (production && env.ENABLE_MOCK_PAYMENTS === "true") say(false, "ENABLE_MOCK_PAYMENTS must be off in production");
@@ -233,7 +234,7 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
         else
           await p.check().then(
             (found) => say(true, `${p.name} accepts the keys: ${found}`),
-            (e) => say(false, `${p.name} cannot be used: ${(e as Error).message}`),
+            (e) => say(false, `${p.name} cannot be used: ${reasonOf(e)}`),
           );
       await host.close();
       if (!host.payments.length)
@@ -241,7 +242,7 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
       if (checked && !checked.email && !plugins.some((p) => p.permissions?.includes("email")))
         say("note", "No email provider is configured");
     } catch (e) {
-      say(false, `The configuration cannot be used: ${(e as Error).message}`);
+      say(false, `The configuration cannot be used: ${reasonOf(e)}`);
     }
     if (problems) stop(`\n${problems} problem${problems > 1 ? "s" : ""} found`);
   },
@@ -326,5 +327,5 @@ try {
   await run(pool);
   if (command !== "serve" && command !== "dev") await pool.end();
 } catch (e) {
-  stop(`${command} failed: ${(e as Error).message}`);
+  stop(`${command} failed: ${reasonOf(e)}`);
 }
