@@ -45,7 +45,8 @@ if [ "${BACKUP_VERIFY:-}" = 1 ]; then
   check="SELECT (SELECT count(*) FROM migrations) || ' ' || (SELECT count(*) FROM orders) || ' ' || (SELECT count(*) FROM payments)"
   read -r m1 o1 p1 < <(psql "$trial_url" -Atc "$check")
   read -r m2 o2 p2 < <(psql "$DATABASE_URL" -Atc "$check")
-  wrong=$(psql "$trial_url" -Atc "SELECT count(*) FROM orders o WHERE o.total <> COALESCE((SELECT sum(amount) FROM payments p WHERE p.order_id=o.id AND p.status='succeeded'),0)")
+  # Cash on delivery is not paid yet. Read in a way that also works before migration 014, because that is when a backup matters most.
+  wrong=$(psql "$trial_url" -Atc "SELECT count(*) FROM orders o WHERE o.total - COALESCE((to_jsonb(o)->>'amount_due')::bigint,0) - COALESCE((to_jsonb(o)->>'uncollected')::bigint,0) <> COALESCE((SELECT sum(amount) FROM payments p WHERE p.order_id=o.id AND p.status='succeeded'),0)")
   if [ "$m1" != "$m2" ] || [ "$o1" -gt "$o2" ] || [ "$p1" -gt "$p2" ] || [ "$wrong" != 0 ]; then
     echo "The restored trial differs from the database. Nothing was saved as a finished backup." >&2
     exit 1
@@ -66,7 +67,8 @@ if [ -n "${BACKUP_CERT:-}" ]; then
 fi
 (cd "$part" && sha256sum -- * > ../"$name.sums" && mv ../"$name.sums" SHA256SUMS)
 # The final name appears only when everything above worked, so a half-written backup is never mistaken for a good one.
-mv "$part" "$root/$name"
+# -T: should a backup of the same second be there already, this is an error and not a folder inside the other one.
+mv -T "$part" "$root/$name"
 psql "$DATABASE_URL" -qc "INSERT INTO backup_runs (name,bytes,encrypted,restored) VALUES ('$name',$(du -sb "$root/$name" | cut -f1),$encrypted,$restored)" ||
   echo "The backup is fine, but it could not be noted in the database. Is the newest migration applied?" >&2
 if [ -n "${BACKUP_KEEP:-}" ]; then

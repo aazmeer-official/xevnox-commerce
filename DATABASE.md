@@ -64,6 +64,7 @@ Files in `packages/server/migrations` run in order, all missing ones in **one** 
 | `011_categories_keys` | Categories as a tree, keys with few rights and an end |
 | `012_platform` | Accounts, plans, subscriptions and invoices of a hosted service |
 | `013_staff_reset_emails` | Password reset for staff, and what became of each email |
+| `014_cash_on_delivery` | What is still due for an order, and what never came |
 
 `005` computes each old order line's share of discount and tax, to the last paisa. `upgrade.test.ts` runs all of this on a database that the phase 3 version has filled, and compares every amount, unit and account before and after.
 
@@ -123,11 +124,20 @@ To restore an encrypted backup, add `BACKUP_KEY=backup.key BACKUP_CERT=backup.cr
 
 **Every day, with containers:** `docker compose --profile backup up -d backup-schedule` does all of this at 2 o'clock UTC. When the newest backup is older than 26 hours, `doctor` fails, the log and `/metrics` say so, and `OPERATOR_EMAIL` gets an email. Without containers, call the script from cron.
 
-**Somewhere else:** the files still lie on the same machine. Copy them away, for example with [rclone](https://rclone.org), which speaks to most cheap storage services. As a cron line on the host, not tried by us:
+**Somewhere else:** the files still lie on the same machine. `deploy/offsite.sh` copies the newest finished backup away with [rclone](https://rclone.org), which speaks to most storage services, and then reads every byte back to prove that the copy is whole. It refuses a backup that is not encrypted.
 
 ```sh
-30 3 * * * rclone copy /srv/xevnox/backups remote:xevnox-backups --exclude "incomplete-*/**"
+rclone config                                                     # once: name the place, for example "remote"
+deploy/offsite.sh /srv/xevnox/backups remote:my-bucket/xevnox     # OFFSITE_KEEP_DAYS=90 deletes older ones over there
 ```
+
+Every day, after the backup, as a cron line on the host. Write to yourself when it fails, because a copy that stopped long ago is found out on the worst day:
+
+```sh
+30 3 * * * /srv/xevnox/deploy/offsite.sh /srv/xevnox/backups remote:my-bucket/xevnox || echo "No copy of the backup" | mail -s "XEVNOX backup" you@example.com
+```
+
+`backup.test.ts` does this with an S3 service on the same machine: copy, download, restore, compare. A storage account of your own is the part that only you can try.
 
 ```sh
 createdb xevnox_restored
