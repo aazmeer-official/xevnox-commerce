@@ -1,0 +1,24 @@
+{
+  "name": "__NAME__-shop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000"
+  },
+  "dependencies": {
+    "@xevnox/commerce": "^__VERSION__",
+    "@xevnox/commerce-next": "^__VERSION__",
+    "@xevnox/commerce-react": "^__VERSION__",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5"
+  }
+}

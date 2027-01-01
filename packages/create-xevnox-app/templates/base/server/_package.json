@@ -1,0 +1,15 @@
+{
+  "name": "__NAME__-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "xevnox dev",
+    "start": "xevnox serve",
+    "migrate": "xevnox migrate",
+    "doctor": "xevnox doctor"
+  },
+  "dependencies": {
+    "@xevnox/commerce": "^__VERSION__",
+    "@xevnox/commerce-server": "^__VERSION__"
+  }
+}

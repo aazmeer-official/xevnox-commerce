@@ -1,0 +1,28 @@
+{
+  "name": "create-xevnox-app",
+  "version": "0.2.0",
+  "description": "Creates an online shop with its own XEVNOX Commerce server: npx create-xevnox-app my-store",
+  "keywords": [
+    "commerce",
+    "ecommerce",
+    "starter",
+    "create",
+    "nextjs",
+    "react"
+  ],
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "create-xevnox-app": "bin/create-xevnox-app.js"
+  },
+  "files": [
+    "bin",
+    "templates"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

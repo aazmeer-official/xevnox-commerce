@@ -1,0 +1,12 @@
+{
+  "name": "__NAME__",
+  "private": true,
+  "type": "module",
+  "workspaces": ["server", "shop"],
+  "scripts": {
+    "setup": "node server/setup.mjs",
+    "dev": "node dev.mjs",
+    "build": "node dev.mjs build",
+    "doctor": "node dev.mjs doctor"
+  }
+}

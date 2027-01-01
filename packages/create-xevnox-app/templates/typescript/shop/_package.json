@@ -1,0 +1,17 @@
+{
+  "name": "__NAME__-shop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 3000 --strictPort",
+    "build": "tsc && vite build",
+    "start": "vite preview --port 3000 --strictPort"
+  },
+  "dependencies": {
+    "@xevnox/commerce": "^__VERSION__"
+  },
+  "devDependencies": {
+    "typescript": "^5",
+    "vite": "^8.4.6"
+  }
+}

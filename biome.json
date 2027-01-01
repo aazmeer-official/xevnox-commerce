@@ -16,7 +16,8 @@
       "!**/.load",
       "!**/.docs-check",
       "!**/next-env.d.ts",
-      "!**/test-results"
+      "!**/test-results",
+      "!packages/server/openapi.json"
     ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 140 },
@@ -29,7 +30,7 @@
   },
   "overrides": [
     {
-      "includes": ["examples/**"],
+      "includes": ["examples/**", "packages/create-xevnox-app/templates/**"],
       "linter": { "rules": { "performance": { "noImgElement": "off" }, "suspicious": { "noArrayIndexKey": "off" } } }
     },
     { "includes": ["**/test/**", "tests/**"], "linter": { "rules": { "correctness": { "useHookAtTopLevel": "off" } } } }

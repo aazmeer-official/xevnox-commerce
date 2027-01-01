@@ -1,0 +1,9 @@
+# PostgreSQL for working on your own machine. Start it with: docker compose up -d
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_USER: xevnox, POSTGRES_PASSWORD: xevnox, POSTGRES_DB: __DATABASE__ }
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["data:/var/lib/postgresql/data"]
+volumes:
+  data:

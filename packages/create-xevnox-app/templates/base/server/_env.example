@@ -1,0 +1,15 @@
+# Copy to .env, which git ignores. On a live server set real environment variables with NODE_ENV=production instead.
+NODE_ENV=development
+DATABASE_URL=__DATABASE_URL__
+PORT=4000
+# The address under which browsers and payment providers reach this server.
+PUBLIC_URL=http://localhost:4000
+# Addresses of shops that may call it from a browser.
+CORS_ORIGINS=http://localhost:3000
+MEDIA_DIR=./media
+# Payments are simulated while NODE_ENV is development. For real ones add a plugin in xevnox.config.mjs and its keys here:
+# STRIPE_SECRET_KEY=
+# STRIPE_WEBHOOK_SECRET=
+# Emails are printed to the terminal until both of these are set:
+# RESEND_API_KEY=
+# EMAIL_FROM=
