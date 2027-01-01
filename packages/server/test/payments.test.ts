@@ -1,4 +1,5 @@
-import { checkIntegrity, createAdminUser, renderEmail } from "@xevnox/commerce-server";
+import { formatMoney } from "@xevnox/commerce";
+import { checkIntegrity, createAdminUser, formatAmount, renderEmail } from "@xevnox/commerce-server";
 import { stripeProvider, toProviderEvent } from "@xevnox/commerce-stripe";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeStripe } from "./fake-stripe.js";
@@ -424,14 +425,14 @@ describe("a provider that does not do its job", () => {
       (stripe.client.paymentIntents as any).list = list;
     }
   });
-  it("says so when the rest after a gift card is too small for a card payment", async () => {
+  it.each(["small", "large"])("says so when the amount is too %s for a card payment", async (limit) => {
     const product = await env.product(3);
     const c = env.shop();
     await c.cart.add(product.id);
     const checkout = await c.checkout.create({ email: "p@example.com", shippingAddress: address, shippingMethodId: env.shippingMethodId });
-    stripe.state.failCreate = Object.assign(new Error("Amount must be at least $0.50 usd"), { statusCode: 400, code: "amount_too_small" });
+    stripe.state.failCreate = Object.assign(new Error("Not this amount"), { statusCode: 400, code: `amount_too_${limit}` });
     const answer = await c.payments.create({ checkoutId: checkout.id, provider: "stripe" }).catch((e) => e);
-    expect(answer).toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("too small") });
+    expect(answer).toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining(`too ${limit}`) });
   });
 });
 
@@ -738,7 +739,8 @@ describe("the Stripe adapter", () => {
   it.each([
     ["usd", 1],
     ["jpy", 1],
-    ["isk", 100],
+    ["isk", 1],
+    ["kwd", 10],
   ])("writes amounts in %s the way Stripe wants them, in every direction", async (currency, factor) => {
     const provider = adapter();
     const { ref, amount } = await provider.createIntent(input(currency));
@@ -758,6 +760,29 @@ describe("the Stripe adapter", () => {
     // These belong to no order of this store, so they must not turn up in later comparisons.
     stripe.intents.delete(ref);
     stripe.refunds.delete(refund.ref);
+  });
+  // How many of Stripe's units make one dollar, yen and so on, from https://docs.stripe.com/currencies
+  it.each([
+    ["usd", 100],
+    ["pkr", 100],
+    ["huf", 100],
+    ["jpy", 1],
+    ["krw", 1],
+    ["xof", 1],
+    ["isk", 100],
+    ["bhd", 1000],
+    ["jod", 1000],
+    ["kwd", 1000],
+    ["omr", 1000],
+    ["tnd", 1000],
+  ])("charges in %s exactly what the customer has seen", async (currency, units) => {
+    const { ref } = await adapter().createIntent({ ...input(currency), idempotencyKey: `seen_${currency}` });
+    expect(stripe.intents.get(ref).amount / units).toBe(Number.parseFloat(formatAmount(700, currency)));
+    expect(Number(formatMoney(700, currency, "en").replace(/[^\d.]/g, ""))).toBe(Number.parseFloat(formatAmount(700, currency)));
+    stripe.intents.delete(ref);
+  });
+  it("refuses a part of a króna, which Stripe cannot charge", async () => {
+    expect(await code(adapter().createIntent({ ...input("isk"), amount: 750 }))).toBe("VALIDATION_ERROR");
   });
   it("refuses a currency whose amounts could be read in two ways", async () => {
     const before = stripe.intents.size;

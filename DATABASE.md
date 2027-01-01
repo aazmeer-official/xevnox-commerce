@@ -13,7 +13,7 @@ In the repository `pnpm db:migrate` does the same with the address from `.env`. 
 
 ## Rules
 
-- Money is a whole number in the smallest unit (paisa, cents), never a decimal.
+- Money is a whole number in hundredths (paisa, cents), and in whole units for currencies like JPY that have none. Never a decimal.
 - Every row that belongs to a store has a `store_id`, and the foreign keys contain it. A row of one store cannot refer to a row of another.
 - Times are `timestamptz`.
 - What has to be true is a constraint, not a hope in the code: no negative stock, no more reserved than there is, one order per checkout, one open payment per checkout, one idempotency key per refund.

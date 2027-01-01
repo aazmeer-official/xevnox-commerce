@@ -31,6 +31,8 @@ const stop = (message: string): never => {
 };
 if (existsSync(".env")) process.loadEnvFile(".env"); // Real environment variables win over the file.
 const env = process.env;
+// "HOST=" without a value means not set, as in .env.example. Otherwise it would open the server to the whole network.
+for (const name of Object.keys(env)) if (env[name] === "") delete env[name];
 
 const ENV_FILE = `# Development settings. On a live server set real environment variables instead of using this file, with NODE_ENV=production.
 NODE_ENV=development
@@ -61,11 +63,45 @@ async function loadConfig(): Promise<Config> {
   return existsSync(path) ? ((await import(pathToFileURL(path).href)).default ?? {}) : {};
 }
 const developing = () => env.NODE_ENV === "development" || env.NODE_ENV === "test";
-const list = (value: string | undefined) =>
-  value
-    ?.split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
+// Typing mistakes stop the server instead of passing silently. "RATE_LIMIT_MAX=3OO" would otherwise be no limit at all.
+function wrong(name: string, need: string): never {
+  throw new Error(`${name} must be ${need}, but it is "${env[name]}"`);
+}
+function whole(name: string): number | undefined {
+  const value = env[name];
+  if (value === undefined) return;
+  return /^[1-9]\d{0,8}$/.test(value) ? Number(value) : wrong(name, "a whole number");
+}
+const choice = (name: string, ...allowed: string[]) =>
+  env[name] === undefined || allowed.includes(env[name]) ? env[name] : wrong(name, allowed.join(" or "));
+/** What the server reads from its environment, checked. Plugins read their own settings in the configuration file. */
+function settings() {
+  const port = whole("PORT") ?? 4000;
+  // Anything that is not clearly a developer's machine counts as a live server, also when NODE_ENV was forgotten.
+  const publicUrl = env.PUBLIC_URL ?? (developing() ? `http://localhost:${port}` : undefined);
+  if (publicUrl && !/^https?:\/\/[^/\s]+\S*$/.test(publicUrl)) wrong("PUBLIC_URL", "a whole address like https://api.shop.example");
+  const corsOrigins = env.CORS_ORIGINS?.split(",").flatMap((origin) => origin.trim() || []);
+  // Browsers send only the scheme, the host and the port. Anything more would never be recognised.
+  if (corsOrigins?.some((origin) => !/^[a-z][a-z0-9+.-]*:\/\/[^/\sA-Z]+$/.test(origin)))
+    wrong("CORS_ORIGINS", "addresses like https://shop.example in small letters, without a path or a slash at the end");
+  const { RESEND_API_KEY: apiKey, EMAIL_FROM: from, TRUST_PROXY: trust } = env;
+  // With only one of the two, every email would stay in the queue.
+  if (apiKey && !from) throw new Error("Also set EMAIL_FROM, or leave out RESEND_API_KEY");
+  if (from && !apiKey) throw new Error("Also set RESEND_API_KEY, or leave out EMAIL_FROM");
+  return {
+    port,
+    publicUrl,
+    corsOrigins,
+    email: apiKey && from ? resendEmail({ apiKey, from }) : undefined,
+    rateLimitMax: whole("RATE_LIMIT_MAX"),
+    strictRateLimitMax: whole("RATE_LIMIT_STRICT_MAX"),
+    shutdownSeconds: whole("SHUTDOWN_SECONDS") ?? 25,
+    trustProxy: trust && /^\d+$/.test(trust) ? Number(trust) : trust,
+    enableMock: choice("ENABLE_MOCK_PAYMENTS", "true", "false") === "true",
+    allowPrivateWebhooks: choice("ALLOW_PRIVATE_WEBHOOKS", "true", "false") === "true",
+    worker: choice("WORKER", "on", "off") !== "off",
+  };
+}
 
 const commands: Record<string, (pool: Pool) => Promise<void>> = {
   async migrate(pool) {
@@ -141,6 +177,12 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
       for (const b of broken) say(false, `${b.check}: ${b.count} wrong, for example ${b.examples.join(", ")}`);
       if (!broken.length) say(true, "Stock, orders, payments, refunds and gift cards are consistent");
     }
+    let checked: ReturnType<typeof settings> | undefined;
+    try {
+      checked = settings();
+    } catch (e) {
+      say(false, (e as Error).message);
+    }
     const production = !developing();
     if (production && env.ENABLE_MOCK_PAYMENTS === "true") say(false, "ENABLE_MOCK_PAYMENTS must be off in production");
     say(
@@ -174,7 +216,7 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
       await host.close();
       if (!host.payments.length)
         say("note", "No payment provider plugin is configured. Bank transfers can still be set up in the dashboard.");
-      if (!plugins.some((p) => p.permissions?.includes("email")) && !(env.RESEND_API_KEY && env.EMAIL_FROM))
+      if (checked && !checked.email && !plugins.some((p) => p.permissions?.includes("email")))
         say("note", "No email provider is configured");
     } catch (e) {
       say(false, `The configuration cannot be used: ${(e as Error).message}`);
@@ -187,14 +229,13 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
     env.ALLOW_PRIVATE_WEBHOOKS ??= "true";
     await commands.migrate!(pool);
     await commands.serve!(pool);
+    const here = `http://localhost:${settings().port}`;
+    console.log(`\nAPI        ${here}\nDashboard  ${here}/admin\n`);
   },
   async serve(pool) {
-    const port = Number(env.PORT ?? 4000);
-    // Anything that is not clearly a developer's machine counts as a live server, also when NODE_ENV was forgotten.
-    const publicUrl = env.PUBLIC_URL ?? (developing() ? `http://localhost:${port}` : undefined);
+    const { port, publicUrl, shutdownSeconds, worker: runsJobs, ...options } = settings();
     // Provider-specific code lives in plugins, listed in this optional file.
     const config = await loadConfig();
-    const trust = env.TRUST_PROXY;
     const {
       app,
       worker,
@@ -205,17 +246,11 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
       plugins: config.plugins ?? [],
       onError: config.onError,
       logger: true,
-      email: env.RESEND_API_KEY && env.EMAIL_FROM ? resendEmail({ apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM }) : undefined,
-      enableMock: env.ENABLE_MOCK_PAYMENTS === "true",
-      allowPrivateWebhooks: env.ALLOW_PRIVATE_WEBHOOKS === "true",
       storage: env.MEDIA_DIR ? diskStorage({ dir: env.MEDIA_DIR, publicUrl: publicUrl ?? `http://localhost:${port}` }) : undefined,
-      corsOrigins: list(env.CORS_ORIGINS),
-      rateLimitMax: env.RATE_LIMIT_MAX ? Number(env.RATE_LIMIT_MAX) : undefined,
-      strictRateLimitMax: env.RATE_LIMIT_STRICT_MAX ? Number(env.RATE_LIMIT_STRICT_MAX) : undefined,
-      metricsToken: env.METRICS_TOKEN || undefined,
-      trustProxy: trust === undefined || trust === "" ? undefined : /^\d+$/.test(trust) ? Number(trust) : trust,
+      metricsToken: env.METRICS_TOKEN,
+      ...options,
     });
-    if (env.ENABLE_MOCK_PAYMENTS === "true") app.log.warn("Mock payments are ON: orders can be placed without paying");
+    if (options.enableMock) app.log.warn("Mock payments are ON: orders can be placed without paying");
     if (!publicUrl) app.log.warn("PUBLIC_URL is not set: download links and payment pages that send customers back will not work");
     if (!host.email) {
       // Printed emails contain links that reset passwords, which do not belong in the log of a live server.
@@ -223,14 +258,14 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
       else app.log.warn("No email provider configured: emails stay queued");
     }
     // Several API servers can share one database. WORKER=off leaves the background jobs to the others.
-    if (env.WORKER !== "off") worker.start();
+    if (runsJobs) worker.start();
     let closing = false;
     const shutdown = async (signal: string) => {
       if (closing) return;
       closing = true;
       app.log.info(`${signal}: finishing open requests and jobs`);
       // Whatever is still running after this is safe to cut off: it is resumed from the database by the next server.
-      setTimeout(() => process.exit(1), Number(env.SHUTDOWN_SECONDS ?? 25) * 1000).unref();
+      setTimeout(() => process.exit(1), shutdownSeconds * 1000).unref();
       await app.close();
       await pool.end();
     };
@@ -264,10 +299,8 @@ if (command === "init") {
   process.exit(0);
 }
 const run = commands[command] ?? stop(`Unknown command "${command}"\n${USAGE}`);
-const pool = createPool(env.DATABASE_URL ?? stop("DATABASE_URL is required"), {
-  max: env.DATABASE_POOL_MAX ? Number(env.DATABASE_POOL_MAX) : undefined,
-});
 try {
+  const pool = createPool(env.DATABASE_URL ?? stop("DATABASE_URL is required"), { max: whole("DATABASE_POOL_MAX") });
   await run(pool);
   if (command !== "serve" && command !== "dev") await pool.end();
 } catch (e) {

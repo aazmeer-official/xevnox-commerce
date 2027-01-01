@@ -59,6 +59,9 @@ export async function buildApp(o: AppOptions) {
   if (o.enableMock && !developing) throw new Error('Mock payments need NODE_ENV to be "development" or "test"');
   if (o.allowPrivateWebhooks && !developing) throw new Error('Private webhook addresses need NODE_ENV to be "development" or "test"');
   if (o.metricsToken !== undefined && o.metricsToken.length < 16) throw new Error("The metrics token needs at least 16 characters");
+  // NaN, for example from a mistyped setting, would be no limit at all.
+  for (const max of [o.rateLimitMax, o.strictRateLimitMax])
+    if (max !== undefined && !(max >= 1)) throw new Error("A request limit must be a number from 1 upwards");
 
   const app = Fastify({
     bodyLimit: 256 * 1024,

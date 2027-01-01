@@ -48,6 +48,13 @@ const CHANGES = [
     "const event = JSON.parse(rawBody.toString());",
     ["payments"],
   ],
+  [
+    "a price in dinars is charged at a tenth",
+    "../../commerce-stripe/dist/index.js",
+    "THREE_DECIMALS.has(currency.toLowerCase()) ? 10 : 1",
+    "1",
+    ["payments"],
+  ],
   ["live events reach a test server", "../../commerce-stripe/dist/index.js", "if (event.livemode !== live)", "if (false)", ["payments"]],
   ["an order is restocked before its refund has arrived", "orders.js", "if (money.pending > 0)", "if (false)", ["payments", "hardening"]],
   [
@@ -290,6 +297,8 @@ const CHANGES = [
     "KINDS[0] ??",
     ["security", "hardening", "commerce", "features"],
   ],
+  ["an empty HOST opens the server to the whole network", "cli.js", "delete env[name];", ";", ["cli"]],
+  ["a mistyped request limit is no limit at all", "cli.js", "/^[1-9]\\d{0,8}$/.test(value)", "true", ["cli"]],
   [
     "old messages can be sent to a receiver again",
     "../../commerce/dist/webhooks.js",

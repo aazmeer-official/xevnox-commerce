@@ -18,8 +18,12 @@ export const refundStatus = (s: string | null | undefined): RefundStatus =>
 export const disputeStatus = (s: string): "open" | "won" | "lost" =>
   s === "lost" ? "lost" : s === "won" || s === "warning_closed" || s === "prevented" ? "won" : "open";
 const id = (v: string | { id: string } | null | undefined): string => (typeof v === "string" ? v : (v?.id ?? ""));
-/** The Icelandic króna has no decimals, but Stripe wants it written with two: 500 kr are 50000. In every other currency Stripe counts like us. */
-const factor = (currency: string) => (currency.toLowerCase() === "isk" ? 100 : 1);
+/**
+ * These have three decimals at Stripe, the last of which must be 0. We count them in hundredths: 5.20 KWD are 520 here and 5200 there.
+ * In every other currency Stripe counts as minorDigits() in the server does.
+ */
+const THREE_DECIMALS = new Set(["bhd", "jod", "kwd", "omr", "tnd"]);
+const factor = (currency: string) => (THREE_DECIMALS.has(currency.toLowerCase()) ? 10 : 1);
 const ours = (x: { amount: number; currency: string }) => x.amount / factor(x.currency);
 const toIntent = (i: Stripe.PaymentIntent) => ({
   ref: i.id,
@@ -62,6 +66,9 @@ export function stripeProvider(options: StripeOptions): PaymentProvider {
     async createIntent({ amount, currency, idempotencyKey, metadata }) {
       // Stripe's pages disagree whether its amounts have decimals. A wrong guess would charge a hundredth or a hundred times the price.
       if (currency === "ugx") throw new CommerceError("VALIDATION_ERROR", "Card payments in UGX are not supported");
+      // Written with two decimals like most currencies, but Stripe cannot charge a part of a króna.
+      if (currency === "isk" && amount % 100)
+        throw new CommerceError("VALIDATION_ERROR", "Card payments in ISK need a whole amount. Please choose another way to pay");
       try {
         return toIntent(
           await stripe.paymentIntents.create(
@@ -70,9 +77,13 @@ export function stripeProvider(options: StripeOptions): PaymentProvider {
           ),
         );
       } catch (e) {
-        // Happens when a gift card covers almost everything.
-        if ((e as { code?: string }).code === "amount_too_small")
-          throw new CommerceError("VALIDATION_ERROR", "The amount is too small for this payment method. Please choose another way to pay");
+        // Too small when a gift card covers almost everything, and too large from 999,999.99 upwards.
+        const limit = (e as { code?: string }).code?.match(/^amount_too_(small|large)$/)?.[1];
+        if (limit)
+          throw new CommerceError(
+            "VALIDATION_ERROR",
+            `The amount is too ${limit} for this payment method. Please choose another way to pay`,
+          );
         throw e;
       }
     },

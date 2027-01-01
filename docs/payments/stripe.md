@@ -60,12 +60,11 @@ if (checkout) {
 
 ## Currencies
 
-Amounts go to Stripe as they are, in the smallest unit. Two exceptions, from [Stripe's list of currencies](https://docs.stripe.com/currencies):
+Amounts go to Stripe as they are, in the smallest unit. The exceptions, from [Stripe's list of currencies](https://docs.stripe.com/currencies):
 
-- **ISK** has no decimals, but Stripe wants it written with two. The plugin converts it in both directions.
+- **ISK** is written with two decimals, here and at Stripe: `50000` is 500 kr. Stripe cannot charge a part of a króna, so such an amount is refused. Use whole prices, and discounts that leave whole amounts.
+- **BHD, JOD, KWD, OMR and TND** have three decimals. Stripe wants all three written, and the last one must be 0. This shop counts them in hundredths, so `520` is 5.20 KWD. The plugin converts them in both directions. Prices like 5.255 KWD are not possible.
 - **UGX** is refused. Stripe's pages can be read in two ways, and a wrong guess would charge a hundredth or a hundred times the price.
-
-For currencies with three decimals, such as KWD, look at that page before you set prices.
 
 ## How Stripe's states are read
 

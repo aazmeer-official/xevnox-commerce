@@ -116,6 +116,19 @@ describe("a new project from the command line", () => {
     expect(wrong.status).toBe(1);
     expect(wrong.text).toContain("FAIL  bad cannot be used: Invalid API Key provided");
   });
+  it.each([
+    [{ RATE_LIMIT_MAX: "3OO" }, 'RATE_LIMIT_MAX must be a whole number, but it is "3OO"'],
+    [{ DATABASE_POOL_MAX: "0" }, "DATABASE_POOL_MAX must be a whole number"],
+    [{ CORS_ORIGINS: "http://localhost:3000, https://shop.example/" }, "CORS_ORIGINS must be addresses like https://shop.example"],
+    [{ CORS_ORIGINS: "*" }, "CORS_ORIGINS must be addresses"],
+    [{ PUBLIC_URL: "api.shop.example" }, "PUBLIC_URL must be a whole address"],
+    [{ ENABLE_MOCK_PAYMENTS: "yes" }, "ENABLE_MOCK_PAYMENTS must be true or false"],
+    [{ RESEND_API_KEY: "re_test" }, "Also set EMAIL_FROM, or leave out RESEND_API_KEY"],
+  ])("does not start with a mistake in the settings: %o", async (mistake, text) => {
+    const env = { NODE_ENV: "development", PORT: String(await freePort()), ...(mistake as Record<string, string>) };
+    for (const command of ["serve", "doctor"])
+      expect(await run([command], env)).toMatchObject({ status: 1, text: expect.stringContaining(text) });
+  });
   it("can close a shop and open it again", async () => {
     await run(["suspend-store", storeId]);
     expect((await pool.query("SELECT status FROM stores")).rows[0].status).toBe("suspended");
@@ -149,5 +162,14 @@ describe("serve", () => {
     await register(url, "dev@example.com");
     await expect.poll(() => out.text, { timeout: 10_000 }).toContain("Verify your email");
     expect(out.text).toContain("Mock payments are ON");
+  });
+  it("treats an empty setting as one that is not set, as .env.example has them", async () => {
+    const { out, child, ended } = await serve({ NODE_ENV: "development", HOST: "", PUBLIC_URL: "", SHUTDOWN_SECONDS: "", WORKER: "" });
+    // An empty HOST would open the server to the whole network.
+    expect(out.text.match(/listening at (http:[^"]+):\d+/gi)).toHaveLength(1);
+    expect(out.text).toContain("listening at http://127.0.0.1:");
+    expect(out.text).not.toContain("PUBLIC_URL is not set");
+    child.kill("SIGTERM");
+    expect(await ended).toBe(0);
   });
 });

@@ -58,6 +58,7 @@ The first version that is prepared for publishing. Nothing was published to npm 
 | `Payments.reconcile`, for code that uses the server as a library | `Payments.sync`. Reconciliation is now the comparison of a period |
 | `FreeProvider` and a payment row for orders that cost nothing | No row. `payments.create` answers with `provider: "free"` and `id: null` |
 | The `webhookSecret` of Stripe was one value | One or several |
+| A mistyped setting was ignored, for example an address in `CORS_ORIGINS` with a slash at the end | The server does not start and names it |
 | An address needed a postal code | It is optional. `address.postalCode` can be missing |
 
 ### Fixed
@@ -70,11 +71,11 @@ The first version that is prepared for publishing. Nothing was published to npm 
 - A customer who started to pay, began again with the same cart and then completed both payments got two orders. Now it is one, and the second payment goes back.
 - A JazzCash or Easypaisa request that was confirmed after the customer had left it was only found by the daily comparison. Now the server finds it within minutes.
 - Staff could not book a bank transfer that arrived after its checkout had ended.
-- Card payments in ISK charged a hundredth of the price, because Stripe wants that currency written with two decimals.
+- Card payments in BHD, JOD, KWD, OMR and TND charged a tenth of the price, because Stripe writes these currencies with three decimals.
 - With a wrong Stripe key, customers saw "Bad request" and the log stayed empty. Now they are told to pay in another way, the log has the reason, and `xevnox doctor` checks the key.
 - A return could never be finished when its refund was first refused because part of the money had gone back already.
 - The commands of this repository only worked in a shell like bash, and the demo not in a folder with spaces in its name.
-- 16 findings of the security audit, see [Security](SECURITY.md#what-the-audit-found).
+- 18 findings of the security audit, see [Security](SECURITY.md#what-the-audit-found).
 
 ### Update
 

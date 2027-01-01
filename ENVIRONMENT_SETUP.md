@@ -45,7 +45,7 @@ ADMIN_PASSWORD='at least 12 characters' pnpm xevnox create-admin you@example.com
 pnpm dev
 ```
 
-`create-store` prints a public and a secret key, once. `pnpm db:seed` is the alternative with a few products in it. Check everything with:
+`create-store` prints a public and a secret key, once. `pnpm db:seed` is the alternative with a few products in it. `pnpm dev` keeps running: the API is on http://localhost:4000, the dashboard on http://localhost:4000/admin. Check everything in a second window with:
 
 ```sh
 pnpm xevnox doctor
@@ -77,7 +77,7 @@ The server, the shops and the demo use nothing that Windows lacks, and work in f
 
 ## Settings
 
-The server reads environment variables, and a `.env` file in the current folder. Real variables win over the file. `.env.example` lists them all.
+The server reads environment variables, and a `.env` file in the current folder. Real variables win over the file. An empty value is the same as none. A mistyped value stops the server with a message that names it. `.env.example` lists them all.
 
 | Variable | Meaning |
 | --- | --- |
@@ -86,7 +86,7 @@ The server reads environment variables, and a `.env` file in the current folder.
 | `NODE_ENV` | `production` on a live server. Anything that is not exactly `development` or `test` is treated as live |
 | `PORT`, `HOST` | Default `4000` and `127.0.0.1`. `HOST=0.0.0.0` in a container |
 | `PUBLIC_URL` | The address of this API as the internet sees it. Needed for download links, uploaded images and payment pages |
-| `CORS_ORIGINS` | Addresses of your shops, separated by commas. Browsers on other addresses are refused |
+| `CORS_ORIGINS` | Addresses of your shops, separated by commas, without a slash at the end: `https://shop.example`. Browsers on other addresses are refused |
 | `TRUST_PROXY` | Number of proxies in front of the server. Empty without one |
 | `RATE_LIMIT_MAX` | Requests per minute and visitor, default 300 |
 | `RATE_LIMIT_STRICT_MAX` | The same for sign-in, registration, resets, card codes and downloads, default 20 |

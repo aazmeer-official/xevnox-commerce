@@ -26,7 +26,7 @@ A failure looks like this, with the codes from [Errors](docs/storefront/errors.m
 { "error": { "code": "INSUFFICIENT_STOCK", "message": "Not enough stock", "details": { "variantId": "var_1", "available": 2 } } }
 ```
 
-Lists take `limit` (at most 100) and `offset`. Unknown fields in a body are refused. Money is a whole number in the smallest unit.
+Lists take `limit` (at most 100) and `offset`. Unknown fields in a body are refused. Money is a whole number in hundredths (paisa, cents), and in whole units for currencies like JPY that have none.
 
 ## Catalogue
 

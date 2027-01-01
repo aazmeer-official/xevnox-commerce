@@ -64,7 +64,7 @@ Two more cases lose only the answer: the database commits but the server never l
 
 ## Checks on the checks
 
-`node scripts/check-tests.mjs` removes 59 protections from the code one at a time, for example the unique key for events, the amount check and the row locks, and runs the tests each time. All 59 removals are noticed, so the tests above really fail when the protection is missing. This check has already earned its place: five protections worked but had no test that would have noticed their loss, among them the currency in the provider's answer and JazzCash's signature on it. They have one now.
+`node scripts/check-tests.mjs` removes 62 protections from the code one at a time, for example the unique key for events, the amount check and the row locks, and runs the tests each time. All 62 removals are noticed, so the tests above really fail when the protection is missing. This check has already earned its place: five protections worked but had no test that would have noticed their loss, among them the currency in the provider's answer and JazzCash's signature on it. They have one now.
 
 ## Card data
 
