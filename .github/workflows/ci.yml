@@ -59,6 +59,12 @@ jobs:
         run: pnpm build
       - name: Tools of PostgreSQL 16
         run: command -v /usr/lib/postgresql/16/bin/pg_dump || (sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && sudo apt-get install -y postgresql-client-16)
+      - name: rclone, for copying backups elsewhere
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/rclone.zip" https://github.com/rclone/rclone/releases/download/v1.69.1/rclone-v1.69.1-linux-amd64.zip
+          echo "231841f8d8029ae6cfca932b601b3b50d0e2c3c2cb9da3166293f1c3eae7d79c  $RUNNER_TEMP/rclone.zip" | sha256sum --check
+          unzip -qj "$RUNNER_TEMP/rclone.zip" '*/rclone' -d "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Unit tests
         run: pnpm test:unit
       - name: Integration tests
@@ -104,6 +110,8 @@ jobs:
         with: { node-version: 22 }
       - name: Build the image and test the containers
         run: node scripts/docker-smoke.mjs --https
+      - name: The same base images by their content, for deploy/images.env
+        run: node scripts/pin-images.mjs
 
   # The release archive, unpacked in an empty folder and tested there.
   archive:
@@ -127,6 +135,12 @@ jobs:
         run: command -v /usr/lib/postgresql/16/bin/pg_dump || (sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && sudo apt-get install -y postgresql-client-16)
       - name: Create
         run: node scripts/make-archive.mjs
+      - name: rclone, for copying backups elsewhere
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/rclone.zip" https://github.com/rclone/rclone/releases/download/v1.69.1/rclone-v1.69.1-linux-amd64.zip
+          echo "231841f8d8029ae6cfca932b601b3b50d0e2c3c2cb9da3166293f1c3eae7d79c  $RUNNER_TEMP/rclone.zip" | sha256sum --check
+          unzip -qj "$RUNNER_TEMP/rclone.zip" '*/rclone' -d "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Unpack, install, build and test
         run: |
           unzip -q XEVNOX-FINAL-PRODUCTION.zip -d "$RUNNER_TEMP/archive"
