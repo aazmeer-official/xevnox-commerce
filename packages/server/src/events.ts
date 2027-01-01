@@ -72,30 +72,24 @@ export interface CommerceEvent {
 }
 
 /**
- * Records an event in the caller's transaction and queues one delivery per subscribed endpoint.
+ * Records events in the caller's transaction and queues one delivery per subscribed endpoint.
  * Nothing is sent here, so a slow receiver can never hold up a payment.
  */
-export async function emit(q: Q, storeId: string, type: EventType, data: object, dedupeKey?: string): Promise<void> {
-  // Carts change constantly. They are only recorded when somebody has asked for them.
-  if (
-    type === "cart.updated" &&
-    !(await one(q, "SELECT 1 FROM webhook_endpoints WHERE store_id=$1 AND active AND $2 = ANY(events)", [storeId, type]))
-  )
-    return;
-  const event = await one(
-    q,
-    `INSERT INTO events (id,store_id,type,payload,dedupe_key) VALUES ($1,$2,$3,$4,$5)
-    ON CONFLICT (store_id,dedupe_key) DO NOTHING RETURNING id`,
-    [newId("evt"), storeId, type, JSON.stringify(data), dedupeKey ?? null],
-  );
-  if (!event) return;
+export async function emitAll(q: Q, storeId: string, events: { type: EventType; data: object; dedupeKey?: string }[]): Promise<void> {
+  // One statement for everything: events are often written while other customers wait for the same row.
   await q.query(
-    `INSERT INTO webhook_deliveries (id,store_id,endpoint_id,event_id)
-    SELECT 'dlv_' || replace(gen_random_uuid()::text,'-',''), store_id, id, $2 FROM webhook_endpoints
-    WHERE store_id=$1 AND active AND $3 = ANY(events)`,
-    [storeId, event.id, type],
+    `WITH added AS (
+      INSERT INTO events (id,store_id,type,payload,dedupe_key) SELECT x.id, $1, x.type, x.data, x.key FROM jsonb_to_recordset($2::jsonb) AS x(id text, type text, data jsonb, key text)
+      -- Carts change constantly. They are only recorded when somebody has asked for them.
+      WHERE x.type <> 'cart.updated' OR EXISTS (SELECT 1 FROM webhook_endpoints w WHERE w.store_id=$1 AND w.active AND x.type = ANY(w.events))
+      ON CONFLICT (store_id,dedupe_key) DO NOTHING RETURNING id, type)
+    INSERT INTO webhook_deliveries (id,store_id,endpoint_id,event_id)
+    SELECT 'dlv_' || replace(gen_random_uuid()::text,'-',''), $1, w.id, a.id FROM added a JOIN webhook_endpoints w ON w.store_id=$1 AND w.active AND a.type = ANY(w.events)`,
+    [storeId, JSON.stringify(events.map((e) => ({ id: newId("evt"), type: e.type, data: e.data, key: e.dedupeKey ?? null })))],
   );
 }
+export const emit = (q: Q, storeId: string, type: EventType, data: object, dedupeKey?: string): Promise<void> =>
+  emitAll(q, storeId, [{ type, data, dedupeKey }]);
 
 // ---- Endpoint management ----
 function checkTarget(url: string, allowPrivate: boolean) {

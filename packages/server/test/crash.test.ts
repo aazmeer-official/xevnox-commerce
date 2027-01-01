@@ -89,7 +89,7 @@ async function holding(
   }
 }
 // The order counter is the last lock of the transaction that creates an order: stock has already been taken when it is reached.
-const COUNTER = ["SELECT 1 FROM stores FOR NO KEY UPDATE", [], "UPDATE stores SET order_counter"] as const;
+const COUNTER = ["SELECT 1 FROM stores FOR NO KEY UPDATE", [], "WITH n AS (UPDATE stores SET order_counter"] as const;
 /** Leases run out after a minute or two. The tests do not wait for that. */
 const timePasses = () =>
   pool.query(
@@ -219,8 +219,11 @@ describe("killing the server", () => {
     await until(
       "database cleaned up",
       async () =>
-        !(await rows("SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND query LIKE 'UPDATE stores SET order_counter%'"))
-          .length,
+        !(
+          await rows(
+            "SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND query LIKE 'WITH n AS (UPDATE stores SET order_counter%'",
+          )
+        ).length,
     );
     expect(await stock(o.product.id)).toEqual({ on_hand: 5, reserved: 1 });
     expect(await rows("SELECT status FROM payments WHERE checkout_id=$1", [o.checkout.id])).toEqual([{ status: "pending" }]);
@@ -303,7 +306,7 @@ describe("killing the server", () => {
     const answer = await holding(
       "LOCK TABLE events IN ACCESS EXCLUSIVE MODE",
       [],
-      "INSERT INTO events",
+      "WITH added AS (", // the statement that writes events
       () => code(c.checkout.create({ email: "crash@example.com", shippingAddress: address, shippingMethodId })),
       kill,
     );

@@ -176,6 +176,8 @@ export async function buildApp(o: AppOptions) {
         error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
       );
     else if (code === "23505") e = new CommerceError("CONFLICT", "A record with these values already exists");
+    else if (code === "22021" || code === "22P05")
+      e = new CommerceError("VALIDATION_ERROR", "The text contains characters that cannot be stored");
     else if (code === "40P01" || code === "40001")
       e = new CommerceError("CONFLICT", "Too many changes at the same moment, please try again");
     else if (status === 429) e = new CommerceError("RATE_LIMITED", "Too many requests");

@@ -1,10 +1,11 @@
+import { randomInt } from "node:crypto";
 import type pg from "pg";
 import { z } from "zod";
 import { type Line, physical } from "./checkout.js";
 import { audit, many, newId, newToken, one, type Pool, type Q, sha256, tx } from "./db.js";
 import { enqueue } from "./email.js";
 import { fail } from "./errors.js";
-import { emit } from "./events.js";
+import { emit, emitAll } from "./events.js";
 import { capture, issue, settleOrderCards } from "./gift-cards.js";
 import { byVariant, putBack, takeReserved } from "./inventory.js";
 import { allocate } from "./pricing.js";
@@ -87,17 +88,13 @@ export async function placeOrder(c: pg.PoolClient, co: any, paymentId: string | 
   const places = new Map<string, { locationId: string; quantity: number }[]>();
   for (const l of byVariant(goods)) places.set(l.id, await takeReserved(c, storeId, l, orderId));
 
-  // The counter row is locked from here to the end, so it is taken as late as possible.
-  const { number } = (await one(c, "UPDATE stores SET order_counter=order_counter+1 WHERE id=$1 RETURNING order_counter AS number", [
-    storeId,
-  ]))!;
   await c.query(
     `INSERT INTO orders (id,store_id,number,checkout_id,customer_id,email,shipping_address,billing_address,currency,subtotal,discount,shipping,tax,total,discount_label,shipping_label,discounts,tax_lines,note,metadata,requires_shipping,fulfillment_status)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
     [
       orderId,
       storeId,
-      number,
+      -randomInt(1, 2 ** 47), // Nobody sees this one. The real number is given at the end.
       co.id,
       co.customer_id,
       co.email,
@@ -165,6 +162,14 @@ export async function placeOrder(c: pg.PoolClient, co: any, paymentId: string | 
 
   await c.query("UPDATE checkouts SET status='completed' WHERE id=$1", [co.id]);
   await c.query("UPDATE carts SET status='converted' WHERE id=$1", [co.cart_id]);
+  const token = await orderLink(c, storeId, orderId);
+  // Numbers have no gaps, so orders of one store have to take them one after the other. From here to the end every other order waits.
+  const { number } = (await one(
+    c,
+    `WITH n AS (UPDATE stores SET order_counter=order_counter+1 WHERE id=$1 RETURNING order_counter)
+    UPDATE orders SET number=n.order_counter FROM n WHERE id=$2 RETURNING number`,
+    [storeId, orderId],
+  ))!;
   await enqueue(
     c,
     storeId,
@@ -176,14 +181,16 @@ export async function placeOrder(c: pg.PoolClient, co: any, paymentId: string | 
       currency: co.currency,
       items: lines.map((l) => `${l.quantity} x ${l.title}`),
       downloads,
-      token: await orderLink(c, storeId, orderId),
+      token,
     },
     `order:${orderId}`,
   );
   const order = await getOrder(c, storeId, orderId, null);
-  await emit(c, storeId, "checkout.completed", { checkoutId: co.id, orderId }, `checkout.completed:${co.id}`);
-  await emit(c, storeId, "order.created", { order }, `order.created:${orderId}`);
-  await emit(c, storeId, "order.paid", { order }, `order.paid:${orderId}`);
+  await emitAll(c, storeId, [
+    { type: "checkout.completed", data: { checkoutId: co.id, orderId }, dedupeKey: `checkout.completed:${co.id}` },
+    { type: "order.created", data: { order }, dedupeKey: `order.created:${orderId}` },
+    { type: "order.paid", data: { order }, dedupeKey: `order.paid:${orderId}` },
+  ]);
   return orderId;
 }
 

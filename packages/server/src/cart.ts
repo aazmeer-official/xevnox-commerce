@@ -326,12 +326,14 @@ export async function priceLines(q: Q, storeId: string, lines: CartLine[], o: Pr
   const store = await one(q, "SELECT currency, tax_inclusive FROM stores WHERE id=$1", [storeId]);
   let coupon: StoredPromotion | null = null;
   if (o.couponCode) {
-    // At checkout the row lock serialises concurrent orders so a usage limit cannot be exceeded.
-    const found = await one<StoredPromotion>(
-      q,
-      `SELECT ${PROMO} FROM coupons WHERE store_id=$1 AND code=$2${o.forCheckout ? " FOR UPDATE" : ""}`,
-      [storeId, o.couponCode.trim().toUpperCase()],
-    );
+    const read = (lock = "") =>
+      one<StoredPromotion>(q, `SELECT ${PROMO} FROM coupons WHERE store_id=$1 AND code=$2${lock}`, [
+        storeId,
+        o.couponCode!.trim().toUpperCase(),
+      ]);
+    let found = await read();
+    // At checkout the row lock lets one order at a time count the uses, so a limit cannot be exceeded. Without a limit nobody has to wait.
+    if (o.forCheckout && found && (found.usageLimit !== null || found.perCustomerLimit !== null)) found = await read(" FOR UPDATE");
     if (!found) fail("INVALID_COUPON", "Coupon not found");
     coupon = labelled(found);
     const used = (extra: string, params: unknown[]) =>

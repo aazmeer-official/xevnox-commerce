@@ -349,6 +349,18 @@ describe("requests", () => {
       expect([body, res.status, (await res.json()).error.message]).toEqual([body, 400, "Invalid JSON"]);
     }
   });
+  it("with characters that no database can store are refused and not an error of the server", async () => {
+    const register = (name: string) =>
+      env.raw("POST", "/v1/auth/register", key(), { email: `nul-${++people}@example.com`, password: PASSWORD, name });
+    expect(await register("a\u0000b")).toMatchObject({ status: 400, body: { error: { code: "VALIDATION_ERROR" } } });
+    expect((await register("عائشہ 👩‍🎨")).status).toBe(200);
+    const c = env.shop();
+    const p = await env.product(1);
+    await c.cart.add(p.id);
+    const details = { email: "nul@example.com", shippingAddress: address, shippingMethodId: env.shippingMethodId };
+    expect(await code(c.checkout.create({ ...details, metadata: { note: "a\u0000b" } }))).toBe("VALIDATION_ERROR");
+    expect(await code(c.products.list({ search: "\u0000" }))).toBe("VALIDATION_ERROR");
+  });
   it("get an answer that no shared cache keeps when it belongs to one person", async () => {
     const me = await customer();
     const cache = async (path: string, headers: Record<string, string>) =>
