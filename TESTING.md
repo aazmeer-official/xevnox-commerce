@@ -10,6 +10,7 @@
 | `node scripts/check-tests.mjs` | Removes protections from the code one by one and checks that a test notices | PostgreSQL |
 | `node scripts/load-test.mjs` | Performance, and 400 buyers for 100 pieces | A database whose name contains `load` |
 | `node scripts/docker-smoke.mjs --https` | The containers as a whole | Docker |
+| `node scripts/check-starters.mjs` | Makes, builds and uses a project from each template | PostgreSQL, the ports 3000 and 4000 |
 | `pnpm ci:local` | Everything the CI does, in fresh clones | All of the above |
 
 ## Results
@@ -18,11 +19,13 @@ Measured on 1 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Lin
 
 | Check | Result |
 | --- | --- |
-| Unit and integration tests, 21 files | 393 of 393 passed |
-| Browser journeys with production builds of the shops | 18 of 18 passed |
-| Protections removed on purpose | 71 of 71 noticed |
+| Unit and integration tests, 25 files | 424 of 424 passed |
+| Browser journeys with production builds of the shops | 20 of 20 passed |
+| Protections removed on purpose | 81 of 81 noticed |
+| A new project from each template, installed, built and used to buy something | 3 of 3 passed |
+| Answers of the server compared with `openapi.json` in all tests | No difference left |
 | Container test | 23 of 23 passed, on GitHub with the official base images, see [Docker](DOCKER.md#the-test) |
-| The workflow on GitHub | [All five jobs passed](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53166069414). The [first run](CI_CD.md#status) had failed in three |
+| The workflow on GitHub | All five jobs passed, see [Test results](project/TEST_RESULTS.md). The [first run](CI_CD.md#status) had failed in three |
 | Known vulnerabilities | None |
 | Archive unpacked in an empty folder, installed, built and tested | Passed |
 
@@ -37,6 +40,9 @@ Measured on 1 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Lin
 | `staff-mfa.test.ts` | Two-step sign-in, recovery codes, confirming sensitive changes, a lost phone |
 | `backup.test.ts` | The backup scripts with real encryption, trial restores, changed files, backups that stop |
 | `crash.test.ts` | Real server processes that are killed at the worst moment |
+| `categories-keys.test.ts` | Trees of categories, keys with few rights and an end |
+| `staff-reset.test.ts` | Forgotten passwords of staff, the list of emails |
+| `platform.test.ts` | Accounts, plans, limits, months, invoices, suspension |
 | `gift-cards.test.ts` | Ledger, several cards per order, many at once, refunds |
 | `providers.test.ts` | JazzCash, Easypaisa, SMTP |
 | `commerce.test.ts`, `features.test.ts` | Catalogue, cart, promotions, shipping, taxes, returns, reviews, files, locations, roles |
@@ -56,6 +62,8 @@ Measured on 1 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Lin
 | Payment: start, callback, order, duplicate, reconciliation, refund, reconciliation | `payments.test.ts` |
 | Card payment in every shop: a declined card, a visit to the success page that proves nothing, a good card. With stand-ins for Stripe | `card.spec.ts` |
 | The three shops, each in its own way | `stores.spec.ts` |
+| Hosted service: a plan, an account, a store, a suspension, an invoice | `platform.spec.ts` |
+| Staff: a forgotten password, with the real email | `admin.spec.ts` |
 
 Several at once, each in a test: five identical webhooks, different events about one payment, refunds, gift cards, the last pieces in stock, double clicks on checkout, coupon limits, sign-ins on two devices, two servers running the same jobs.
 
@@ -86,7 +94,7 @@ One small machine for everything: two processors (Intel Xeon, 2.3 GHz), 8 GB. Th
 
 **Purchases** stop at 50 to 58 per second in five runs, whether 50 or 200 people buy. Orders of one store take their number one after the other, and the two processors are busy. More buyers wait longer; nothing breaks. The rule that one cart cannot become two orders costs a part of it: measured in turns on this machine, the version before that rule was 3 to 11% faster.
 
-After the second review only purchases were measured again: 39, 48, 49 and 48 per second with 10, 50, 100 and 200 buyers. Each payment now notes in one more statement whether it was answered.
+**Measured again after the work on the ecosystem:** product list 873, search 987, product page 2,510 per second; whole purchases 49, 54, 56 and 58 per second with 10, 50, 100 and 200 buyers. That is the same as before, give or take. **Lists of a category became slower: 533 instead of 674 per second**, because the categories below are looked up first. The first version of that made 419 and was improved. 400 buyers for 100 pieces: 100 orders, 300 refusals, and everything consistent after 6,657 orders.
 
 **Signing in** is slow on purpose, because passwords are hashed with an expensive function. It uses one processor here, so a flood of sign-ins cannot stop the shop: while 60 people signed in at the same moment, product pages still took 6 ms (p50) and 12 ms (p99), and the last of the 60 waited 15 seconds.
 

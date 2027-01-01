@@ -114,7 +114,11 @@ export async function listProducts(q: Q, storeId: string, f: z.infer<typeof list
   let where = " WHERE p.store_id=$1";
   if (!admin) where += " AND p.status='active'";
   else if (f.status) where += ` AND p.status=$${params.push(f.status)}`;
-  if (f.category) where += ` AND p.category IN (SELECT category_tree($1, $${params.push(f.category)}))`;
+  if (f.category) {
+    // Asked separately, so that PostgreSQL knows the names when it plans. Inside one statement it guesses a thousand of them and reads every product.
+    const { names } = (await one(q, "SELECT ARRAY(SELECT category_tree($1,$2)) AS names", [storeId, f.category]))!;
+    where += ` AND p.category = ANY($${params.push(names)}::text[])`;
+  }
   if (f.kind) where += ` AND p.kind=$${params.push(f.kind)}`;
   if (f.featured) where += ` AND p.featured=${f.featured === "true"}`;
   if (f.tag) where += ` AND p.tags @> ARRAY[$${params.push(f.tag)}]::text[]`;

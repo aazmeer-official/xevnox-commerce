@@ -89,6 +89,10 @@ export default defineConfig({
       {
         text: "Project",
         items: [
+          page("Release readiness", "/project/RELEASE_READINESS"),
+          page("Module status", "/project/MODULE_STATUS"),
+          page("What only you can do", "/project/EXTERNAL_BLOCKERS"),
+          page("Benchmark", "/BENCHMARK"),
           page("Scope", "/FINAL_PROJECT_SCOPE"),
           page("Requirements", "/MASTER_CHECKLIST"),
           page("Testing", "/TESTING"),
