@@ -1,8 +1,7 @@
 # Stripe
 
-::: info What has been tested
-Signature checks, status mapping and all order logic are tested against Stripe's own library with a stand-in for its network API. The adapter has not been run against a live Stripe account yet. Do a full pass with test keys before you go live.
-:::
+> [!NOTE]
+> Every request was checked by `stripe-mock`, Stripe's own server that knows the official API description, and the order logic was tested with lost answers, repeated events and disputes. **No real Stripe account was used yet.** Do a full pass with test keys before you go live.
 
 ## Turn it on
 
@@ -17,7 +16,10 @@ STRIPE_WEBHOOK_SECRET=whsec_...
 3. In **Developers, Webhooks**, add the endpoint `https://api.shop.example/webhooks/stripe` with these events:
    - `payment_intent.succeeded`, `payment_intent.canceled`, `payment_intent.payment_failed`
    - `refund.created`, `refund.updated`, `refund.failed`
-4. Copy the endpoint's signing secret into `STRIPE_WEBHOOK_SECRET` and restart.
+   - `charge.dispute.created`, `charge.dispute.closed`
+4. Copy the endpoint's signing secret into `STRIPE_WEBHOOK_SECRET` and restart. To change it later without losing an event, put the old and the new one there, separated by a comma.
+
+To try real test payments in the demo, run `STRIPE_PUBLISHABLE_KEY=pk_test_... pnpm demo:setup`, build the stores again, and start `pnpm demo` with the two variables above in your shell.
 
 For local work, `stripe listen --forward-to localhost:4000/webhooks/stripe` prints a signing secret.
 
@@ -40,6 +42,10 @@ async function pay() {
 document.querySelector("#pay")!.addEventListener("click", pay);
 ```
 
+The example stores do this in `examples/nextjs-store/components/stripe-payment.tsx`, `examples/react-store/src/card.tsx` and `examples/vanilla-js-store/src/card.js`. They read the publishable key from `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` or `VITE_STRIPE_PUBLISHABLE_KEY`.
+
+If your shop has a Content Security Policy, it must allow the addresses in [Stripe's security guide](https://docs.stripe.com/security/guide). The policy in `deploy/Caddyfile` does.
+
 On the page Stripe returns to, look at what the server says and ignore the query string:
 
 ```ts
@@ -58,4 +64,4 @@ if (checkout) {
 | `canceled` | `cancelled` |
 | `processing`, `requires_action`, `requires_payment_method` and others | `pending`. A declined card can be tried again on the same payment. |
 
-One server uses one Stripe account for all its stores.
+Test events are refused by a server with a live key, and the other way round. One server uses one Stripe account for all its stores.

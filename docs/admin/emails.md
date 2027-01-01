@@ -1,8 +1,13 @@
 # Emails
 
-Sent automatically: email verification, password reset, order confirmed, shipped, delivered, cancelled and refunded.
+| To | Emails |
+| --- | --- |
+| Customers | Email verification, password reset, how to pay by transfer, payment failed, order confirmed with downloads, shipped, delivered, cancelled, refunded, return updates, gift card |
+| The store | Low stock, failed refund, dispute or payment difference, new return, webhook that does not arrive, changed bank details |
 
-An email is queued in the same database transaction as the change it is about, so it is never sent for something that did not happen. A worker sends it and retries up to five times. Each email has a key that stops duplicates.
+An email is queued in the same database transaction as the change it is about, so it is never sent for something that did not happen. A worker sends it and tries up to five times. Each email has a key that stops duplicates.
+
+Every email goes out as plain text and as simple HTML, with the store's name as the sender.
 
 ## Send with Resend
 
@@ -11,12 +16,26 @@ RESEND_API_KEY=re_...
 EMAIL_FROM=Your Shop <orders@shop.example>
 ```
 
-Without these, emails are printed to the console in development and stay queued in production. The Resend adapter has not been run against a live account yet.
+Verify the domain in Resend first. The requests follow Resend's documentation and were tested against a local stand-in. **No real Resend account was used yet.**
+
+## Send with any mail server
+
+```ini
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_USER=...
+SMTP_PASSWORD=...
+SMTP_FROM=Your Shop <orders@shop.example>
+```
+
+See the page of [commerce-smtp](../../packages/commerce-smtp/README.md). It was tested with a real SMTP server with encryption and sign-in, on the same machine.
+
+Without either, emails are printed to the terminal in development and wait in the database on a live server.
 
 ## Links
 
-Set the storefront address under Settings. Password links go to `/reset-password?token=` and verification links to `/verify-email?token=` on that address.
+Set the shop's address under Settings. Links go to `/track`, `/reset-password` and `/verify-email` there, with `?token=`. The store's own emails go to the address under Settings, "Messages to you". Until one is set, every owner gets them.
 
 ## Another provider
 
-Write a [plugin](/extend/plugins) with `setEmailProvider`. The email texts are in `packages/server/src/email.ts`. They are plain text and English only.
+Write a [plugin](../extend/plugins.md) with `setEmailProvider`. The texts are in `packages/server/src/email.ts`, in English only.

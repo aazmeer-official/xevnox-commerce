@@ -1,4 +1,4 @@
-import { checkIntegrity, renderEmail } from "@xevnox/commerce-server";
+import { checkIntegrity, createAdminUser, renderEmail } from "@xevnox/commerce-server";
 import { stripeProvider } from "@xevnox/commerce-stripe";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeStripe } from "./fake-stripe.js";
@@ -529,6 +529,22 @@ describe("refunds", () => {
     expect(p.history.map((h) => h.action)).toEqual(["refund.requested", "refund.succeeded"]);
     const kinds = (await env.admin.orders.timeline(order.id)).map((t) => t.kind);
     expect(kinds).toEqual(["order.placed", "refund.requested", "refund.succeeded"]);
+  });
+  it("tells the owners about a refund that failed when the store has not set an address for alerts", async () => {
+    for (const [email, role] of [
+      ["owner-one@example.com", "owner"],
+      ["owner-two@example.com", "owner"],
+      ["helper@example.com", "support"],
+    ] as const)
+      await createAdminUser(pool, env.keys.storeId, email, "a-long-test-password", role);
+    const { order } = await paid();
+    stripe.state.refund = { status: "failed", failure: "insufficient_funds" };
+    const { refunds } = await env.admin.orders.refund(order.id, { amount: 100 }, "nobody-set-an-address");
+    const told = await rows("SELECT recipient FROM emails WHERE template='refund_failed' AND dedupe_key LIKE $1 ORDER BY 1", [
+      `refund_failed:${refunds[0]!.id}%`,
+    ]);
+    expect(told.map((r) => r.recipient)).toEqual(["owner-one@example.com", "owner-two@example.com"]);
+    await pool.query("DELETE FROM admin_users WHERE store_id=$1", [env.keys.storeId]);
   });
   it("needs an idempotency key that is not one of ours", async () => {
     const { order } = await paid();

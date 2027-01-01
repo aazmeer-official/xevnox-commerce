@@ -3,7 +3,7 @@ import { audit, many, newId, newToken, one, type Pool, type Q, sha256, tx } from
 import { fail } from "./errors.js";
 import { checkPassword, hashPassword } from "./passwords.js";
 
-/** Roles that always exist. A store can add its own, see createRole. */
+/** Roles that always exist. A store can add its own, see saveRole(). */
 export const ROLES = ["owner", "manager", "support"] as const;
 export type Role = (typeof ROLES)[number];
 export const PERMISSION_LIST = [

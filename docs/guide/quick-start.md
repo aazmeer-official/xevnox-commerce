@@ -1,6 +1,6 @@
 # Quick start
 
-This buys a product with a simulated payment, from start to finish. You need a running backend with `ENABLE_MOCK_PAYMENTS=true` and `NODE_ENV=development`, and the public key that `pnpm db:seed` printed.
+This buys a product with a simulated payment, from start to finish. You need a running backend, see [Environment setup](../../ENVIRONMENT_SETUP.md#your-own-shop), and the public key that `pnpm db:seed` printed. `pnpm dev` starts it with simulated payments switched on.
 
 ## 1. Create the client
 
@@ -65,6 +65,6 @@ PUBLIC_KEY=pk_... node examples/quickstart.mjs
 
 ## Next
 
-- [Use the React hooks](/integrations/react)
-- [Take real payments with Stripe](/payments/stripe)
-- [Open the admin dashboard](/admin/dashboard)
+- [Use the React hooks](../integrations/react.md)
+- [Take real payments](../../PAYMENTS.md)
+- [Open the admin dashboard](../admin/dashboard.md)

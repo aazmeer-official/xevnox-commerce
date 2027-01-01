@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 const key = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 
 /** Stripe's own form. Card numbers go straight to Stripe and never touch this store or its server. */
-export function StripePayment({ payment, onDone }: { payment: Payment; onDone(): void }) {
+export function StripePayment({ payment, due, onDone }: { payment: Payment; due: string; onDone(): void }) {
   const box = useRef<HTMLDivElement>(null);
   const stripe = useRef<{ stripe: Stripe; elements: StripeElements } | null>(null);
   const [problem, setProblem] = useState("");
@@ -16,12 +16,15 @@ export function StripePayment({ payment, onDone }: { payment: Payment; onDone():
   useEffect(() => {
     if (!key) return;
     let gone = false;
-    void loadStripe(key).then((s) => {
-      if (!s || gone || !box.current) return;
-      const elements = s.elements({ clientSecret: payment.clientSecret });
-      elements.create("payment").mount(box.current);
-      stripe.current = { stripe: s, elements };
-    });
+    loadStripe(key).then(
+      (s) => {
+        if (!s || gone || !box.current) return;
+        const elements = s.elements({ clientSecret: payment.clientSecret });
+        elements.create("payment").mount(box.current);
+        stripe.current = { stripe: s, elements };
+      },
+      () => gone || setProblem("The card form could not be loaded. Check your connection and reload the page."),
+    );
     return () => {
       gone = true;
       stripe.current?.elements.getElement("payment")?.destroy();
@@ -52,10 +55,10 @@ export function StripePayment({ payment, onDone }: { payment: Payment; onDone():
         else onDone();
       }}
     >
-      <h1 className="page">Pay by card</h1>
+      <h1 className="page">Pay {due} by card</h1>
       <div ref={box} className="card-form" />
       <button type="submit" className="button" disabled={busy}>
-        Pay
+        Pay {due}
       </button>
       {problem && (
         <p className="problem" role="alert">

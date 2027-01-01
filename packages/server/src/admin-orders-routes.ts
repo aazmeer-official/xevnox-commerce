@@ -311,10 +311,12 @@ export function adminOrderRoutes({ app, pool, payments, reconciliation }: RouteC
     return customers.listCustomers(pool, s, page.extend({ search: z.string().max(100).optional() }).parse(req.query));
   });
   app.get("/v1/admin/customers/:id", async (req) => {
-    const { s } = await authorize(req, "customers:read");
+    const { s, permissions } = await authorize(req, "customers:read");
     return {
       ...(await customers.getCustomer(pool, s, param(req, "id"))),
-      recentOrders: await orders.listOrders(pool, s, { customerId: param(req, "id"), limit: 10, offset: 0 }),
+      recentOrders: permissions.includes("orders:read")
+        ? await orders.listOrders(pool, s, { customerId: param(req, "id"), limit: 10, offset: 0 })
+        : [],
     };
   });
   app.patch("/v1/admin/customers/:id", async (req) => {

@@ -5,6 +5,7 @@ await commerce.auth.register({ name: "Sana Tariq", email: "sana@example.com", pa
 await commerce.auth.login({ email: "sana@example.com", password: "at least 10 characters" });
 const customer = await commerce.customers.me();
 await commerce.auth.logout();
+await commerce.auth.logoutEverywhere();
 ```
 
 A session lasts seven days. `auth.isSignedIn()` answers from the browser without a request; the server still decides.
@@ -15,7 +16,7 @@ A session lasts seven days. `auth.isSignedIn()` answers from the browser without
 await commerce.auth.requestPasswordReset("sana@example.com");
 ```
 
-The answer is the same whether or not the account exists. The email links to `{storefrontUrl}/reset-password?token=...`, so set the storefront address in the dashboard settings and make that page:
+The answer is the same whether or not the account exists. The email links to `{storefrontUrl}/reset-password?token=...`, so set the shop's address in the dashboard settings and make that page:
 
 ```ts
 const token = new URLSearchParams(location.search).get("token") ?? "";
@@ -30,6 +31,7 @@ Registering sends a link to `{storefrontUrl}/verify-email?token=...`, valid for 
 
 ```ts
 await commerce.auth.verifyEmail(token);
+await commerce.auth.resendVerification(); // For a signed-in customer whose link is gone
 ```
 
 `customer.emailVerified` tells you the result. Unverified customers can still shop.
@@ -45,10 +47,13 @@ await commerce.customers.addresses.update(saved.id, { address });
 await commerce.customers.addresses.remove(saved.id);
 ```
 
-## Delete an account
+Changing the password signs out the other devices. Saved gift cards are described under [Gift cards](../../GIFT_CARDS.md#for-shoppers).
+
+## Take the data along, or leave
 
 ```ts
+const everything = await commerce.customers.exportData();
 await commerce.customers.deleteAccount("their password");
 ```
 
-This removes the profile, addresses, sessions and emails, and strips name, email and address from past orders. The amounts stay, because the store needs them for its accounts. It is refused while an order is waiting to ship or a checkout is open.
+Deleting removes the profile, addresses, sessions and emails, and strips name, email and address from past orders. The amounts stay, because the store needs them for its accounts. It is refused while an order is waiting to ship or a checkout is open.

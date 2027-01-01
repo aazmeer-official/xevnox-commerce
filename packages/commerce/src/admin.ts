@@ -645,6 +645,7 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
     },
     customers: {
       list: (query: Paging & { search?: string } = {}) => http<AdminCustomer[]>(`${admin}/customers`, { query }),
+      /** recentOrders is empty for staff who may not read orders. */
       get: (customerId: string) =>
         http<AdminCustomer & { totalSpent: number; metadata: Record<string, string>; addresses: SavedAddress[]; recentOrders: Order[] }>(
           `${admin}/customers/${id(customerId)}`,

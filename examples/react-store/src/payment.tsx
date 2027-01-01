@@ -1,12 +1,15 @@
 import { type Checkout, formatMoney, type PaymentAction, useCheckout, useCommerce, useStore } from "@xevnox/commerce-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { CardPayment } from "./card";
 import { Problem, read } from "./forms";
 
 const NAMES: Record<string, string> = {
   mock: "Demo payment: no card, no charge",
   stripe: "Card",
   jazzcash: "JazzCash wallet",
+  "jazzcash-page": "Card, on JazzCash's page",
   easypaisa: "Easypaisa account",
+  "easypaisa-shop": "Cash at an Easypaisa shop",
   bank_transfer: "Bank transfer",
   gift_card: "Gift card",
 };
@@ -163,6 +166,8 @@ function Paying({ checkout }: { checkout: Checkout }) {
       </>
     );
   else if (payment?.action?.type === "instructions") content = <Instructions action={payment.action} />;
+  else if (open.provider === "stripe")
+    content = payment ? <CardPayment payment={payment} due={due} onDone={() => void verify.mutate()} /> : <p>Loading</p>;
   else
     content = (
       <Watch>

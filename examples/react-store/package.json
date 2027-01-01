@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@fontsource-variable/saira": "^6.0.2",
+    "@stripe/stripe-js": "^10.5.1",
     "@xevnox/commerce-react": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

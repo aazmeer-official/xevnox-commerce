@@ -161,10 +161,12 @@ export async function enqueue(q: Q, storeId: string, to: string, template: Templ
     [storeId, to, template, JSON.stringify(data), dedupeKey],
   );
 }
-/** Tells the people who run the store. Does nothing when no alert address is set. */
+/** Tells the people who run the store: the address for alerts or, until one is set, every owner. Money problems must never go unnoticed. */
 export async function alertStore(q: Q, storeId: string, template: Template, data: object, dedupeKey: string) {
   const store = await one(q, "SELECT alert_email FROM stores WHERE id=$1", [storeId]);
-  if (store?.alert_email) await enqueue(q, storeId, store.alert_email, template, data, dedupeKey);
+  if (store?.alert_email) return enqueue(q, storeId, store.alert_email, template, data, dedupeKey);
+  for (const { email } of await many(q, "SELECT email FROM admin_users WHERE store_id=$1 AND role='owner' ORDER BY email", [storeId]))
+    await enqueue(q, storeId, email, template, data, `${dedupeKey}:${email}`);
 }
 
 export const MAX_EMAIL_ATTEMPTS = 5;

@@ -83,6 +83,14 @@ describe("nobody gets further than their role", () => {
     const offered = (await env.raw("GET", "/v1/admin/reports", analyst)).body.map((r: { name: string }) => r.name);
     expect(offered.sort()).toEqual(["categories", "inventory", "products", "promotions", "sales", "taxes"]);
   });
+  it("a customer's page leaves out the orders for those who may not read orders", async () => {
+    const buyer = await customer();
+    const bought = await env.buy(buyer.c, (await env.product(2)).id);
+    const page = async (who: Record<string, string>) =>
+      (await env.raw("GET", `/v1/admin/customers/${bought.customerId}`, who)).body.recentOrders.map((o: { id: string }) => o.id);
+    expect(await page(owner)).toEqual([bought.id]);
+    expect(await page(await staff(["customers:read"]))).toEqual([]);
+  });
   it("answers made-up report names with 404", async () => {
     for (const name of ["constructor", "__proto__", "toString", "nothing"])
       expect((await env.raw("GET", `/v1/admin/reports/${name}`, owner)).status).toBe(404);

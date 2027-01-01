@@ -39,7 +39,7 @@ All of these were reproduced with a failing test first and are fixed.
 | Somebody who may manage webhooks could have data sent out that they may not read | High | Each event needs the matching read permission |
 | A forgotten `NODE_ENV` counted as development and printed password reset links into the log | High | Everything that is not clearly development is treated as live |
 | Docs tool with a vulnerable Vite version: 1 critical, 1 high, 7 moderate, 1 low. Not part of what is shipped | High for developers | Patched version enforced |
-| Reports showed emails and payments to people who may only see statistics | Medium | Each report needs its own permissions |
+| Reports showed emails and payments to people who may only see statistics, and a customer's page showed orders to people who may not read orders | Medium | Each part needs its own permission |
 | Uploads of 50 MB were read before the permission was checked | Medium | Checked first |
 | The prepared Caddy configuration wrote session tokens, keys and links from emails into its access log | Medium | The log leaves out headers and queries |
 | Raising the general limit for a busy shop also raised the one for guessing passwords | Medium | Two separate settings |

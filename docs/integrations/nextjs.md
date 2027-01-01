@@ -20,7 +20,7 @@ COMMERCE_WEBHOOK_SECRET=whsec_...
 
 | Import | Runs | Contains |
 | --- | --- | --- |
-| `@xevnox/commerce-next` | Browser | `NextCommerceProvider` and every [React hook](/integrations/react) |
+| `@xevnox/commerce-next` | Browser | `NextCommerceProvider` and every [React hook](react.md) |
 | `@xevnox/commerce-next/server` | Server | Cached product data, metadata helpers, `getAdmin` |
 | `@xevnox/commerce-next/webhooks` | Server | Route handler that refreshes the cache |
 
@@ -55,7 +55,7 @@ export default async function Page({ params }: Props) {
 }
 ```
 
-`getProducts(query)`, `getCategories()`, `getStore()` and `productParams()` (for `generateStaticParams`) work the same way. Everything is cached for 60 seconds; pass `{ revalidate: 0 }` to always ask the API.
+`getProducts(query)`, `getCategories()`, `getCollections()`, `getCollection(slug)`, `getRelatedProducts(slug)`, `getReviews(slug)`, `getStore()` and `productParams()` (for `generateStaticParams`) work the same way. Everything is cached for 60 seconds; pass `{ revalidate: 0 }` to always ask the API.
 
 Cart, checkout and account data belong to one visitor. Use the hooks in client components for those.
 
@@ -82,5 +82,10 @@ export async function lowStock() {
 ```
 
 `getAdmin()` can do almost anything in the store. Check who is asking before you call it from a server action or route.
+
+## Before you go live
+
+- Send security headers, as `examples/nextjs-store/next.config.ts` does.
+- Pages rendered on your server all reach the API from one address, see [Deployment](../../DEPLOYMENT.md#the-shops).
 
 A complete shop is in `examples/nextjs-store`.

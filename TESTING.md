@@ -18,8 +18,8 @@ Measured on 1 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Lin
 
 | Check | Result |
 | --- | --- |
-| Unit and integration tests, 18 files | 282 of 282 passed |
-| Browser journeys with production builds of the shops | 13 of 13 passed |
+| Unit and integration tests, 18 files | 284 of 284 passed |
+| Browser journeys with production builds of the shops | 16 of 16 passed |
 | Protections removed on purpose | 32 of 32 noticed |
 | Container test | 19 of 19 passed, with stand-in base images, see [Docker](DOCKER.md#the-test) |
 | CI steps in fresh clones | All passed, except the download of the browser, which was already there |
@@ -50,6 +50,7 @@ Measured on 1 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Lin
 | Admin: products, stock, people, promotions, analytics, reports | `admin.spec.ts` |
 | Staff: sign in, do permitted work, be refused the rest, also by direct API requests | `admin.spec.ts` |
 | Payment: start, callback, order, duplicate, reconciliation, refund, reconciliation | `payments.test.ts` |
+| Card payment in every shop: a declined card, a visit to the success page that proves nothing, a good card. With stand-ins for Stripe | `card.spec.ts` |
 | The three shops, each in its own way | `stores.spec.ts` |
 
 Several at once, each in a test: five identical webhooks, different events about one payment, refunds, gift cards, the last pieces in stock, double clicks on checkout, coupon limits, sign-ins on two devices, two servers running the same jobs.

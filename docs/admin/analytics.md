@@ -1,6 +1,6 @@
-# Analytics
+# Numbers and reports
 
-The dashboard's Overview page and this call show the same numbers, read straight from the orders and refunds tables:
+The Overview page and this call show the same numbers, read straight from the orders and refunds:
 
 ```ts
 const report = await admin.analytics.get({ from: "2027-01-01", to: "2027-01-31", timezone: "Asia/Karachi" });
@@ -13,16 +13,35 @@ Without dates you get the last 30 days. Without a timezone, the store's own is u
 
 | Number | Definition |
 | --- | --- |
-| `gross` | Totals of orders placed in the range, with tax and shipping. Cancelled orders are included, because they were paid. |
-| `refunded` | Refunds made in the range, even when the order is older. |
-| `net` | `gross` minus `refunded`. A day with refunds and no sales is negative. |
-| `averageOrderValue` | `gross` divided by the number of orders |
-| `bestSellers` | Units and value before discounts. Cancelled orders are left out. |
+| `totals.gross` | Totals of orders placed in the range, with tax and shipping. Cancelled orders are included, because they were paid |
+| `totals.refunded` | Refunds made in the range, even when the order is older |
+| `totals.net` | `gross` minus `refunded`. A day with refunds and no sales is negative |
+| `totals.averageOrderValue` | `gross` divided by the number of orders |
+| `conversion` | Checkouts started in the range, how many reached the payment, how many became orders. What happens before a checkout is not measured |
+| `buyers` | People who ordered, and how many had ordered before |
+| `bestSellers`, `categories` | Units and revenue after discounts. Cancelled orders are left out |
+| `coupons` | Orders and discount per promotion |
+| `paymentMethods` | Payments and amounts per method. An order paid in two ways counts in both |
+| `refunds`, `returns`, `shipments` | Counts, amounts, hours until shipped and delivered |
+| `lowStock` | Variants at or below the store's limit, now |
 
 - An order is counted once, however often the payment provider repeats its message.
-- Days start and end at midnight in the chosen timezone, including on the days when clocks change.
-- Refunds of payments that never became an order are left out of both sides.
+- Days start and end at midnight in the chosen timezone, also on days when clocks change.
+- Refunds of payments that never became an order are left out on both sides.
+- There is no visitor tracking.
 
-The report also has `series` (one entry per day), `orderStatus`, `coupons`, `refunds` and `lowStock`.
+## Reports
 
-There is no visitor tracking, so there is no conversion rate.
+`sales`, `orders`, `products`, `categories`, `customers`, `payments`, `refunds`, `promotions`, `shipments`, `taxes`, `returns`, `inventory`, `gift-cards`, `reconciliation`
+
+```ts
+import { writeFile } from "node:fs/promises";
+
+const sales = await admin.reports.get("sales", { from: "2027-01-01", to: "2027-01-31" });
+console.log(sales.columns, sales.rows);
+await writeFile("sales.csv", await admin.reports.csv("sales", { from: "2027-01-01", to: "2027-01-31" }));
+```
+
+In CSV files amounts are decimal numbers that a spreadsheet can add up, and text that looks like a formula is made harmless. A report ends after 50,000 rows; `complete` is then `false`. Each report needs the permission to read what is in it.
+
+`taxes` lists what was charged. It is not a tax return.

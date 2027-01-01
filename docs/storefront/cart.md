@@ -10,20 +10,30 @@ cart = await commerce.cart.clear();
 
 Every call returns the whole cart. `add` takes a variant id, or a product id when the product has a single variant. Adding more than is available fails with `INSUFFICIENT_STOCK`.
 
-## Totals, coupons and shipping
+Details of one line, such as an engraving, go in the third argument. The same variant with other details is a line of its own.
+
+```ts
+await commerce.cart.add(variantId, 1, { engraving: "For Sana" });
+```
+
+## Totals, coupons, shipping and gift cards
 
 `quote` gives the exact amounts a checkout would charge. It reserves nothing.
 
 ```ts
 const quote = await commerce.cart.quote({ couponCode: "WELCOME10", country: "PK", shippingMethodId: methodId });
-console.log(quote.subtotal, quote.discount, quote.shipping, quote.tax, quote.total);
+console.log(quote.subtotal, quote.discount, quote.shipping, quote.tax, quote.total, quote.amountDue);
 ```
 
-A wrong coupon throws `INVALID_COUPON`. Discounts never stack: when an automatic promotion is better than the coupon, the promotion is used and `couponApplied` is `false`.
+- A wrong coupon throws `INVALID_COUPON`. When an automatic promotion is better than the coupon and both cannot be combined, the promotion is used and `couponApplied` is `false`.
+- `discounts` and `taxLines` say how the sums came about.
+- `amountDue` is what is left after [gift cards](../../GIFT_CARDS.md).
 
 ```ts
-const options = await commerce.cart.shippingOptions({ country: "PK", city: "Lahore" });
+const options = await commerce.cart.shippingOptions({ country: "PK", region: "Punjab", city: "Lahore" });
 ```
+
+`cart.requiresShipping` is `false` when there are only files and gift cards in it. Then you need no address and no shipping method, only the customer's `country` for the tax.
 
 ## Items that stop being available
 

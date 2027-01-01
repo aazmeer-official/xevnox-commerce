@@ -1,22 +1,29 @@
 # What is XEVNOX Commerce?
 
-XEVNOX Commerce is a backend for online shops, plus the packages you need to talk to it. It has no storefront theme. You write the pages; it handles carts, prices, stock, checkout, payments, orders, refunds, customer accounts and emails.
+XEVNOX Commerce is a backend for online shops, plus the packages you need to talk to it. It has no theme. You write the pages; it handles carts, prices, stock, checkout, payments, gift cards, orders, returns, refunds, customer accounts and emails.
 
 ## What you get
 
 | Package | Use it for |
 | --- | --- |
-| `@xevnox/commerce` | The SDK. Works in any browser framework, or none. `/admin` is for your own servers, `/webhooks` verifies events. |
-| `@xevnox/commerce-react` | Hooks with loading and error states and a shared cache. |
-| `@xevnox/commerce-next` | Cached server-side data for the App Router, kept apart from browser code. |
-| `@xevnox/commerce-server` | The API, admin dashboard, background worker and command line tool. |
-| `@xevnox/commerce-stripe` | Stripe payments, as a plugin. |
+| `@xevnox/commerce` | The SDK. Works in any browser framework, or none. `/admin` is for your own servers, `/webhooks` verifies events |
+| `@xevnox/commerce-react` | Hooks with loading and error states and a shared cache |
+| `@xevnox/commerce-next` | Cached server-side data for the App Router, kept apart from browser code |
+| `@xevnox/commerce-server` | The API, admin dashboard, background worker and command line tool |
+| `@xevnox/commerce-stripe`, `-jazzcash`, `-easypaisa` | Payments, as plugins. Bank transfer and gift cards are built in |
+| `@xevnox/commerce-smtp` | Email through any mail server. Resend is built in |
+
+How it is built: [Architecture](../../ARCHITECTURE.md).
 
 ## When it fits
 
-- You are building a custom storefront and do not want to write checkout and stock logic again.
+- You are building your own shop and do not want to write checkout, stock and payment logic again.
 - You want your data in your own PostgreSQL database.
 
 ## When it does not fit yet
 
-Version 0.1 has not been used in production. These things are missing today: gift cards, several stock locations, partial shipments, tax on shipping, tax filing, and a hosted cloud version. Tax rates are whatever you type in; nothing here is tax or legal advice.
+- It has not carried real customers, and no payment provider was tried with a real account. See [Payments](../../PAYMENTS.md#providers).
+- One currency per store. No price lists for different customer groups.
+- One shipment per order.
+- Payment and email accounts belong to the server and are shared by its stores.
+- There is no hosted version and no tax filing. Tax rates are whatever you enter. Nothing here is tax or legal advice.

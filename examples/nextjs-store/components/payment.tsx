@@ -67,7 +67,7 @@ export function PaymentStep({ checkout }: { checkout: Checkout }) {
       {open.provider === "mock" ? (
         <DemoPayment checkout={checkout} />
       ) : open.provider === "stripe" && payment ? (
-        <StripePayment payment={payment} onDone={() => verify.mutate()} />
+        <StripePayment payment={payment} due={due} onDone={() => verify.mutate()} />
       ) : payment?.action?.type === "instructions" ? (
         <Instructions action={payment.action} />
       ) : (

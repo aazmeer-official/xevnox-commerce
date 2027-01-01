@@ -6,9 +6,9 @@ import { counter, thanks } from "./counter.js";
 import { basket, item, shelves, vouchers } from "./shelves.js";
 import { commerce, h, router, say, showCount, store } from "./shop.js";
 
-// Emails link to ordinary addresses such as /track?token=... This store routes by hash, so they are moved there.
+// Emails and card payments lead to ordinary addresses such as /track?token=... This store routes by hash, so they are moved there.
 // A hash is never sent to a server, which also keeps the token out of logs and Referer headers.
-const fromEmail = location.pathname.match(/\/(track|verify-email|reset-password)$/);
+const fromEmail = location.pathname.match(/\/(track|verify-email|reset-password|thanks)$/);
 if (fromEmail) history.replaceState(null, "", `/#/${fromEmail[1]}${location.search}`);
 
 const view = document.querySelector("#view");

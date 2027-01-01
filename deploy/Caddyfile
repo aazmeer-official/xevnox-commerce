@@ -42,7 +42,8 @@
 #	root * /srv/shop
 #	encode zstd gzip
 #	header {
-#		Content-Security-Policy "default-src 'self'; connect-src 'self' https://{$API_DOMAIN}; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+#		# The addresses of stripe.com are only needed when the shop takes cards with Stripe.
+#		Content-Security-Policy "default-src 'self'; script-src 'self' https://js.stripe.com https://*.js.stripe.com; frame-src 'self' https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com; connect-src 'self' https://{$API_DOMAIN} https://api.stripe.com; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
 #		X-Content-Type-Options nosniff
 #		Referrer-Policy strict-origin-when-cross-origin
 #	}

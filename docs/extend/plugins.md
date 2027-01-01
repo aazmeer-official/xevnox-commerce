@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin adds payment providers, couriers, email, file storage, checkout rules or reactions to events, without changes to the server's code.
+A plugin adds payment providers, couriers, tax services, search, email, file storage, checkout rules or reactions to events, without changes to the server's code.
 
 ```ts
 import { definePlugin } from "@xevnox/commerce-server";
@@ -9,6 +9,8 @@ import { z } from "zod";
 export const localCourier = definePlugin({
   name: "local-courier",
   version: "1.0.0",
+  description: "Same-day delivery in one city",
+  permissions: ["shipping", "checkout:validate", "events:read"],
   config: z.object({ city: z.string(), price: z.number().int().min(0) }),
   setup(context, config) {
     context.addShippingProvider({
@@ -31,7 +33,25 @@ import { localCourier } from "./local-courier.mjs";
 export default { plugins: [localCourier({ city: "Lahore", price: 15000 })] };
 ```
 
-A longer version is in `examples/plugins/local-courier.mjs`. The plugins that are running are listed on the Settings page.
+A longer version is in `examples/plugins/local-courier.mjs`.
+
+## Permissions
+
+A plugin says what it needs. Registering anything else stops it from loading.
+
+| Permission | Allows |
+| --- | --- |
+| `payments` | `addPaymentProvider` |
+| `shipping` | `addShippingProvider` |
+| `tax` | `setTaxProvider` |
+| `search` | `setSearchProvider` |
+| `email` | `setEmailProvider` |
+| `storage` | `setStorage` |
+| `checkout:validate` | `addCheckoutValidator` |
+| `events:read` | `on` |
+| `customer-data` | Names, emails, streets and phone numbers in checkouts and events. Without it they are left out |
+
+The server never hands a plugin its keys, its settings or the database.
 
 ## Life of a plugin
 
@@ -42,13 +62,26 @@ A longer version is in `examples/plugins/local-courier.mjs`. The plugins that ar
 
 A plugin that fails to start stops the server, with its name in the message. Mark it as dispensable to skip it instead: `localCourier(config, { optional: true })`.
 
+## Switch it off for one store
+
+On the Plugins page of the dashboard, or:
+
+```ts
+const plugins = await admin.plugins.list();
+await admin.plugins.setEnabled("local-courier", false);
+```
+
+Its providers, rules and event handlers then do not exist for this store. Payments that were already started are still finished. Who switched what is in the activity log.
+
 ## When a plugin fails later
 
 | Extension | What happens |
 | --- | --- |
-| Shipping provider | Its rates are missing, the others still show. 5 second limit. |
-| Checkout validator | The checkout is refused with `PLUGIN_ERROR`. A rule that cannot be checked is not skipped. |
-| Event handler | Retried up to five times. Other plugins are not run again. Use `event.id` to ignore repeats. |
+| Shipping provider | Its rates are missing, the others still show. 5 second limit |
+| Tax provider | The checkout is refused. The shop never sells without tax by accident |
+| Search provider | The built-in search is used |
+| Checkout validator | The checkout is refused with `PLUGIN_ERROR`. A rule that cannot be checked is not skipped |
+| Event handler | Tried up to five times. Other plugins are not run again. Use `event.id` to ignore repeats |
 
 ## Contracts
 
@@ -59,9 +92,11 @@ import type { PaymentProvider } from "@xevnox/commerce-server";
 
 export const provider: PaymentProvider = {
   name: "example-pay",
-  // Must return the same intent when called again with the same idempotencyKey
-  async createIntent({ amount, currency, idempotencyKey, metadata }) {
-    return { ref: "their-id", clientSecret: "for-the-browser", status: "pending", amount, currency };
+  currencies: ["pkr"], // Leave it out for every currency
+  fields: [{ name: "mobileNumber", label: "Mobile number", pattern: "03[0-9]{9}" }], // What the shop has to ask for
+  // Called again with the same idempotencyKey it must return the same payment and never a second charge
+  async createIntent({ amount, currency, idempotencyKey, details, returnUrl }) {
+    return { ref: "their-id", clientSecret: "", status: "pending", amount, currency, action: { type: "redirect", url: "https://pay.example/their-id" } };
   },
   async retrieveIntent(ref) {
     return { ref, clientSecret: "", status: "succeeded", amount: 1000, currency: "pkr" };
@@ -69,26 +104,43 @@ export const provider: PaymentProvider = {
   async cancelIntent(ref) {
     return "cancelled"; // Return the real final state: "succeeded" if the money arrived after all
   },
-  async refund({ ref, amount, currency, idempotencyKey }) {
+  // Leave it out when there is no refund API. Staff then send the money and confirm it
+  async refund({ ref, amount, idempotencyKey }) {
     return { ref: "their-refund-id", status: "pending" };
   },
   // Optional, served at /webhooks/example-pay. Must throw when the signature is wrong
   parseWebhook(rawBody, headers) {
     return { id: "event-id", ref: "their-id", type: "payment.updated" };
   },
+  // Optional, for the daily comparison
+  async listTransactions({ from, to }) {
+    return [];
+  },
 };
 ```
 
-Register it with `context.addPaymentProvider(provider)`. The server still compares amount and currency before it makes an order. The names `mock` and `free` are taken.
+Register it with `context.addPaymentProvider(provider)`. Whatever it says, the server compares amount, currency and reference before it makes an order. The names `mock`, `free`, `gift_card` and `bank_transfer` are taken. The three providers in `packages/` are good examples.
 
-### Email and storage
+### Tax, search, email and storage
 
 ```ts
-import type { EmailProvider, StorageProvider } from "@xevnox/commerce-server";
+import type { EmailProvider, SearchProvider, StorageProvider, TaxProvider } from "@xevnox/commerce-server";
 
+export const tax: TaxProvider = {
+  name: "example-tax",
+  async rates(request) {
+    return [{ taxClass: "standard", name: "GST", rateBps: 1800, appliesToShipping: false }]; // The amounts are calculated by the server
+  },
+};
+export const search: SearchProvider = {
+  name: "example-search",
+  async search({ storeId, query }) {
+    return ["prod_1", "prod_2"]; // Product ids, best first
+  },
+};
 export const email: EmailProvider = {
   async send(message, idempotencyKey) {
-    console.log(message.to, message.subject, message.text, idempotencyKey);
+    console.log(message.to, message.subject, message.text, message.html, idempotencyKey);
   },
 };
 export const storage: StorageProvider = {
@@ -96,11 +148,12 @@ export const storage: StorageProvider = {
   async put(key, body, contentType) {
     return { url: `https://cdn.example/${key}` };
   },
+  // Files for sale also need putPrivate, readPrivate and removePrivate. They must not have a public address.
 };
 ```
 
-Register them with `context.setEmailProvider(email)` and `context.setStorage(storage)`. Only one plugin can set each.
+Only one plugin can set each of these.
 
 ## Trust
 
-Plugins run inside the server with all its rights. The checks above protect against mistakes, not against a hostile plugin. Install only plugins you would trust with your database.
+Plugins run inside the server process. The permissions are enforced where a plugin talks to the server. They protect against mistakes and make visible what a plugin does; they are **not a wall against hostile code**. Install only plugins whose code you would trust with your database.

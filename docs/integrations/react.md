@@ -89,24 +89,30 @@ export function Pay({ address }: { address: { name: string; line1: string; city:
 }
 ```
 
-The coupon from `useCoupons` is used by `useQuote` and `useCheckout` automatically.
+The coupon from `useCoupons` and the cards from `useGiftCards` are used by `useQuote` and `useCheckout` automatically.
 
 ## All hooks
 
 | Hook | Gives you |
 | --- | --- |
+| `useStore()` | `info`: name, currency, payment methods with their fields |
 | `useProducts(query, options)` | `products`, `total`, `isEmpty` |
 | `useProduct(idOrSlug, options)` | `product`, `notFound` |
-| `useCategories()` | `categories` |
+| `useRelatedProducts(idOrSlug)` | `products` |
+| `useReviews(idOrSlug, page)` | `reviews`, and `submit` and `remove` for the customer's own |
+| `useCategories()`, `useCollections()` | `categories`, `collections` |
 | `useCart()` | `cart`, `items`, `itemCount`, `subtotal`, `isEmpty`, `clear` |
 | `useAddToCart()`, `useUpdateCartItem()`, `useRemoveFromCart()` | `mutate`, `isPending`, `error`, `reset` |
 | `useCoupons()` | `code`, `apply`, `remove` |
+| `useGiftCards()` | `applied`, `apply`, `remove`, `clear`, and for cards in the account `saved`, `toggleSaved`, `save` |
 | `useQuote(input)` | `quote` |
 | `useShippingOptions(destination)` | `options` |
-| `useCheckout()` | `checkout`, `create`, `pay`, `verify`, `cancel`, `resume` |
-| `useAuth()` | `customer`, `isSignedIn`, `login`, `register`, `logout`, `requestPasswordReset`, `resetPassword`, `verifyEmail` |
-| `useCustomer()` | `customer`, `addresses`, `update`, `saveAddress`, `removeAddress`, `deleteAccount` |
-| `useOrders(page)`, `useOrder(id)` | `orders` or `order` |
+| `useCheckout()` | `checkout`, `payment`, `create`, `update`, `pay`, `follow`, `verify`, `cancel`, `resume` |
+| `useAuth()` | `customer`, `isSignedIn`, `login`, `register`, `logout`, `logoutEverywhere`, `requestPasswordReset`, `resetPassword`, `verifyEmail`, `resendVerification` |
+| `useCustomer()` | `customer`, `addresses`, `reviews`, `update`, `saveAddress`, `removeAddress`, `exportData`, `deleteAccount` |
+| `useOrders(page)` | `orders`, `isEmpty` |
+| `useOrder(id)` | `order`, `requestReturn`, `cancelReturn`, `invoice`, `download` |
+| `useGuestOrder(token)` | The same without an account, for the link in an email |
 | `useCommerce()` | The SDK client itself |
 
 Reading hooks also return `data`, `error`, `isLoading`, `isFetching` and `refetch`. A complete app is in `examples/react-store`.

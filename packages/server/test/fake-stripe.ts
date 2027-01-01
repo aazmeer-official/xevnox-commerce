@@ -2,9 +2,9 @@ import Stripe from "stripe";
 
 /**
  * Behaves like the parts of Stripe's API the adapter uses, including idempotency keys and refund limits.
- * Signatures are made and checked by Stripe's own library.
+ * Signatures are made and checked by Stripe's own library. `run` keeps ids unique when the database is used again.
  */
-export function fakeStripe(webhookSecret = "whsec_test_only") {
+export function fakeStripe(webhookSecret = "whsec_test_only", run = "") {
   const real = new Stripe("sk_test_dummy");
   const intents = new Map<string, any>();
   const refunds = new Map<string, any>();
@@ -41,7 +41,7 @@ export function fakeStripe(webhookSecret = "whsec_test_only") {
         if (state.failCreate) throw state.failCreate;
         const earlier = byKey.get(o.idempotencyKey);
         if (earlier) return structuredClone(earlier);
-        const i = { id: `pi_${++n}`, client_secret: `pi_${n}_secret`, status: "requires_payment_method", created: now(), ...p };
+        const i = { id: `pi_${run}${++n}`, client_secret: `pi_${run}${n}_secret`, status: "requires_payment_method", created: now(), ...p };
         intents.set(i.id, i);
         byKey.set(o.idempotencyKey, structuredClone(i));
         return structuredClone(i);
@@ -81,7 +81,7 @@ export function fakeStripe(webhookSecret = "whsec_test_only") {
               type: "invalid_request_error",
             } as any);
           r = {
-            id: `re_${++n}`,
+            id: `re_${run}${++n}`,
             created: now(),
             status: state.refund instanceof Error ? "succeeded" : state.refund.status,
             failure_reason: null,

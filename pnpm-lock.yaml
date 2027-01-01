@@ -162,6 +162,9 @@ importers:
       '@fontsource-variable/saira':
         specifier: ^6.0.2
         version: 6.0.2
+      '@stripe/stripe-js':
+        specifier: ^10.5.1
+        version: 10.5.1
       '@xevnox/commerce-react':
         specifier: workspace:*
         version: link:../../packages/commerce-react
@@ -196,6 +199,9 @@ importers:
       '@fontsource-variable/public-sans':
         specifier: ^6.0.2
         version: 6.0.2
+      '@stripe/stripe-js':
+        specifier: ^10.5.1
+        version: 10.5.1
       '@xevnox/commerce':
         specifier: workspace:*
         version: link:../../packages/commerce

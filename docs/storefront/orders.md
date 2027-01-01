@@ -1,4 +1,4 @@
-# Orders
+# Orders and returns
 
 An order exists only when it has been paid. Signed-in customers can read their own:
 
@@ -7,7 +7,19 @@ const orders = await commerce.orders.getMyOrders({ limit: 20 });
 const order = await commerce.orders.get(orderId);
 ```
 
-Someone else's order gives `ORDER_NOT_FOUND`. Guests see their order through the checkout they made, with `commerce.checkout.current()`.
+Someone else's order gives `ORDER_NOT_FOUND`.
+
+## Without an account
+
+Every order email has a link to `{storefrontUrl}/track?token=...`. Make that page:
+
+```ts
+const token = new URLSearchParams(location.search).get("token") ?? "";
+const order = await commerce.guestOrders.get(token);
+console.log(order.number, order.shipment?.status, order.downloads, order.returns);
+```
+
+The token opens this one order. Invoice, downloads and returns work with it too.
 
 ## Three separate states
 
@@ -17,13 +29,39 @@ Someone else's order gives `ORDER_NOT_FOUND`. Guests see their order through the
 | `paymentStatus` | `paid`, `partially_refunded`, `refunded` |
 | `fulfillmentStatus` | `unfulfilled`, `shipped`, `delivered` |
 
-`cancelling` is short: the refund is running and nothing can ship. `refunded` is the amount returned so far.
-
-## Tracking
-
-```ts
-const { shipment } = await commerce.orders.get(orderId);
-if (shipment) console.log(shipment.status, shipment.carrier, shipment.trackingUrl);
-```
+`cancelling` means the refund is running and nothing can ship. `refunded` is the amount that has gone back, `refundPending` what is on its way. `payments` lists everything the order was paid with.
 
 Order numbers count up per store, starting at 1001.
+
+## Tracking, invoice, files
+
+```ts
+const { shipment, downloads } = await commerce.orders.get(orderId);
+if (shipment) console.log(shipment.status, shipment.carrier, shipment.trackingUrl);
+
+const html = await commerce.orders.invoice(orderId); // A page to print
+if (downloads.length) {
+  const file = await commerce.orders.download(orderId, downloads[0].id); // Counts as one of the allowed downloads
+  console.log(file.size);
+}
+```
+
+Show the invoice in an `<iframe srcdoc>` or a new window.
+
+## Returns
+
+```ts
+const order = await commerce.orders.get(orderId);
+const request = await commerce.orders.requestReturn(orderId, {
+  items: [{ orderItemId: order.items[0].id, quantity: 1 }],
+  reason: "Too small",
+});
+await commerce.orders.cancelReturn(orderId, request.id); // Changed their mind
+```
+
+```
+requested -> approved -> received -> refunded
+          -> rejected
+```
+
+Customers can ask for a return of delivered orders within the store's return window (`store.get().returnWindowDays`). They get an email at every step. The refund is what the items really cost, after discounts and with tax. Shipping is not refunded automatically.

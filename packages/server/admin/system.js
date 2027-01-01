@@ -95,7 +95,7 @@ const settings = {
                 type: "email",
                 value: t.alertEmail,
                 required: false,
-                hint: "For failed refunds, disputes, returns and differences in payments",
+                hint: "For failed refunds, disputes, returns and differences in payments. Without an address, every owner gets them.",
               },
             ],
             ["lowStockAlerts", "Also write when something is low in stock", { type: "checkbox", value: t.lowStockAlerts }],

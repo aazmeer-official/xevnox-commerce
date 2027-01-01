@@ -1,4 +1,5 @@
 // The counter: address, delivery, codes, vouchers and every way to pay.
+import { card } from "./card.js";
 import {
   addressFields,
   button,
@@ -256,7 +257,8 @@ async function waiting(c) {
       form((values) => pay(c.id, values), { className: "tall" }, paymentMethods(), h("button", {}, `Pay ${money(c.amountDue)}`)),
     ];
   // The same payment again: this starts nothing new and brings back the instructions.
-  const { action } = await commerce.payments.create({ checkoutId: c.id, provider: open.provider });
+  const { action, clientSecret } = await commerce.payments.create({ checkoutId: c.id, provider: open.provider });
+  if (open.provider === "stripe") return card(c, clientSecret);
   watch = setTimeout(() => location.hash === "#/thanks" && router.render(), 5_000);
   if (action?.type === "instructions")
     return [

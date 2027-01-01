@@ -8,25 +8,46 @@ ADMIN_PASSWORD='at least 12 characters' node packages/server/dist/cli.js create-
 
 With more than one store, add the store id and a role: `create-admin you@example.com store_... manager`.
 
+| Page | For |
+| --- | --- |
+| Overview | Sales, conversion, best sellers, low stock |
+| Orders, Returns | Ship, cancel, refund, notes, history, invoice |
+| Payments | Payments and refunds with every message from the provider, bank transfers to confirm, payouts to send, daily comparison |
+| Gift cards | Create, block, correct, replace a code, ledger |
+| Products, Collections, Stock, Discounts, Reviews | The catalogue |
+| Customers | Profile, orders, tax exemption, block, export, delete |
+| Reports | 14 reports, on screen and as CSV |
+| Webhooks, Plugins, API keys, Staff, Activity, Settings | The rest |
+
 ## Roles
 
-| Can | Support | Manager | Owner |
-| --- | :-: | :-: | :-: |
-| See products, orders and customers | yes | yes | yes |
-| Ship orders | yes | yes | yes |
-| Edit products, stock and discounts | | yes | yes |
-| Cancel and refund | | yes | yes |
-| Analytics | | yes | yes |
-| Settings, webhooks, staff, API keys, activity log | | | yes |
+| Can | Support | Manager | Owner | Permission |
+| --- | :-: | :-: | :-: | --- |
+| See products, orders, payments, gift cards and customers | yes | yes | yes | `catalog:read`, `orders:read`, `payments:read`, `gift_cards:read`, `customers:read` |
+| Ship orders | yes | yes | yes | `orders:fulfil` |
+| Handle returns, approve reviews | yes | yes | yes | `returns:write`, `reviews:write` |
+| Edit products and stock | | yes | yes | `catalog:write` |
+| Discounts | | yes | yes | `discounts:write` |
+| Cancel orders and send refunds | | yes | yes | `orders:cancel`, `refunds:write` |
+| Confirm bank transfers, run the comparison with the provider | | yes | yes | `payments:write` |
+| Create and change gift cards | | yes | yes | `gift_cards:write` |
+| Change, block and delete customers | | yes | yes | `customers:write` |
+| Numbers and reports | | yes | yes | `analytics:read` |
+| Settings, shipping, taxes | | | yes | `settings:write` |
+| Webhooks, plugins | | | yes | `webhooks:write`, `plugins:write` |
+| Staff and roles, API keys | | | yes | `staff:write`, `keys:write` |
+| Activity | | | yes | `audit:read` |
 
-The server checks the role on every request; the dashboard only hides what would be refused. Changing a role or removing a person signs them out at once. A store always keeps one owner.
+On the Staff page an owner can make other roles out of these permissions. Nobody can give away a permission they do not have themselves.
+
+The server checks the permission on every request; the dashboard only hides what would be refused. Changing a role or removing a person takes effect at once. A store always keeps one owner.
 
 ## API keys
 
-Public keys (`pk_`) go in storefronts, secret keys (`sk_`) on your servers. A new key is shown once, afterwards only its last four characters. To rotate a key, create a new one, switch your site over, then revoke the old one.
+Public keys (`pk_`) go in shops, secret keys (`sk_`) on your servers. A new key is shown once, afterwards only its last four characters. To change a key, create a new one, switch your site over, then revoke the old one.
 
-A secret key can do everything an owner can, except manage staff and API keys.
+A secret key can do everything an owner can, except manage staff and API keys, change the bank details, and move a shop address that is already set.
 
 ## Activity
 
-The Activity page shows who changed what: products, stock, orders, refunds, settings, staff and keys.
+The Activity page shows who changed what: products, stock, orders, refunds, gift cards, settings, staff and keys. The log cannot be edited, not even with SQL.

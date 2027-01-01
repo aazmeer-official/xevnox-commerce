@@ -102,6 +102,9 @@ for (const s of stores) {
   }
 
   const env = s.env({ api, publicKey: keys.publicKey });
+  // Used only when the server offers Stripe, see docs/payments/stripe.md. The stand-in lets the browser tests show the card form.
+  const stripe = s.id === "taana" ? "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY" : "VITE_STRIPE_PUBLISHABLE_KEY";
+  env[stripe] = process.env.STRIPE_PUBLISHABLE_KEY || "pk_test_stand_in";
   if (s.id === "taana") {
     const hook = await admin.webhooks.create({
       url: `${s.url}/api/commerce`,
