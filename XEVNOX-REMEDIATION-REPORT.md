@@ -67,6 +67,7 @@ The table of what was checked against what is in [Payments](PAYMENTS.md). In sho
 | `MASTER_CHECKLIST.md` | changed | Documentation of the above |
 | `PAYMENTS.md` | changed | Documentation of the above |
 | `PAYMENT_SECURITY.md` | changed | Documentation of the above |
+| `README.md` | changed | Documentation of the above |
 | `RELEASE_NOTES.md` | changed | Documentation of the above |
 | `SECURITY.md` | changed | Documentation of the above |
 | `TESTING.md` | changed | Documentation of the above |
