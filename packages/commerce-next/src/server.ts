@@ -1,12 +1,14 @@
 import "server-only"; // Importing this file from a client component is a build error.
 import {
   type Category,
+  type Collection,
   CommerceError,
   createCommerce,
   memoryStorage,
   type Page,
   type Product,
   type ProductQuery,
+  type ProductReviews,
   type StoreInfo,
 } from "@xevnox/commerce";
 import { type Admin, createAdmin } from "@xevnox/commerce/admin";
@@ -61,6 +63,23 @@ export async function getProductOrNotFound(idOrSlug: string, options: CacheOptio
   return (await getProduct(idOrSlug, options)) ?? notFound();
 }
 export const getCategories = (options: CacheOptions = {}): Promise<Category[]> => client([TAGS.catalogue], options).categories.list();
+export const getCollections = (options: CacheOptions = {}): Promise<Collection[]> => client([TAGS.catalogue], options).collections.list();
+/** Returns null when the collection does not exist or is switched off. Its products: getProducts({ collection: slug }). */
+export async function getCollection(idOrSlug: string, options: CacheOptions = {}): Promise<Omit<Collection, "products"> | null> {
+  try {
+    return await client([TAGS.catalogue], options).collections.get(idOrSlug);
+  } catch (e) {
+    if (e instanceof CommerceError && e.code === "NOT_FOUND") return null;
+    throw e;
+  }
+}
+export const getRelatedProducts = (idOrSlug: string, limit = 4, options: CacheOptions = {}): Promise<Product[]> =>
+  client([TAGS.catalogue], options).products.related(idOrSlug, limit);
+export const getReviews = (
+  idOrSlug: string,
+  page: { limit?: number; offset?: number } = {},
+  options: CacheOptions = {},
+): Promise<ProductReviews> => client([TAGS.catalogue, TAGS.product(idOrSlug)], options).products.reviews(idOrSlug, page);
 export const getStore = (options: CacheOptions = {}): Promise<StoreInfo> => client([TAGS.catalogue], options).store.get();
 
 /** For generateStaticParams on a [slug] route. */
@@ -69,8 +88,9 @@ export async function productParams(query: ProductQuery = { limit: 100 }): Promi
 }
 /** For generateMetadata on a product page. */
 export function productMetadata(product: Product): Metadata {
-  const description = product.description.slice(0, 160);
-  return { title: product.title, description, openGraph: { title: product.title, description, images: product.images.slice(0, 1) } };
+  const title = product.seoTitle || product.title;
+  const description = product.seoDescription || product.description.slice(0, 160);
+  return { title, description, openGraph: { title, description, images: product.images.slice(0, 1) } };
 }
 /** Full store access with COMMERCE_SECRET_KEY, for server actions and route handlers. Check who is asking before you use it. */
 export function getAdmin(): Admin {

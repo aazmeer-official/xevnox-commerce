@@ -221,6 +221,113 @@ describe("coupon and checkout", () => {
   });
 });
 
+describe("gift cards and payment", () => {
+  const open = { id: "chk_1", status: "pending", total: 100, amountDue: 60, order: null };
+  const base = {
+    "POST /v1/carts": () => ({ token: "t", cart: cartWith(1) }),
+    "GET /v1/carts/cart_1": () => cartWith(1),
+    "POST /v1/gift-cards/balance": (b: { code: string }) =>
+      b.code.startsWith("GOOD")
+        ? { id: `gft_${b.code}`, hint: b.code.slice(-4), balance: 40 }
+        : { error: { code: "GIFT_CARD_INVALID", message: "This gift card cannot be used" }, status: 400 },
+    "POST /v1/carts/cart_1/quote": (b: { giftCards?: string[] }) => ({ total: 100, amountDue: 100 - 40 * (b.giftCards?.length ?? 0) }),
+  };
+  it("adds checked cards to quote and checkout, never stores a code in the browser, and forgets them after the order", async () => {
+    const bodies: any[] = [];
+    const storage = memoryStorage();
+    const written: string[] = [];
+    const spied = {
+      ...storage,
+      setItem: (k: string, v: string) => {
+        written.push(v);
+        storage.setItem(k, v);
+      },
+    };
+    const t = setup(
+      {
+        ...base,
+        "POST /v1/checkouts": (b) => {
+          bodies.push(b);
+          return { token: "ct", checkout: open };
+        },
+        "POST /v1/checkouts/chk_1/payment": (b) => {
+          bodies.push(b);
+          return { id: "pay_1", status: "pending", action: { type: "instructions", reference: "BT-1", details: [] } };
+        },
+        "POST /v1/checkouts/chk_1/sync": () => ({ ...open, status: "completed", order: { id: "ord_1", number: 7 } }),
+      },
+      spied,
+    );
+    const { result } = renderHook(() => ({ cards: h.useGiftCards(), quote: h.useQuote(), checkout: h.useCheckout() }), {
+      wrapper: t.wrapper,
+    });
+    await act(async () => {
+      await result.current.cards.apply.mutate("wrong");
+    });
+    expect([result.current.cards.applied.codes, result.current.cards.apply.error?.code]).toEqual([[], "GIFT_CARD_INVALID"]);
+    await act(async () => {
+      await result.current.cards.apply.mutate(" GOOD-AAAA ");
+      await result.current.cards.apply.mutate("GOOD-AAAA"); // The same card twice counts once.
+    });
+    await waitFor(() => expect(result.current.quote.quote?.amountDue).toBe(60));
+    act(() => result.current.cards.remove("aaaa"));
+    await waitFor(() => expect(result.current.quote.quote?.amountDue).toBe(100));
+    await act(async () => {
+      await result.current.cards.apply.mutate("GOOD-BBBB");
+    });
+    await act(async () => {
+      await result.current.checkout.create.mutate({ email: "a@b.co" });
+    });
+    expect(bodies[0]).toMatchObject({ giftCards: ["GOOD-BBBB"] });
+    await act(async () => {
+      await result.current.checkout.pay.mutate("jazzcash", { mobileNumber: "03001234567" });
+    });
+    expect(bodies[1]).toEqual({ provider: "jazzcash", details: { mobileNumber: "03001234567" } });
+    expect(result.current.checkout.payment?.action).toMatchObject({ type: "instructions" });
+    expect(result.current.checkout.follow(result.current.checkout.payment!.action)).toBe(false);
+    await act(async () => {
+      await result.current.checkout.verify.mutate();
+    });
+    expect(result.current.checkout.payment).toBeUndefined();
+    expect(result.current.cards.applied).toEqual({ codes: [], ids: [] });
+    expect(written.join()).not.toContain("GOOD");
+  });
+});
+
+describe("orders and reviews", () => {
+  it("refreshes an order after a return and a review list after a review, for guests by link too", async () => {
+    const storage = memoryStorage();
+    storage.setItem("xevnox:test_123:session", JSON.stringify("s"));
+    let returns = 0;
+    const order = () => ({ id: "ord_1", number: 1, returns: Array.from({ length: returns }, () => ({ id: "ret_1" })) });
+    const t = setup(
+      {
+        "GET /v1/customers/me": () => ({ id: "cus_1" }),
+        "GET /v1/orders/mine/ord_1": order,
+        "POST /v1/orders/mine/ord_1/returns": () => {
+          returns++;
+          return { id: "ret_1" };
+        },
+        "GET /v1/orders/track": order,
+        "GET /v1/products/mug/reviews": (_b, call) => ({ items: [], total: call - 1, average: null }),
+        "PUT /v1/products/mug/review": (b) => ({ ...b, status: "approved" }),
+      },
+      storage,
+    );
+    const { result } = renderHook(() => ({ order: h.useOrder("ord_1"), guest: h.useGuestOrder("link"), reviews: h.useReviews("mug") }), {
+      wrapper: t.wrapper,
+    });
+    await waitFor(() => expect(result.current.order.order?.returns).toEqual([]));
+    await waitFor(() => expect(result.current.guest.order?.number).toBe(1));
+    await act(async () => {
+      await result.current.order.requestReturn.mutate({ items: [{ orderItemId: "i", quantity: 1 }], reason: "Too small" });
+      await result.current.reviews.submit.mutate({ rating: 5 });
+    });
+    await waitFor(() => expect(result.current.order.order?.returns).toHaveLength(1));
+    await waitFor(() => expect(result.current.reviews.reviews?.total).toBe(1));
+  });
+});
+
 describe("auth", () => {
   it("does not call the server for guests, loads account data after login and forgets it after logout", async () => {
     const t = setup({

@@ -4,7 +4,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const revalidateTag = vi.hoisted(() => vi.fn());
 vi.mock("next/cache", () => ({ revalidateTag }));
-const { getAdmin, getProduct, getProductOrNotFound, getProducts, productMetadata, TAGS } = await import("@xevnox/commerce-next/server");
+const {
+  getAdmin,
+  getCollection,
+  getCollections,
+  getProduct,
+  getProductOrNotFound,
+  getProducts,
+  getRelatedProducts,
+  getReviews,
+  productMetadata,
+  TAGS,
+} = await import("@xevnox/commerce-next/server");
 const { createWebhookHandler } = await import("@xevnox/commerce-next/webhooks");
 
 const calls: { url: string; init: any }[] = [];
@@ -15,7 +26,10 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (url: URL, init: any) => {
     calls.push({ url: String(url), init });
     return url.pathname.endsWith("/missing")
-      ? Response.json({ error: { code: "PRODUCT_NOT_FOUND", message: "no" } }, { status: 404 })
+      ? Response.json(
+          { error: { code: url.pathname.includes("collections") ? "NOT_FOUND" : "PRODUCT_NOT_FOUND", message: "no" } },
+          { status: 404 },
+        )
       : Response.json({ items: [], total: 0 });
   });
 });
@@ -39,6 +53,17 @@ describe("server helpers", () => {
     expect(await getProduct("missing")).toBeNull();
     await expect(getProductOrNotFound("missing")).rejects.toMatchObject({ digest: expect.stringContaining("404") });
   });
+  it("loads collections, related products and reviews", async () => {
+    expect(await getCollection("missing")).toBeNull();
+    await getCollections();
+    await getRelatedProducts("mug", 3);
+    await getReviews("mug", { limit: 5 });
+    expect(calls.slice(1).map((c) => c.url.replace("http://api.test", ""))).toEqual([
+      "/v1/collections",
+      "/v1/products/mug/related?limit=3",
+      "/v1/products/mug/reviews?limit=5",
+    ]);
+  });
   it("prefers the private API address and names the variable that is missing", async () => {
     vi.stubEnv("COMMERCE_API_URL", "http://internal:4000");
     await getProducts();
@@ -56,6 +81,8 @@ describe("server helpers", () => {
       title: "T",
       openGraph: { images: ["a"] },
     });
+    const seo = productMetadata({ title: "T", seoTitle: "Better", seoDescription: "Short", description: "Long", images: [] } as any);
+    expect(seo).toMatchObject({ title: "Better", description: "Short" });
   });
 });
 

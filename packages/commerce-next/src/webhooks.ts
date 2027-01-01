@@ -5,7 +5,7 @@ import { TAGS } from "./server.js";
 
 /**
  * Route handler that refreshes cached product pages when the store changes.
- * Register a webhook for product.created, product.updated and inventory.updated that points at it.
+ * Register a webhook for product.created, product.updated, product.deleted, inventory.updated and review.approved that points at it.
  */
 export function createWebhookHandler(options: { secret?: string; onEvent?(event: CommerceEvent): void | Promise<void> } = {}) {
   return async (request: Request): Promise<Response> => {
@@ -18,7 +18,8 @@ export function createWebhookHandler(options: { secret?: string; onEvent?(event:
       return Response.json({ error: "Invalid signature" }, { status: 401 });
     }
     // Expire at once: a sold-out product must not be offered from the cache one more time.
-    if (event.type.startsWith("product.") || event.type === "inventory.updated") revalidateTag(TAGS.catalogue, { expire: 0 });
+    if (event.type.startsWith("product.") || event.type === "inventory.updated" || event.type === "review.approved")
+      revalidateTag(TAGS.catalogue, { expire: 0 });
     await options.onEvent?.(event);
     return Response.json({ received: true });
   };
