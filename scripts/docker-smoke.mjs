@@ -195,6 +195,14 @@ async function main() {
       30,
     );
     const secure = (path, ...args) => curl("--cacert", ca, ...args, `https://localhost:${env.HTTPS_PORT}${path}`);
+    // The authority exists a moment before the certificate for "localhost" does. Every try checks the certificate.
+    await until(
+      "HTTPS answers",
+      () =>
+        spawnSync("curl", ["-sf", "--noproxy", "localhost", "-m", "5", "--cacert", ca, `https://localhost:${env.HTTPS_PORT}/health/ready`])
+          .status === 0,
+      30,
+    );
     check("HTTPS works, with the certificate checked", JSON.parse(secure("/health/ready")).status === "ok");
     check(
       "plain HTTP only leads to HTTPS",
