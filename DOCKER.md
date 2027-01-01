@@ -81,9 +81,9 @@ It needs Docker Hub, so it was not run here, and the repository contains no dige
 node scripts/docker-smoke.mjs --https
 ```
 
-It builds the image and uses a project of its own, which it removes at the end. 19 checks, all passed on 1 January 2027:
+It builds the image and uses a project of its own, which it removes at the end. 23 checks, all passed on 1 January 2027:
 
-the image builds; it runs as an ordinary user without settings or tests inside; database, migrations and API start in the right order; the program cannot be changed from inside; a customer buys something and staff confirm the money; simulated payments do not exist; **the API comes back after a crash; the database comes back after a crash and the API finds it again**; both stop cleanly; new containers find the old orders and pictures; HTTPS works with the certificate checked; plain HTTP leads to HTTPS; the proxy's log holds no sessions; monitoring is not public; an invented address does not get around the request limit; a backup is written; it is restored with the same orders; the restored data is consistent; the backup has checksums.
+the image builds; it runs as an ordinary user without settings or tests inside; database, migrations and API start in the right order; the program cannot be changed from inside; an owner has to set up two-step sign-in first; a customer buys something and staff confirm the money; simulated payments do not exist; **the API comes back after a crash; the database comes back after a crash and the API finds it again**; both stop cleanly; new containers find the old orders and pictures; HTTPS works with the certificate checked; plain HTTP leads to HTTPS; the proxy's log holds no sessions; monitoring is not public; an invented address does not get around the request limit; a backup is written; it is restored with the same orders; the restored data is consistent; the backup has checksums; another one is encrypted, restored on trial and replaces the older; the server knows about it; the daily schedule makes one at once.
 
 **What was not possible here:** Docker Hub is blocked by the network settings of the machine where this was made. `node:22-slim`, `postgres:16` and `caddy:2` could not be downloaded, and there were no official images in the test. Stand-ins were used instead:
 

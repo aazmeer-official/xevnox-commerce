@@ -169,11 +169,12 @@ if (checklist) {
     short.set(name, [...(short.get(name) ?? []), f]);
   }
   let proofs = 0;
-  for (const line of checklist.split("\n").filter((l) => /^\| [A-Z]?\d/.test(l))) {
+  for (const line of checklist.split("\n").filter((l) => /^\| [A-Z]?-?\d/.test(l))) {
     const [, id, , status, evidence = ""] = line.split(/(?<!\\)\|/).map((c) => c.trim());
-    if (!/^(completed|partial|missing|external|not applicable)$/.test(status)) problems.push(`checklist ${id}: unknown status "${status}"`);
+    if (!/^(tested|implemented|partial|missing|external|not applicable)$/.test(status))
+      problems.push(`checklist ${id}: unknown status "${status}"`);
     const named = [...evidence.matchAll(/`([^`]+)`(?:: ((?:"[^"]+"(?:, )?)+))?/g)];
-    if (status === "completed" && !named.length) problems.push(`checklist ${id}: completed without evidence`);
+    if ((status === "tested" || status === "implemented") && !named.length) problems.push(`checklist ${id}: ${status} without evidence`);
     for (const [, file, words] of named) {
       const candidates = existsSync(join(root, file)) ? [file] : (short.get(file) ?? []);
       if (candidates.length !== 1) {

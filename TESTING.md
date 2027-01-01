@@ -18,10 +18,10 @@ Measured on 1 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Lin
 
 | Check | Result |
 | --- | --- |
-| Unit and integration tests, 18 files | 343 of 343 passed |
-| Browser journeys with production builds of the shops | 17 of 17 passed |
-| Protections removed on purpose | 62 of 62 noticed |
-| Container test | 19 of 19 passed, with stand-in base images, see [Docker](DOCKER.md#the-test) |
+| Unit and integration tests, 21 files | 391 of 391 passed |
+| Browser journeys with production builds of the shops | 18 of 18 passed |
+| Protections removed on purpose | 71 of 71 noticed |
+| Container test | 23 of 23 passed, with stand-in base images, see [Docker](DOCKER.md#the-test) |
 | CI steps in fresh clones | All passed, except the download of the browser, which was already there |
 | Known vulnerabilities | None |
 | Archive unpacked in an empty folder, installed, built and tested | Passed |
@@ -33,6 +33,9 @@ Measured on 1 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Lin
 | `unit.test.ts` | Prices, discounts, taxes, allowed state changes |
 | `integration.test.ts` | A whole purchase through the SDK, overselling, duplicate webhooks, isolation of stores |
 | `payments.test.ts` | Webhooks, recovery, refunds, bank transfers, reconciliation |
+| `audit.test.ts` | The findings of the second review: starting one payment many times at once, files and orders of others, lost and incomplete answers |
+| `staff-mfa.test.ts` | Two-step sign-in, recovery codes, confirming sensitive changes, a lost phone |
+| `backup.test.ts` | The backup scripts with real encryption, trial restores, changed files, backups that stop |
 | `crash.test.ts` | Real server processes that are killed at the worst moment |
 | `gift-cards.test.ts` | Ledger, several cards per order, many at once, refunds |
 | `providers.test.ts` | JazzCash, Easypaisa, SMTP |
@@ -48,6 +51,7 @@ Measured on 1 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Lin
 | Customer: register, sign in, browse, cart, checkout, pay, track, review, return, refund | `customer.spec.ts` |
 | Gift card: create, activate, spend a part, spend the rest, refuse expired, empty and blocked cards | `gift-cards.spec.ts` |
 | Admin: products, stock, people, promotions, analytics, reports | `admin.spec.ts` |
+| Two-step sign-in: set up, sign in with a code, confirm a change, lose the phone | `admin.spec.ts` |
 | Staff: sign in, do permitted work, be refused the rest, also by direct API requests | `admin.spec.ts` |
 | Payment: start, callback, order, duplicate, reconciliation, refund, reconciliation | `payments.test.ts` |
 | Card payment in every shop: a declined card, a visit to the success page that proves nothing, a good card. With stand-ins for Stripe | `card.spec.ts` |
