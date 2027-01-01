@@ -3,7 +3,12 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 
+/** The project's folder, with a slash at the end. */
+export const root = fileURLToPath(new URL("..", import.meta.url));
+/** npx and pnpm are batch files on Windows, and those only start through a shell. */
+export const shell = process.platform === "win32";
 const MADE = new Set(
   "node_modules dist .next .git .media .demo .load .vitest .docs-check .boundary-check backups test-results playwright-report cache".split(
     " ",
@@ -20,10 +25,10 @@ export async function walk(dir, skip = new Set()) {
   }
   return found;
 }
-/** Paths from the root. `fromGit` says whether private files in the list would be published. */
-export async function projectFiles(root) {
+/** Paths from the root, with "/" on every system. `fromGit` says whether private files in the list would be published. */
+export async function projectFiles() {
   const fromGit = existsSync(join(root, ".git"));
-  if (!fromGit) return { fromGit, files: (await walk(root, MADE)).map((f) => relative(root, f)) };
+  if (!fromGit) return { fromGit, files: (await walk(root, MADE)).map((f) => relative(root, f).replaceAll("\\", "/")) };
   const list = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: root, encoding: "utf8" });
   return { fromGit, files: list.split("\0").filter((f) => f && existsSync(join(root, f))) };
 }

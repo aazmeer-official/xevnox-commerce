@@ -2,8 +2,8 @@
 // break the build of a Next.js shop. Whether anything secret is in the files that browsers download is checked by check-secrets.mjs.
 import { spawnSync } from "node:child_process";
 import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { root, shell } from "./files.mjs";
 
-const root = new URL("..", import.meta.url).pathname;
 const shop = `${root}examples/nextjs-store`;
 const copy = `${root}examples/.boundary-check`;
 const env = {
@@ -12,12 +12,12 @@ const env = {
   NEXT_PUBLIC_COMMERCE_PUBLIC_KEY: "pk_only_for_building",
 };
 const build = () => {
-  const { status, stdout, stderr } = spawnSync("npx", ["next", "build"], { cwd: copy, env, encoding: "utf8" });
+  const { status, stdout, stderr } = spawnSync("npx", ["next", "build"], { cwd: copy, env, shell, encoding: "utf8" });
   return { works: status === 0, output: stdout + stderr };
 };
 await rm(copy, { recursive: true, force: true });
 try {
-  await cp(shop, copy, { recursive: true, verbatimSymlinks: true, filter: (src) => !/\/(\.next|\.env\.local)(\/|$)/.test(src) });
+  await cp(shop, copy, { recursive: true, verbatimSymlinks: true, filter: (src) => !/[\\/](\.next|\.env\.local)([\\/]|$)/.test(src) });
   const before = build();
   if (!before.works) throw new Error(`The shop does not build even without the forbidden import:\n${before.output.slice(-2000)}`);
   for (const entry of ["server", "webhooks"]) {

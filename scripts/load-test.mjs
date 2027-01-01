@@ -7,8 +7,8 @@ import { Agent, request } from "node:http";
 import { cpus, totalmem } from "node:os";
 import { performance } from "node:perf_hooks";
 import { checkIntegrity, createAdminUser, createPool, createStore, migrate } from "@xevnox/commerce-server";
+import { root } from "./files.mjs";
 
-const root = new URL("..", import.meta.url).pathname;
 const url = process.env.LOAD_DATABASE_URL ?? "postgres://xev:xev@127.0.0.1:5432/xevnox_load";
 if (!new URL(url).pathname.includes("load")) throw new Error('The name of the database must contain "load", because it is emptied');
 const SECONDS = Number(process.argv[2] ?? 15);

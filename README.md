@@ -71,7 +71,7 @@ Catalogue with variants, collections, search and reviews. Guest and customer car
 
 | Command | Does |
 | --- | --- |
-| `pnpm dev` | Builds and starts the server with development settings from `.env` |
+| `pnpm dev` | Builds, brings the database up to date, and starts the server with simulated payments |
 | `pnpm test` | Unit and integration tests. **Empties** the database in `TEST_DATABASE_URL` (default `xevnox_test` on this machine) |
 | `pnpm test:e2e` | Sets up the demo, builds the stores, runs the browser tests |
 | `pnpm check` | Lint, formatting, types, documentation, package contents, secrets |

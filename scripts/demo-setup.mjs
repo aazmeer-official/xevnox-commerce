@@ -2,6 +2,7 @@
 // Run it again to start over: the demo database is wiped every time.
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { createCommerce, memoryStorage } from "@xevnox/commerce";
 import { createAdmin } from "@xevnox/commerce/admin";
 import { buildApp, createAdminUser, createPool, createStore, diskStorage, migrate } from "@xevnox/commerce-server";
@@ -28,7 +29,7 @@ const { app } = await buildApp({
   allowPrivateWebhooks: true,
   enableMock: true, // The sample orders are paid with the simulated provider, like everything in the demo.
   rateLimitMax: 10_000,
-  storage: diskStorage({ dir: path(media).pathname, publicUrl: api }),
+  storage: diskStorage({ dir: fileURLToPath(path(media)), publicUrl: api }),
 });
 const local = await app.listen({ port: 0, host: "127.0.0.1" });
 

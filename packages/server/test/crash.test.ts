@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { connect, createServer, type Server, type Socket } from "node:net";
+import { fileURLToPath } from "node:url";
 import { createCommerce, memoryStorage } from "@xevnox/commerce";
 import { createAdmin } from "@xevnox/commerce/admin";
 import { checkIntegrity, createStore, migrate } from "@xevnox/commerce-server";
@@ -20,7 +21,7 @@ let shippingMethodId: string;
 let n = 0;
 
 async function start(database = DATABASE) {
-  const child = spawn(process.execPath, [new URL("./fixtures/server.mjs", import.meta.url).pathname], {
+  const child = spawn(process.execPath, [fileURLToPath(new URL("./fixtures/server.mjs", import.meta.url))], {
     env: { ...process.env, NODE_ENV: "test", DATABASE_URL: database, STRIPE_PORT: String(stripe.port) },
     stdio: ["ignore", "pipe", "pipe"],
   });

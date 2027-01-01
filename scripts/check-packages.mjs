@@ -5,10 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { publint } from "publint";
 import { formatMessage } from "publint/utils";
+import { root, shell } from "./files.mjs";
 
-const root = new URL("..", import.meta.url).pathname;
 const dir = await mkdtemp(join(tmpdir(), "xevnox-pack-"));
-const run = (command, args, cwd = root) => execFileSync(command, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+const run = (command, args, cwd = root) =>
+  execFileSync(command, args, { cwd, shell, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 try {
   const dependencies = {};
   for (const name of await readdir(`${root}packages`)) {

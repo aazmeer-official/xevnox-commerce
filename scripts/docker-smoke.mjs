@@ -6,8 +6,8 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { root } from "./files.mjs";
 
-const root = new URL("..", import.meta.url).pathname;
 const [HTTPS, KEEP] = [process.argv.includes("--https"), process.argv.includes("--keep")];
 const backups = await mkdtemp(join(tmpdir(), "xevnox-smoke-"));
 const env = {

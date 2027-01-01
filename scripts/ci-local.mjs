@@ -6,8 +6,8 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { root } from "./files.mjs";
 
-const root = new URL("..", import.meta.url).pathname;
 const args = process.argv.slice(2);
 const skip = args.flatMap((a, i) => (a === "--skip" ? [args[i + 1]] : []));
 const wanted = args.filter((a, i) => a !== "--skip" && args[i - 1] !== "--skip");

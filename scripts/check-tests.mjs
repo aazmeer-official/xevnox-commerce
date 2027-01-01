@@ -3,8 +3,9 @@
 // Usage: pnpm build && node scripts/check-tests.mjs [part of a name ...]      It needs the same test database as `pnpm test`.
 import { spawnSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { root, shell } from "./files.mjs";
 
-const root = new URL("..", import.meta.url).pathname;
 const SERVER = "packages/server/dist/";
 /** [what is switched off, file, text in that file, replacement, test files] */
 const CHANGES = [
@@ -298,6 +299,7 @@ const used = [...new Set(chosen.flatMap(([, , , , tests]) => tests))];
 const passes = (tests) =>
   spawnSync("pnpm", ["exec", "vitest", "run", "--bail", "1", ...tests.map((t) => `packages/server/test/${t}.test.ts`)], {
     cwd: root,
+    shell,
     env: { ...process.env, NODE_ENV: "test" },
     timeout: 300_000,
   }).status === 0;
@@ -312,7 +314,7 @@ let path;
 const restore = () => original !== undefined && writeFile(path, original);
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => void Promise.resolve(restore()).then(() => process.exit(1)));
 for (const [what, file, find, replace, tests] of chosen) {
-  path = new URL(SERVER + file, `file://${root}`).pathname;
+  path = join(root, SERVER, file);
   original = await readFile(path, "utf8");
   const count = original.split(find).length - 1;
   if (count !== 1) {

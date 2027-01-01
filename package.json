@@ -7,10 +7,10 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "pnpm --filter './packages/*' run build",
-    "build:examples": "pnpm --filter './examples/*' run build",
+    "build": "pnpm --filter \"./packages/*\" run build",
+    "build:examples": "pnpm --filter \"./examples/*\" run build",
     "start": "node packages/server/dist/cli.js serve",
-    "dev": "pnpm build && NODE_ENV=development node packages/server/dist/cli.js serve",
+    "dev": "pnpm build && node packages/server/dist/cli.js dev",
     "db:migrate": "node packages/server/dist/cli.js migrate",
     "db:seed": "node packages/server/dist/cli.js seed",
     "demo:setup": "pnpm build && node scripts/demo-setup.mjs",
@@ -19,7 +19,7 @@
     "docs:build": "pnpm --dir docs build",
     "test": "pnpm build && vitest run",
     "test:unit": "vitest run packages/server/test/unit.test.ts packages/commerce-next packages/commerce-react",
-    "test:integration": "vitest run packages/server packages/commerce-stripe --exclude '**/unit.test.ts'",
+    "test:integration": "vitest run packages/server packages/commerce-stripe --exclude \"**/unit.test.ts\"",
     "test:e2e": "pnpm demo:setup && pnpm build:examples && playwright test",
     "lint": "biome check .",
     "format": "biome check --write .",

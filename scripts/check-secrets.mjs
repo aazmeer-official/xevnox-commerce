@@ -3,9 +3,8 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
-import { projectFiles, walk } from "./files.mjs";
+import { projectFiles, root, walk } from "./files.mjs";
 
-const root = new URL("..", import.meta.url).pathname;
 const KINDS = {
   "a live Stripe key": /\b[rs]k_live_[A-Za-z0-9]{10,}/,
   "a Stripe test key": /\b[rs]k_test_[A-Za-z0-9]{24,}/,
@@ -21,7 +20,7 @@ const ALLOWED = new Map([["packages/server/test/fixtures/phase3.sql", "a throwaw
 const PRIVATE_FILE = /^(\.env(\..+)?|credentials\.json|id_(rsa|ed25519)|.+\.(pem|key|p12|pfx))$/;
 
 const problems = [];
-const { files, fromGit } = await projectFiles(root);
+const { files, fromGit } = await projectFiles();
 for (const file of files) {
   if (PRIVATE_FILE.test(basename(file)) && basename(file) !== ".env.example") {
     // Outside git these files are normal on a developer's machine. Inside git they would be published.

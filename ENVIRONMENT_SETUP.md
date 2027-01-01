@@ -53,6 +53,14 @@ node packages/server/dist/cli.js doctor
 
 After the release, an empty folder will be enough: `npm install @xevnox/commerce-server && npx xevnox init && npx xevnox dev`.
 
+## Windows
+
+The server, the shops and the demo use nothing that Windows lacks, and work in folders with spaces in the name. They were only run on Linux so far. Three things are different:
+
+- In PowerShell, a variable is set before the command: `$env:ADMIN_PASSWORD='at least 12 characters'; node packages/server/dist/cli.js create-admin you@example.com`.
+- `createdb` and `psql` are in the `bin` folder of PostgreSQL. The program pgAdmin, which comes with it, can create the user and the databases as well.
+- `pnpm ci:local` and the container test need Linux, for example WSL.
+
 ## The xevnox command
 
 | Command | Does |

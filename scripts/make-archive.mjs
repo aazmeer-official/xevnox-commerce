@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
+import { root } from "./files.mjs";
 
-const root = new URL("..", import.meta.url).pathname;
 const target = resolve(process.argv[2] ?? `${root}XEVNOX-FINAL-PRODUCTION.zip`);
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1e8 });
 const changed = git("status", "--porcelain");
