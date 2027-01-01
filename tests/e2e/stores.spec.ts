@@ -122,6 +122,7 @@ test.describe("Kilohertz, the React store", () => {
     await page.goto(linkIn(await email(mail, /Reset your/), "reset-password"));
     await page.getByLabel("New password").fill("the-second-password");
     await page.getByRole("button", { name: "Change password" }).click();
+    await expect(page.getByRole("heading", { name: "Password changed" })).toBeVisible();
     await page.getByRole("link", { name: "Sign in" }).last().click();
     const signIn = page.locator("form", { hasText: "Sign in" }).first();
     await fill(signIn, { Email: mail, Password: "the-second-password" });

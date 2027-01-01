@@ -6,7 +6,18 @@ const lahore = { "Full name": "Sana Tariq", "Street and house number": "12 Mall 
 
 test("customer journey: register, browse, pay, track, review, return, refund", async ({ page, browser }) => {
   test.setTimeout(120_000);
-  const mail = `buyer-${unique()}@example.com`;
+  const id = unique();
+  const mail = `buyer-${id}@example.com`;
+  const staff = await staffPage(browser, "taana");
+  /** Pieces of all sizes, as the dashboard shows them. Nothing may still be reserved. */
+  const stock = async () => {
+    await menu(staff, "Products");
+    await staff.getByRole("link", { name: "Ajrak kurta", exact: true }).click();
+    const sizes = staff.getByText(/Change stock \(now \d+, 0 reserved\)/);
+    await expect(sizes).toHaveCount(3);
+    return (await sizes.allTextContents()).reduce((n, text) => n + Number(text.match(/now (\d+)/)![1]), 0);
+  };
+  const before = await stock();
 
   await test.step("browse and fill the bag as a guest", async () => {
     await page.goto(TAANA);
@@ -73,7 +84,6 @@ test("customer journey: register, browse, pay, track, review, return, refund", a
     await expect(order).toContainText("2 x Ajrak kurta - M");
   });
 
-  const staff = await staffPage(browser, "taana");
   await test.step("staff ship the order and give part of the money back", async () => {
     await menu(staff, "Orders");
     await staff.getByRole("link", { name: `#${number}` }).click();
@@ -85,9 +95,7 @@ test("customer journey: register, browse, pay, track, review, return, refund", a
     await expect(staff.getByText("partially refunded")).toBeVisible();
     await staff.getByRole("button", { name: "Mark delivered" }).click();
     await expect(staff.getByText("delivered, TCS, TCS-778")).toBeVisible();
-    await menu(staff, "Products");
-    await staff.getByRole("link", { name: "Ajrak kurta", exact: true }).click();
-    await expect(staff.getByLabel(/Change stock \(now 7, 0 reserved\)/)).toBeVisible();
+    expect(await stock()).toBe(before - 2);
     await menu(staff, "Activity");
     await expect(staff.getByRole("cell", { name: "refund.requested" }).first()).toBeVisible();
   });
@@ -104,10 +112,10 @@ test("customer journey: register, browse, pay, track, review, return, refund", a
   await test.step("the customer writes a review and sends one piece back", async () => {
     await page.goto(`${TAANA}/shop/ajrak-kurta`);
     await page.getByText("Write a review").click();
-    await page.getByLabel("In a few words").fill("Wears like paper");
+    await page.getByLabel("In a few words").fill(`Wears like paper ${id}`);
     await page.getByRole("button", { name: "Publish review" }).click();
     await expect(page.getByText("Your review is online.")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Wears like paper" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: `Wears like paper ${id}` })).toBeVisible();
 
     await page.getByRole("link", { name: "Account" }).click();
     await page.getByRole("link", { name: `Order #${number}` }).click();
@@ -134,9 +142,7 @@ test("customer journey: register, browse, pay, track, review, return, refund", a
     await expect(staff.getByLabel(/^Refund/)).toHaveValue("8283.60");
     await staff.getByRole("button", { name: "Refund", exact: true }).click();
     await expect(staff.locator("dd").filter({ hasText: "refunded" })).toBeVisible();
-    await menu(staff, "Products");
-    await staff.getByRole("link", { name: "Ajrak kurta", exact: true }).click();
-    await expect(staff.getByLabel(/Change stock \(now 8, 0 reserved\)/)).toBeVisible();
+    expect(await stock()).toBe(before - 1);
     await staff.context().close();
     await page.reload();
     await expect(page.getByRole("heading", { name: "Refunded" })).toBeVisible();

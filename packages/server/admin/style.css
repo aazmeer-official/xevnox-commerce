@@ -436,6 +436,13 @@ summary {
   main {
     padding: 12px;
   }
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Long terms such as "Shipping (Standard, 3 to 5 days)" wrap, so that amounts stay inside the panel. */
+  dl {
+    grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  }
   form > label,
   form > .field {
     flex: 1 1 100%;

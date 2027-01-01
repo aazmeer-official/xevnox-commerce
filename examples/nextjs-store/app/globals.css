@@ -58,8 +58,10 @@ main {
 }
 header.site {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
+  gap: 0.5rem 2rem;
   padding-block: 1.1rem;
 }
 .mark {
@@ -75,6 +77,7 @@ header.site nav {
 }
 header.site nav a {
   text-decoration: none;
+  white-space: nowrap;
 }
 header.site nav a:hover {
   text-decoration: underline;

@@ -447,16 +447,34 @@ summary {
   header {
     position: static;
     height: auto;
-    gap: 0.8rem;
-    padding: 1rem 1.25rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.7rem 1rem;
+    padding: 0.9rem 1.25rem 0.6rem;
   }
+  header .cart {
+    grid-area: 1 / 2;
+    gap: 0.6rem;
+    padding: 0.45rem 0.9rem;
+  }
+  header search,
+  .note {
+    grid-column: 1 / -1;
+  }
+  /* One line that scrolls sideways. Wrapped links would push the products off the screen. */
   header nav {
     display: flex;
-    flex-wrap: wrap;
     gap: 0 1.2rem;
+    overflow-x: auto;
+    white-space: nowrap;
   }
   header nav a {
     gap: 0.4rem;
+    flex: none;
+  }
+  header nav + nav {
+    overflow: visible;
   }
   .note {
     margin: 0;
