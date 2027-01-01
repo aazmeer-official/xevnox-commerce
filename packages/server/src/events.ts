@@ -6,6 +6,7 @@ import { BlockList, isIP, type LookupFunction } from "node:net";
 import { audit, many, newId, newToken, one, type Pool, type Q, tx } from "./db.js";
 import { alertStore } from "./email.js";
 import { fail } from "./errors.js";
+import type { Permission } from "./staff.js";
 
 export const EVENT_TYPES = [
   "order.created",
@@ -44,6 +45,21 @@ export const EVENT_TYPES = [
   "review.approved",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
+const READS: Record<string, Permission> = {
+  order: "orders:read",
+  checkout: "orders:read",
+  return: "orders:read",
+  payment: "payments:read",
+  gift_card: "gift_cards:read",
+  cart: "customers:read",
+  customer: "customers:read",
+  review: "reviews:write",
+  product: "catalog:read",
+  inventory: "catalog:read",
+  coupon: "catalog:read",
+};
+/** What somebody must be allowed to read before they can have this event sent to an address of their choice. */
+export const eventPermission = (type: string): Permission => READS[type.split(".")[0]!]!;
 /** Changes only when a payload changes in a way that could break a receiver. Sent with every event. */
 export const EVENT_VERSION = "2027-01-01";
 export interface CommerceEvent {
@@ -193,6 +209,7 @@ for (const [net, bits] of [
   ["172.16.0.0", 12],
   ["192.0.0.0", 24],
   ["192.0.2.0", 24],
+  ["192.88.99.0", 24],
   ["192.168.0.0", 16],
   ["198.18.0.0", 15],
   ["198.51.100.0", 24],
@@ -201,20 +218,18 @@ for (const [net, bits] of [
   ["240.0.0.0", 4],
 ] as const)
   blocked4.addSubnet(net, bits, "ipv4");
+// The public internet is 2000::/3. Inside it, these are reserved or carry an IPv4 address that could be a private one.
+const public6 = new BlockList();
+public6.addSubnet("2000::", 3, "ipv6");
 for (const [net, bits] of [
-  ["::", 96],
-  ["::ffff:0:0", 96],
-  ["64:ff9b::", 96],
-  ["100::", 64],
+  ["2001::", 23],
   ["2001:db8::", 32],
   ["2002::", 16],
-  ["fc00::", 7],
-  ["fe80::", 10],
-  ["ff00::", 8],
+  ["3fff::", 20],
 ] as const)
   blocked6.addSubnet(net, bits, "ipv6");
 export const isPublicAddress = (ip: string): boolean =>
-  isIP(ip) === 4 ? !blocked4.check(ip, "ipv4") : isIP(ip) === 6 && !blocked6.check(ip, "ipv6");
+  isIP(ip) === 4 ? !blocked4.check(ip, "ipv4") : isIP(ip) === 6 && public6.check(ip, "ipv6") && !blocked6.check(ip, "ipv6");
 
 /** Checks the address the socket will really use, so a DNS name cannot be switched to an internal host after validation. */
 const publicLookup: LookupFunction = (hostname, options, callback) => {

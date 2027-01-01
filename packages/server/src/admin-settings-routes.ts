@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Authorize } from "./admin-routes.js";
+import type { Actor, Authorize } from "./admin-routes.js";
 import { timezone } from "./analytics.js";
 import { audit, createApiKey, many, newId, one, type Q, tx } from "./db.js";
 import { alertStore } from "./email.js";
@@ -313,22 +313,35 @@ export function adminSettingsRoutes({ app, pool, payments, plugins, allowPrivate
     const { s } = await authorize(req, "webhooks:write");
     return { endpoints: await events.listEndpoints(pool, s), eventTypes: events.EVENT_TYPES, version: events.EVENT_VERSION };
   });
+  const mayReceive = (who: Actor, list: readonly string[]) => staff.assertCovers(who.permissions, list.map(events.eventPermission));
+  /** Moving a webhook to another address, or getting its secret, needs the same rights as setting it up. */
+  const mayTakeOver = async (who: Actor, id: string) => {
+    const w = await one(pool, "SELECT events FROM webhook_endpoints WHERE store_id=$1 AND id=$2", [who.s, id]);
+    mayReceive(who, (w ?? fail("NOT_FOUND", "Webhook not found")).events);
+  };
   app.post("/v1/admin/webhooks", async (req) => {
-    const { s, actor } = await authorize(req, "webhooks:write");
+    const who = await authorize(req, "webhooks:write");
+    const { s, actor } = who;
     const b = z.object({ url, events: types }).strict().parse(req.body);
+    mayReceive(who, b.events);
     const endpoint = await events.createEndpoint(pool, s, b.url, b.events, allowPrivateWebhooks);
     await audit(pool, s, actor, "webhook.created", endpoint.id, { url: b.url, events: b.events });
     return endpoint;
   });
   app.patch("/v1/admin/webhooks/:id", async (req) => {
-    const { s, actor } = await authorize(req, "webhooks:write");
+    const who = await authorize(req, "webhooks:write");
+    const { s, actor } = who;
     const b = z.object({ active: z.boolean(), url, events: types }).partial().strict().parse(req.body);
+    if (b.url) await mayTakeOver(who, param(req, "id"));
+    if (b.events) mayReceive(who, b.events);
     await events.updateEndpoint(pool, s, param(req, "id"), b, allowPrivateWebhooks);
     await audit(pool, s, actor, "webhook.updated", param(req, "id"), b);
     return { ok: true };
   });
   app.post("/v1/admin/webhooks/:id/rotate-secret", async (req) => {
-    const { s, actor } = await authorize(req, "webhooks:write");
+    const who = await authorize(req, "webhooks:write");
+    const { s, actor } = who;
+    await mayTakeOver(who, param(req, "id"));
     const result = await events.rotateSecret(pool, s, param(req, "id"));
     await audit(pool, s, actor, "webhook.secret_rotated", param(req, "id"));
     return result;
@@ -406,11 +419,13 @@ export function adminSettingsRoutes({ app, pool, payments, plugins, allowPrivate
     );
   });
   app.post("/v1/admin/api-keys", async (req) => {
-    const { s, actor } = await authorize(req, "keys:write");
+    const { s, actor, permissions } = await authorize(req, "keys:write");
     const b = z
       .object({ kind: z.enum(["public", "secret"]), name: z.string().min(1).max(100) })
       .strict()
       .parse(req.body);
+    // A server key can do almost everything, so only somebody who can do the same may create one.
+    if (b.kind === "secret") staff.assertCovers(permissions, staff.PERMISSIONS.secret_key);
     const key = await createApiKey(pool, s, b.kind, b.name);
     await audit(pool, s, actor, "api_key.created", key.id, b);
     return key;

@@ -229,16 +229,24 @@ export async function transferStock(
     return levels(c, storeId, input.variantId);
   });
 }
-export const levels = (q: Q, storeId: string, variantId: string) =>
-  many(
+async function requireVariant(q: Q, storeId: string, variantId: string) {
+  if (!(await one(q, "SELECT 1 FROM variants WHERE store_id=$1 AND id=$2", [storeId, variantId])))
+    fail("INVALID_PRODUCT_VARIANT", "Variant not found");
+}
+export async function levels(q: Q, storeId: string, variantId: string) {
+  await requireVariant(q, storeId, variantId);
+  return many(
     q,
     `SELECT l.id AS "locationId", l.name, COALESCE(s.on_hand,0) AS "onHand" FROM locations l LEFT JOIN stock_levels s ON s.location_id=l.id AND s.variant_id=$2 WHERE l.store_id=$1 ORDER BY l.priority, l.name`,
     [storeId, variantId],
   );
-export const movements = (q: Q, storeId: string, variantId: string, limit: number, offset: number) =>
-  many(
+}
+export async function movements(q: Q, storeId: string, variantId: string, limit: number, offset: number) {
+  await requireVariant(q, storeId, variantId);
+  return many(
     q,
     `SELECT t.delta, t.reason, t.reference, l.name AS location, t.created_at AS "createdAt" FROM inventory_transactions t LEFT JOIN locations l ON l.id=t.location_id
     WHERE t.store_id=$1 AND t.variant_id=$2 ORDER BY t.id DESC LIMIT $3 OFFSET $4`,
     [storeId, variantId, limit, offset],
   );
+}

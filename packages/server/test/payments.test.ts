@@ -76,7 +76,7 @@ describe("incoming webhooks", () => {
     expect((await stripe.send(env.url, e)).status).toBe(200);
     const { buildApp } = await import("@xevnox/commerce-server");
     // A new process knows nothing but the database.
-    const next = await buildApp({ pool, rateLimitMax: 10_000, providers: [adapter()] });
+    const next = await buildApp({ pool, rateLimitMax: 10_000, strictRateLimitMax: 10_000, providers: [adapter()] });
     const url = await next.app.listen({ port: 0, host: "127.0.0.1" });
     const calls = stripe.state.calls.retrieveIntent;
     expect((await stripe.send(url, e)).status).toBe(200);

@@ -16,7 +16,7 @@ import { MockProvider, type PaymentProvider } from "./providers.js";
 import { Reconciliation } from "./reconciliation.js";
 import { header, param, type RouteContext } from "./routes.js";
 import { Shipping } from "./shipping.js";
-import { mediaType, type StorageProvider } from "./storage.js";
+import { isImageKey, mediaType, type StorageProvider } from "./storage.js";
 import { storefrontRoutes } from "./storefront-routes.js";
 import { createWorker } from "./worker.js";
 
@@ -32,8 +32,10 @@ export interface AppOptions {
   /** Only accepted when NODE_ENV is explicitly "development" or "test": anyone holding a checkout token could mark it paid. */
   enableMock?: boolean;
   corsOrigins?: string[];
-  /** Requests per minute per client IP, in this process. */
+  /** Requests per minute per client IP, in this process. Default 300. */
   rateLimitMax?: number;
+  /** The same for signing in, registering, password resets, gift card codes and downloads. Default 20, and never more than rateLimitMax. */
+  strictRateLimitMax?: number;
   /** Set when running behind a proxy, otherwise every visitor shares the proxy's IP and one rate limit. */
   trustProxy?: boolean | number | string;
   /** Lets webhooks reach http and private addresses. Development and tests only. */
@@ -47,18 +49,9 @@ export interface AppOptions {
 
 /** Trusts exactly n proxies in front of the server. */
 const trustHops = (n: number) => (_address: string, hop: number) => hop < n;
-const SECRET_HEADERS = [
-  "authorization",
-  "x-api-key",
-  "x-customer-token",
-  "x-cart-token",
-  "x-checkout-token",
-  "x-order-token",
-  "x-admin-token",
-  "idempotency-key",
-  "stripe-signature",
-  "cookie",
-];
+/** An answer to a request with one of these belongs to one person. */
+const PERSONAL_HEADERS = ["x-admin-token", "x-customer-token", "x-cart-token", "x-checkout-token", "x-order-token"];
+const SECRET_HEADERS = ["authorization", "x-api-key", ...PERSONAL_HEADERS, "idempotency-key", "stripe-signature", "cookie"];
 
 export async function buildApp(o: AppOptions) {
   const { pool } = o;
@@ -147,22 +140,21 @@ export async function buildApp(o: AppOptions) {
   app.addHook("preClose", async () => {
     closing = true;
   });
-  app.addHook("onSend", async (_req, reply) => {
+  app.addHook("onSend", async (req, reply) => {
     if (closing) reply.header("connection", "close");
+    // A cache in front of the API, such as a CDN, must never give the answer for one person to somebody else.
+    if (!reply.hasHeader("cache-control") && (req.url.startsWith("/v1/admin") || PERSONAL_HEADERS.some((h) => req.headers[h])))
+      reply.header("cache-control", "private, no-store");
   });
 
   // Keep the exact bytes: webhook signatures are computed over the raw body.
   const fromProvider = (url: string) => url.startsWith("/webhooks/") || url.startsWith("/payments/");
+  // Fastify's own parser refuses "__proto__" and "constructor.prototype", however they are written.
+  const parseJson = app.getDefaultJsonParser("error", "error");
   app.addContentTypeParser("application/json", { parseAs: "buffer" }, (req, body, done) => {
     (req as unknown as { rawBody: Buffer }).rawBody = body as Buffer;
     if (fromProvider(req.url) || !body.length) return done(null, undefined);
-    try {
-      const text = body.toString();
-      if (text.includes('"__proto__"')) throw new Error("not allowed");
-      done(null, JSON.parse(text));
-    } catch {
-      done(new CommerceError("VALIDATION_ERROR", "Invalid JSON"));
-    }
+    parseJson(req, body.toString(), (e, value) => done(e && new CommerceError("VALIDATION_ERROR", "Invalid JSON"), value));
   });
   app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "buffer" }, (req, body, done) => {
     if (!fromProvider(req.url)) return done(new CommerceError("VALIDATION_ERROR", "Send JSON"));
@@ -225,7 +217,8 @@ export async function buildApp(o: AppOptions) {
   if (plugins.storage?.read) {
     app.get("/media/:key", open, async (req, reply) => {
       const key = param(req, "key");
-      const body = (await plugins.storage!.read!(key)) ?? fail("NOT_FOUND", "Image not found");
+      // Only names that storeImage() gives. A storage provider may keep sold files in the same place.
+      const body = (isImageKey(key) && (await plugins.storage!.read!(key))) || fail("NOT_FOUND", "Image not found");
       // Storefronts run on other origins and must be able to show these images.
       return reply
         .type(mediaType(key))
@@ -246,7 +239,7 @@ export async function buildApp(o: AppOptions) {
     log,
     allowPrivateWebhooks: o.allowPrivateWebhooks ?? false,
     strict: {
-      config: { rateLimit: { max: Math.min(o.rateLimitMax === undefined ? 20 : o.rateLimitMax, 10_000), timeWindow: "1 minute" } },
+      config: { rateLimit: { max: Math.min(o.strictRateLimitMax ?? 20, o.rateLimitMax ?? 300), timeWindow: "1 minute" } },
     },
     async auth(req) {
       const row = await one(

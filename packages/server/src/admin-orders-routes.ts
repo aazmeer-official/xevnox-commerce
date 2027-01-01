@@ -8,7 +8,7 @@ import { invoiceHtml } from "./invoice.js";
 import * as orders from "./orders.js";
 import * as payment from "./payments.js";
 import * as reconciliationLog from "./reconciliation.js";
-import { report, reportList, reportQuery, toCsv } from "./reports.js";
+import { assertMayRead, report, reportList, reportQuery, toCsv } from "./reports.js";
 import * as returns from "./returns.js";
 import { page, param, type RouteContext, sendHtml } from "./routes.js";
 
@@ -357,11 +357,12 @@ export function adminOrderRoutes({ app, pool, payments, reconciliation }: RouteC
     return analytics(pool, s, analyticsQuery.parse(req.query));
   });
   app.get("/v1/admin/reports", async (req) => {
-    await authorize(req, "analytics:read");
-    return reportList();
+    const { permissions } = await authorize(req, "analytics:read");
+    return reportList(permissions);
   });
   app.get("/v1/admin/reports/:name", async (req, reply) => {
-    const { s } = await authorize(req, "analytics:read");
+    const { s, permissions } = await authorize(req, "analytics:read");
+    assertMayRead(param(req, "name"), permissions);
     const q = reportQuery.parse(req.query);
     const data = await report(pool, s, param(req, "name"), q);
     if (q.format === "json") return data;

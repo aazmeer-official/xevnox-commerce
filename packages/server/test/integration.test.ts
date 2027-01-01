@@ -47,6 +47,7 @@ beforeAll(async () => {
     pool,
     enableMock: true,
     rateLimitMax: 10_000,
+    strictRateLimitMax: 10_000,
     providers: [stripeProvider({ secretKey: "sk_test_x", webhookSecret: stripe.webhookSecret, client: stripe.client })],
   });
   url = await server.app.listen({ port: 0, host: "127.0.0.1" });

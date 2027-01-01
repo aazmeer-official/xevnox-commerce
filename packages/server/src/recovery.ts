@@ -1,7 +1,7 @@
-import { hashPassword } from "./customers.js";
 import { audit, newToken, one, type Pool, type Q, sha256, tx } from "./db.js";
 import { enqueue } from "./email.js";
 import { fail } from "./errors.js";
+import { hashPassword } from "./passwords.js";
 
 export async function issueToken(q: Q, storeId: string, customerId: string, email: string, kind: "reset" | "verify") {
   const token = newToken();

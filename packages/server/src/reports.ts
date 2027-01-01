@@ -3,6 +3,7 @@ import { analyticsQuery, dateRange, ORDER_REFUNDS, within } from "./analytics.js
 import { many, type Q } from "./db.js";
 import { fail } from "./errors.js";
 import { minorDigits } from "./money.js";
+import type { Permission } from "./staff.js";
 
 /** kind "money" is an amount in minor units. In CSV it becomes a normal decimal number, so a spreadsheet can add it up. */
 interface Column {
@@ -11,8 +12,11 @@ interface Column {
   kind?: "money";
 }
 interface Report {
-  title: string /** false when the report shows the situation of this moment instead of a period. */;
+  title: string;
+  /** false when the report shows the situation of this moment instead of a period. */
   dated: boolean;
+  /** Needed in addition to analytics:read, when the report names people or single payments. */
+  needs?: Permission;
   columns: Column[];
   sql: string;
 }
@@ -44,6 +48,7 @@ const REPORTS = {
   orders: {
     title: "Orders",
     dated: true,
+    needs: "orders:read",
     columns: [
       text("number", "Order"),
       text("placed", "Placed"),
@@ -95,6 +100,7 @@ const REPORTS = {
   customers: {
     title: "Customers",
     dated: true,
+    needs: "customers:read",
     columns: [
       text("email", "Email"),
       text("account", "Has account"),
@@ -112,6 +118,7 @@ const REPORTS = {
   payments: {
     title: "Payments",
     dated: true,
+    needs: "payments:read",
     columns: [
       text("date", "Date"),
       text("method", "Method"),
@@ -129,6 +136,7 @@ const REPORTS = {
   refunds: {
     title: "Refunds",
     dated: true,
+    needs: "payments:read",
     columns: [
       text("date", "Date"),
       text("order", "Order"),
@@ -159,6 +167,7 @@ const REPORTS = {
   shipments: {
     title: "Shipments",
     dated: true,
+    needs: "orders:read",
     columns: [
       text("order", "Order"),
       text("carrier", "Carrier"),
@@ -191,6 +200,7 @@ const REPORTS = {
   returns: {
     title: "Returns",
     dated: true,
+    needs: "orders:read",
     columns: [
       text("number", "Return"),
       text("date", "Requested"),
@@ -227,6 +237,7 @@ const REPORTS = {
   "gift-cards": {
     title: "Gift cards",
     dated: false,
+    needs: "gift_cards:read",
     columns: [
       text("card", "Card ending"),
       text("source", "Origin"),
@@ -243,6 +254,7 @@ const REPORTS = {
   reconciliation: {
     title: "Payment differences",
     dated: true,
+    needs: "payments:read",
     columns: [
       text("date", "Found"),
       text("provider", "Provider"),
@@ -261,7 +273,18 @@ const REPORTS = {
 } as const satisfies Record<string, Report>;
 export type ReportName = keyof typeof REPORTS;
 export const REPORT_NAMES = Object.keys(REPORTS) as [ReportName, ...ReportName[]];
-export const reportList = () => REPORT_NAMES.map((name) => ({ name, title: REPORTS[name].title, dated: REPORTS[name].dated }));
+const find = (name: string): Report =>
+  Object.hasOwn(REPORTS, name) ? REPORTS[name as ReportName] : fail("NOT_FOUND", `There is no report "${name}"`);
+const allowed = (name: string, permissions: readonly Permission[]) => {
+  const { needs } = find(name);
+  return !needs || permissions.includes(needs);
+};
+/** The reports somebody may open. */
+export const reportList = (permissions: readonly Permission[]) =>
+  REPORT_NAMES.filter((name) => allowed(name, permissions)).map((name) => ({ name, title: find(name).title, dated: find(name).dated }));
+export function assertMayRead(name: string, permissions: readonly Permission[]) {
+  if (!allowed(name, permissions)) fail("FORBIDDEN", `This report also needs the ${find(name).needs} permission`);
+}
 export const reportQuery = analyticsQuery.extend({ format: z.enum(["json", "csv"]).default("json") });
 
 /** Quotes what needs quoting, and stops a spreadsheet from running a cell that starts like a formula. */
@@ -272,7 +295,7 @@ export function csvCell(value: unknown): string {
   return /[",\r\n;]/.test(s) || s !== s.trim() ? `"${s.replace(/"/g, '""')}"` : s;
 }
 export async function report(q: Q, storeId: string, name: string, f: z.infer<typeof reportQuery>) {
-  const r: Report = REPORTS[name as ReportName] ?? fail("NOT_FOUND", `There is no report "${name}"`);
+  const r = find(name);
   const period = await dateRange(q, storeId, f);
   const rows = await many(q, `${r.sql} LIMIT ${MAX_ROWS}`, r.dated ? [storeId, period.from, period.to, period.tz] : [storeId]);
   return {

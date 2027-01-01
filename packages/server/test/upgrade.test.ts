@@ -60,7 +60,7 @@ describe("upgrading a database with real data", () => {
     expect(Number((await rows("SELECT count(*) AS n FROM order_items WHERE discount > 0 AND tax > 0"))[0].n)).toBeGreaterThan(0);
   });
   it("continues with the old data: refunds, cancellations, shipping methods and sign-in", async () => {
-    server = await buildApp({ pool, enableMock: true, rateLimitMax: 10_000 });
+    server = await buildApp({ pool, enableMock: true, rateLimitMax: 10_000, strictRateLimitMax: 10_000 });
     url = await server.app.listen({ port: 0, host: "127.0.0.1" });
     admin = createAdmin({ apiUrl: url, secretKey: (await createApiKey(pool, ids.storeId, "secret")).key });
     publicKey = (await createApiKey(pool, ids.storeId, "public")).key;

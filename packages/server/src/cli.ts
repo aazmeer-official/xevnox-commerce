@@ -32,7 +32,8 @@ const stop = (message: string): never => {
 if (existsSync(".env")) process.loadEnvFile(".env"); // Real environment variables win over the file.
 const env = process.env;
 
-const ENV_FILE = `# Development settings. In production set real environment variables instead of using this file.
+const ENV_FILE = `# Development settings. On a live server set real environment variables instead of using this file, with NODE_ENV=production.
+NODE_ENV=development
 DATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:5432/DATABASE
 PORT=4000
 # The address under which browsers and payment providers reach this API.
@@ -59,6 +60,7 @@ async function loadConfig(): Promise<Config> {
   const path = resolve(env.XEVNOX_CONFIG ?? "xevnox.config.mjs");
   return existsSync(path) ? ((await import(pathToFileURL(path).href)).default ?? {}) : {};
 }
+const developing = () => env.NODE_ENV === "development" || env.NODE_ENV === "test";
 const list = (value: string | undefined) =>
   value
     ?.split(",")
@@ -139,12 +141,12 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
       for (const b of broken) say(false, `${b.check}: ${b.count} wrong, for example ${b.examples.join(", ")}`);
       if (!broken.length) say(true, "Stock, orders, payments, refunds and gift cards are consistent");
     }
-    const production = env.NODE_ENV === "production";
+    const production = !developing();
     if (production && env.ENABLE_MOCK_PAYMENTS === "true") say(false, "ENABLE_MOCK_PAYMENTS must be off in production");
     say(
       env.PUBLIC_URL ? (production ? env.PUBLIC_URL.startsWith("https://") : true) : "note",
       env.PUBLIC_URL
-        ? `PUBLIC_URL is ${env.PUBLIC_URL}${production ? " (needs https in production)" : ""}`
+        ? `PUBLIC_URL is ${env.PUBLIC_URL}${production ? " (a live server needs https; on your own machine set NODE_ENV=development)" : ""}`
         : "PUBLIC_URL is not set: download links and payment pages that send customers back will not work",
     );
     say(
@@ -178,8 +180,8 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
   },
   async serve(pool) {
     const port = Number(env.PORT ?? 4000);
-    const production = env.NODE_ENV === "production";
-    const publicUrl = env.PUBLIC_URL ?? (production ? undefined : `http://localhost:${port}`);
+    // Anything that is not clearly a developer's machine counts as a live server, also when NODE_ENV was forgotten.
+    const publicUrl = env.PUBLIC_URL ?? (developing() ? `http://localhost:${port}` : undefined);
     // Provider-specific code lives in plugins, listed in this optional file.
     const config = await loadConfig();
     const trust = env.TRUST_PROXY;
@@ -199,14 +201,16 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
       storage: env.MEDIA_DIR ? diskStorage({ dir: env.MEDIA_DIR, publicUrl: publicUrl ?? `http://localhost:${port}` }) : undefined,
       corsOrigins: list(env.CORS_ORIGINS),
       rateLimitMax: env.RATE_LIMIT_MAX ? Number(env.RATE_LIMIT_MAX) : undefined,
+      strictRateLimitMax: env.RATE_LIMIT_STRICT_MAX ? Number(env.RATE_LIMIT_STRICT_MAX) : undefined,
       metricsToken: env.METRICS_TOKEN || undefined,
       trustProxy: trust === undefined || trust === "" ? undefined : /^\d+$/.test(trust) ? Number(trust) : trust,
     });
     if (env.ENABLE_MOCK_PAYMENTS === "true") app.log.warn("Mock payments are ON: orders can be placed without paying");
     if (!publicUrl) app.log.warn("PUBLIC_URL is not set: download links and payment pages that send customers back will not work");
     if (!host.email) {
-      if (production) app.log.warn("No email provider configured: emails stay queued");
-      else host.email = consoleEmail;
+      // Printed emails contain links that reset passwords, which do not belong in the log of a live server.
+      if (developing()) host.email = consoleEmail;
+      else app.log.warn("No email provider configured: emails stay queued");
     }
     // Several API servers can share one database. WORKER=off leaves the background jobs to the others.
     if (env.WORKER !== "off") worker.start();

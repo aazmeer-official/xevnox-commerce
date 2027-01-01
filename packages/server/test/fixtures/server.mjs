@@ -16,6 +16,7 @@ const { app, worker } = await buildApp({
   pool,
   enableMock: true,
   rateLimitMax: 10_000,
+  strictRateLimitMax: 10_000,
   providers: [stripeProvider({ secretKey: "sk_test_dummy", webhookSecret: "whsec_test_only", client })],
 });
 worker.start();

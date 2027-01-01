@@ -27,6 +27,8 @@ const KINDS = [
 ] as const;
 export const mediaType = (key: string): string => KINDS.find((k) => key.endsWith(`.${k.ext}`))?.type ?? "application/octet-stream";
 
+export const isImageKey = (key: string): boolean => /^img_[a-f0-9]+\.(png|jpg|gif|webp)$/.test(key);
+
 /** The type is decided from the bytes, never from the client's header. SVG is refused because it can carry scripts. */
 export async function storeImage(storage: StorageProvider | undefined, body: unknown) {
   if (!storage) fail("VALIDATION_ERROR", "No storage provider is configured");
@@ -80,7 +82,7 @@ export async function removeFile(pool: Pool, storage: StorageProvider | undefine
 /** Local disk storage for development and single-server deployments. */
 export function diskStorage(o: { dir: string; publicUrl: string }): StorageProvider {
   const root = resolve(o.dir);
-  const image = (key: string) => (/^img_[a-f0-9]+\.(png|jpg|gif|webp)$/.test(key) ? join(root, key) : null);
+  const image = (key: string) => (isImageKey(key) ? join(root, key) : null);
   const file = (key: string) => (/^file_[a-f0-9]+$/.test(key) ? join(root, "private", key) : fail("VALIDATION_ERROR", "Invalid file key"));
   return {
     name: "disk",

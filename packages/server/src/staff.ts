@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { DUMMY_HASH, hashPassword, verifyPassword } from "./customers.js";
 import { audit, many, newId, newToken, one, type Pool, type Q, sha256, tx } from "./db.js";
 import { fail } from "./errors.js";
+import { checkPassword, hashPassword } from "./passwords.js";
 
 /** Roles that always exist. A store can add its own, see createRole. */
 export const ROLES = ["owner", "manager", "support"] as const;
@@ -91,7 +91,7 @@ export async function listRoles(q: Q, storeId: string) {
   ];
 }
 /** Nobody can hand out a right they do not have themselves. Without this, "may manage staff" would mean "may become owner". */
-function assertCovers(actor: readonly Permission[], needed: readonly Permission[]) {
+export function assertCovers(actor: readonly Permission[], needed: readonly Permission[]) {
   const missing = needed.filter((p) => !actor.includes(p));
   if (missing.length) fail("FORBIDDEN", `You cannot grant rights you do not have: ${missing.join(", ")}`);
 }
@@ -155,8 +155,10 @@ export async function createAdminUser(
 }
 export async function adminLogin(pool: Pool, email: string, password: string) {
   const row = await one(pool, "SELECT * FROM admin_users WHERE email=$1", [email.toLowerCase()]);
-  const ok = await verifyPassword(password, row?.password_hash ?? DUMMY_HASH);
+  const { ok, stronger } = await checkPassword(password, row?.password_hash);
   if (!row || !ok) fail("UNAUTHORIZED", "Invalid email or password");
+  if (stronger)
+    await pool.query("UPDATE admin_users SET password_hash=$2 WHERE id=$1 AND password_hash=$3", [row.id, stronger, row.password_hash]);
   const token = newToken();
   await pool.query("INSERT INTO admin_sessions VALUES ($1,$2,$3, now() + interval '8 hours')", [sha256(token), row.store_id, row.id]);
   await audit(pool, row.store_id, row.email, "staff.login", row.id);
@@ -183,7 +185,7 @@ export async function staffSession(q: Q, token: string): Promise<StaffSession> {
 export async function changeStaffPassword(pool: Pool, s: StaffSession, token: string, current: string, next: string) {
   assertPassword(next);
   const row = await one(pool, "SELECT password_hash FROM admin_users WHERE id=$1", [s.id]);
-  if (!(await verifyPassword(current, row.password_hash))) fail("FORBIDDEN", "Current password is incorrect");
+  if (!(await checkPassword(current, row.password_hash)).ok) fail("FORBIDDEN", "Current password is incorrect");
   const passwordHash = await hashPassword(next);
   await tx(pool, async (c) => {
     await c.query("UPDATE admin_users SET password_hash=$2 WHERE id=$1", [s.id, passwordHash]);

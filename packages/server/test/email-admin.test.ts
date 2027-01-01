@@ -20,7 +20,7 @@ const tokenFrom = (to: string, subject: RegExp) =>
 beforeAll(async () => {
   await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
   await migrate(pool);
-  server = await buildApp({ pool, rateLimitMax: 10_000 });
+  server = await buildApp({ pool, rateLimitMax: 10_000, strictRateLimitMax: 10_000 });
   url = await server.app.listen({ port: 0, host: "127.0.0.1" });
   keys = await createStore(pool, "Mail Store");
 });

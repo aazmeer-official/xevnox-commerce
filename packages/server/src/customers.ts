@@ -1,23 +1,10 @@
-import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
-import { promisify } from "node:util";
 import type { Address } from "./checkout.js";
 import { audit, many, newId, newToken, one, type Pool, type Q, sha256, tx } from "./db.js";
 import { fail } from "./errors.js";
 import { emit } from "./events.js";
+import { checkPassword, hashPassword } from "./passwords.js";
 import { issueToken } from "./recovery.js";
 
-const derive = promisify(scrypt) as (p: string, s: Buffer, n: number) => Promise<Buffer>;
-export async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(16);
-  return `${salt.toString("hex")}:${(await derive(password, salt, 64)).toString("hex")}`;
-}
-/** Compared against when the account does not exist, so both cases take the same time. */
-export const DUMMY_HASH = `${"0".repeat(32)}:${"0".repeat(128)}`;
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
-  const [salt, hash] = stored.split(":");
-  const actual = await derive(password, Buffer.from(salt!, "hex"), 64);
-  return timingSafeEqual(actual, Buffer.from(hash!, "hex"));
-}
 async function startSession(q: Q, storeId: string, customerId: string) {
   const token = newToken();
   await q.query("INSERT INTO sessions VALUES ($1,$2,$3, now() + interval '7 days')", [sha256(token), storeId, customerId]);
@@ -48,10 +35,12 @@ export async function register(pool: Pool, storeId: string, email: string, passw
 }
 export async function login(pool: Pool, storeId: string, email: string, password: string) {
   const row = await one(pool, "SELECT * FROM customers WHERE store_id=$1 AND email=$2", [storeId, email.toLowerCase()]);
-  const ok = await verifyPassword(password, row?.password_hash ?? DUMMY_HASH);
+  const { ok, stronger } = await checkPassword(password, row?.password_hash);
   if (!row || !ok) fail("UNAUTHORIZED", "Invalid email or password");
   // Said only after the right password, so it tells a stranger nothing.
   if (row.disabled_at) fail("FORBIDDEN", "This account is blocked. Please contact the store.");
+  if (stronger)
+    await pool.query("UPDATE customers SET password_hash=$2 WHERE id=$1 AND password_hash=$3", [row.id, stronger, row.password_hash]);
   return { customer: publicCustomer(row), token: await startSession(pool, storeId, row.id) };
 }
 export async function sessionCustomer(q: Q, storeId: string, token: string): Promise<Customer> {
@@ -75,7 +64,7 @@ export async function updateProfile(
   const row = await one(pool, "SELECT * FROM customers WHERE store_id=$1 AND id=$2", [storeId, customerId]);
   let passwordHash: string | null = null;
   if (patch.newPassword) {
-    if (!(await verifyPassword(patch.currentPassword ?? "", row.password_hash))) fail("FORBIDDEN", "Current password is incorrect");
+    if (!(await checkPassword(patch.currentPassword ?? "", row.password_hash)).ok) fail("FORBIDDEN", "Current password is incorrect");
     passwordHash = await hashPassword(patch.newPassword);
   }
   return tx(pool, async (c) => {
@@ -100,7 +89,7 @@ export async function updateProfile(
  */
 export async function deleteAccount(pool: Pool, storeId: string, customerId: string, password: string) {
   const row = await one(pool, "SELECT * FROM customers WHERE store_id=$1 AND id=$2", [storeId, customerId]);
-  if (!(await verifyPassword(password, row.password_hash))) fail("FORBIDDEN", "Password is incorrect");
+  if (!(await checkPassword(password, row.password_hash)).ok) fail("FORBIDDEN", "Password is incorrect");
   await erase(pool, storeId, customerId, "customer");
 }
 /** Also used by staff, when a customer asks the store by phone or email. */

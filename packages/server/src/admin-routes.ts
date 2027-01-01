@@ -91,7 +91,9 @@ export async function adminRoutes(context: RouteContext) {
       .object({ currentPassword: z.string().max(200), newPassword: z.string().max(200) })
       .strict()
       .parse(req.body);
+    const attempts = await limitAttempts(pool, "staff-password", [me.id], 10, 900);
     await staff.changeStaffPassword(pool, me, token, b.currentPassword, b.newPassword);
+    await attempts.clear();
     return { ok: true };
   });
 
@@ -125,7 +127,12 @@ export async function adminRoutes(context: RouteContext) {
     const { s, actor } = await authorize(req, "catalog:write");
     return catalog.updateVariant(pool, s, param(req, "id"), catalog.variantPatch.parse(req.body), actor);
   });
-  app.post("/v1/admin/variants/:id/files", { bodyLimit: 50 * 1024 * 1024 }, async (req) => {
+  /** For bodies of many megabytes: who is asking is checked before the body is read, so strangers cannot fill the memory. */
+  const upload = (megabytes: number) => ({
+    bodyLimit: megabytes * 1024 * 1024,
+    onRequest: async (req: Req) => void (await authorize(req, "catalog:write")),
+  });
+  app.post("/v1/admin/variants/:id/files", upload(50), async (req) => {
     const { s, actor } = await authorize(req, "catalog:write");
     const { filename } = z.object({ filename: z.string().min(1).max(200) }).parse(req.query);
     return storeFile(pool, plugins.storage, s, param(req, "id"), filename, req.body, actor);
@@ -135,7 +142,7 @@ export async function adminRoutes(context: RouteContext) {
     await removeFile(pool, plugins.storage, s, param(req, "id"), actor);
     return { ok: true };
   });
-  app.post("/v1/admin/media", { bodyLimit: 5 * 1024 * 1024 }, async (req) => {
+  app.post("/v1/admin/media", upload(5), async (req) => {
     await authorize(req, "catalog:write");
     return storeImage(plugins.storage, req.body);
   });

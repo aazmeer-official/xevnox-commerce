@@ -13,14 +13,14 @@ export const code = async (p: Promise<unknown>) =>
     (e: CommerceError) => e.code ?? e.message,
   );
 
-/** Every admin route in the source, with the permission it asks for. A new route is tested without anybody having to remember it. */
-export function adminRoutes(): { method: string; path: string; url: string; permission: Permission | undefined }[] {
-  return ["admin-routes", "admin-orders-routes", "admin-settings-routes"].flatMap((file) => {
+/** The routes in the source, with the permission they ask for. A new route is tested without anybody having to remember it. */
+function routesIn(files: string[], prefix: string) {
+  return files.flatMap((file) => {
     const source = readFileSync(new URL(`../src/${file}.ts`, import.meta.url), "utf8");
     const parts = source.split(/(?=\bapp\.(?:get|post|put|patch|delete)\()/).slice(1);
     return parts.flatMap((part) => {
-      const [, method, path] = part.match(/^app\.(get|post|put|patch|delete)\(\s*"(\/v1\/admin[^"]*)"/) ?? [];
-      if (!method || !path) return [];
+      const [, method, path] = part.match(/^app\.(get|post|put|patch|delete)\(\s*"(\/v1\/[^"]*)"/) ?? [];
+      if (!method || !path?.startsWith(prefix)) return [];
       return [
         {
           method: method.toUpperCase(),
@@ -33,10 +33,20 @@ export function adminRoutes(): { method: string; path: string; url: string; perm
   });
 }
 
+export const adminRoutes = () => routesIn(["admin-routes", "admin-orders-routes", "admin-settings-routes"], "/v1/admin");
+export const storefrontRoutes = () => routesIn(["storefront-routes"], "/v1/");
+
 export async function setup(options: Omit<AppOptions, "pool"> = {}, store: StoreOptions = {}) {
   await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
   await migrate(pool);
-  const server = await buildApp({ pool, enableMock: true, rateLimitMax: 10_000, allowPrivateWebhooks: true, ...options });
+  const server = await buildApp({
+    pool,
+    enableMock: true,
+    rateLimitMax: 10_000,
+    strictRateLimitMax: 10_000,
+    allowPrivateWebhooks: true,
+    ...options,
+  });
   const url = await server.app.listen({ port: 0, host: "127.0.0.1" });
   const keys = await createStore(pool, "Test Store", store);
   const admin = createAdmin({ apiUrl: url, secretKey: keys.secretKey });

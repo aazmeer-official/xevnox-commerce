@@ -143,6 +143,13 @@ export function storefrontRoutes({ app, pool, payments, plugins, shipping, mock,
     if (!me.emailVerified) await recovery.issueToken(pool, s, me.id, me.email, "verify");
     return { ok: true };
   });
+  /** For actions that ask for the password again. A stolen session must not be a way to find out the password. */
+  const confirmed = async <T>(storeId: string, customerId: string, run: () => Promise<T>): Promise<T> => {
+    const attempts = await limitAttempts(pool, "password", [storeId, customerId], 10, 900);
+    const result = await run();
+    await attempts.clear();
+    return result;
+  };
   app.get("/v1/customers/me", async (req) => customer(req, await auth(req)));
   app.patch("/v1/customers/me", strict, async (req) => {
     const { s, me } = await signedIn(req);
@@ -154,19 +161,16 @@ export function storefrontRoutes({ app, pool, payments, plugins, shipping, mock,
       })
       .strict()
       .parse(req.body);
-    return customers.updateProfile(pool, s, me.id, header(req, "x-customer-token"), b);
+    const update = () => customers.updateProfile(pool, s, me.id, header(req, "x-customer-token"), b);
+    return b.newPassword ? confirmed(s, me.id, update) : update();
   });
   app.post("/v1/customers/me/delete", strict, async (req) => {
     const { s, me } = await signedIn(req);
-    await customers.deleteAccount(
-      pool,
-      s,
-      me.id,
-      z
-        .object({ password: z.string().max(200) })
-        .strict()
-        .parse(req.body).password,
-    );
+    const b = z
+      .object({ password: z.string().max(200) })
+      .strict()
+      .parse(req.body);
+    await confirmed(s, me.id, () => customers.deleteAccount(pool, s, me.id, b.password));
     return { ok: true };
   });
   app.get("/v1/customers/me/export", strict, async (req) => {

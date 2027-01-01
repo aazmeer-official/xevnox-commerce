@@ -131,6 +131,7 @@ await writeFile(
     "ALLOW_PRIVATE_WEBHOOKS=true",
     `CORS_ORIGINS=${stores.map((s) => s.url).join(",")}`,
     "RATE_LIMIT_MAX=5000",
+    "RATE_LIMIT_STRICT_MAX=1000", // The browser tests sign in far more often than a person.
     // The inbox that scripts/mailbox.mjs shows at http://localhost:8025
     "SMTP_HOST=127.0.0.1",
     "SMTP_PORT=2525",
