@@ -1,6 +1,11 @@
 # HTTPS in front of the API. Caddy gets and renews the certificate by itself when API_DOMAIN points to this machine.
 {$API_DOMAIN} {
 	encode zstd gzip
+	request_body {
+		max_size 60MB
+	}
+	# Numbers for monitoring are read inside the network, not from the internet.
+	respond /metrics 404
 	# The dashboard is for staff. Uncomment to open it only from your own addresses:
 	# @outside {
 	#	path /admin* /v1/admin*
@@ -10,5 +15,22 @@
 	reverse_proxy api:4000 {
 		health_uri /health/ready
 		health_interval 10s
+		# During an update the API is away for a few seconds. Requests wait for it instead of failing.
+		lb_try_duration 20s
 	}
+	log
 }
+
+# A shop that is a folder of files, such as examples/react-store/dist. Mount the folder and remove the comment signs.
+# {$SHOP_DOMAIN} {
+#	root * /srv/shop
+#	encode zstd gzip
+#	header {
+#		Content-Security-Policy "default-src 'self'; connect-src 'self' https://{$API_DOMAIN}; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+#		X-Content-Type-Options nosniff
+#		Referrer-Policy strict-origin-when-cross-origin
+#	}
+#	# Links in emails open /track, /verify-email and /reset-password. The shop reads them from the address.
+#	try_files {path} /index.html
+#	file_server
+# }

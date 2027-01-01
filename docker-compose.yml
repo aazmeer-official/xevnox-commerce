@@ -1,22 +1,112 @@
+# The whole engine on one machine. Settings come from .env next to this file; see DOCKER.md.
+#   docker compose up -d --build                       database, migrations, API on http://localhost:4000
+#   docker compose --profile https up -d --build       the same behind Caddy, with a certificate for API_DOMAIN
+#   docker compose run --rm api doctor                 any command of the xevnox tool
+#   docker compose run --rm backup                     writes a backup to ./backups
+name: xevnox
+
+x-api: &api
+  image: xevnox-api
+  build:
+    context: .
+    args: { NODE_IMAGE: "${NODE_IMAGE:-node:22-slim}" }
+  environment:
+    # Listed one by one, so that settings for your own machine in .env (NODE_ENV, mock payments) never reach a live container.
+    DATABASE_URL: postgres://xevnox@db:5432/xevnox
+    PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
+    PUBLIC_URL: ${PUBLIC_URL:-http://localhost:4000}
+    CORS_ORIGINS: ${CORS_ORIGINS:-}
+    # The port below is open only to this machine, so there is always one proxy in front. Set 0 if you open it without one.
+    TRUST_PROXY: ${TRUST_PROXY:-1}
+    RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-300}
+    RATE_LIMIT_STRICT_MAX: ${RATE_LIMIT_STRICT_MAX:-20}
+    METRICS_TOKEN: ${METRICS_TOKEN:-}
+    STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+    STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+    JAZZCASH_MERCHANT_ID: ${JAZZCASH_MERCHANT_ID:-}
+    JAZZCASH_PASSWORD: ${JAZZCASH_PASSWORD:-}
+    JAZZCASH_INTEGRITY_SALT: ${JAZZCASH_INTEGRITY_SALT:-}
+    JAZZCASH_ENVIRONMENT: ${JAZZCASH_ENVIRONMENT:-}
+    JAZZCASH_METHODS: ${JAZZCASH_METHODS:-}
+    EASYPAISA_STORE_ID: ${EASYPAISA_STORE_ID:-}
+    EASYPAISA_ACCOUNT_NUMBER: ${EASYPAISA_ACCOUNT_NUMBER:-}
+    EASYPAISA_USERNAME: ${EASYPAISA_USERNAME:-}
+    EASYPAISA_PASSWORD: ${EASYPAISA_PASSWORD:-}
+    EASYPAISA_ENVIRONMENT: ${EASYPAISA_ENVIRONMENT:-}
+    EASYPAISA_METHODS: ${EASYPAISA_METHODS:-}
+    RESEND_API_KEY: ${RESEND_API_KEY:-}
+    EMAIL_FROM: ${EMAIL_FROM:-}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-}
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    SMTP_FROM: ${SMTP_FROM:-}
+    ADMIN_PASSWORD: # Passed on only when it is set in the shell, for create-admin.
+  volumes: [media:/app/media]
+  # The container needs no rights of its own, and nothing outside the uploads can be written.
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-logging: &logging
+  logging: { driver: json-file, options: { max-size: 20m, max-file: "5" } }
+
 services:
   db:
-    image: postgres:16
-    environment: { POSTGRES_USER: xev, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}", POSTGRES_DB: xevnox }
-    volumes: [pgdata:/var/lib/postgresql/data]
-    healthcheck: { test: ["CMD-SHELL", "pg_isready -U xev -d xevnox"], interval: 5s, retries: 10 }
-  api:
-    build: .
+    image: ${POSTGRES_IMAGE:-postgres:16}
     restart: unless-stopped
+    environment:
+      POSTGRES_USER: xevnox
+      POSTGRES_DB: xevnox
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    shm_size: 256mb
+    # PostgreSQL writes everything to disk before it stops. Cutting that short means a slow recovery at the next start.
+    stop_grace_period: 60s
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U xevnox -d xevnox"], interval: 5s, timeout: 5s, retries: 20 }
+    <<: *logging
+
+  # Runs once and ends. The API starts only when it has succeeded, so new code never meets an old database.
+  migrate:
+    <<: [*api, *logging]
+    command: [migrate]
+    restart: "no"
+    depends_on: { db: { condition: service_healthy } }
+    healthcheck: { disable: true }
+
+  api:
+    <<: [*api, *logging]
+    restart: unless-stopped
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    # Longer than SHUTDOWN_SECONDS (25), so open requests and jobs can finish.
+    stop_grace_period: 40s
+    ports: ["${API_BIND:-127.0.0.1}:${API_PORT:-4000}:4000"]
+
+  caddy:
+    profiles: [https]
+    image: ${CADDY_IMAGE:-caddy:2}
+    restart: unless-stopped
+    depends_on: { api: { condition: service_healthy } }
+    environment: { API_DOMAIN: "${API_DOMAIN:-localhost}" }
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443", "${HTTPS_PORT:-443}:443/udp"]
+    volumes: ["./deploy/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data", "caddy-config:/config"]
+    <<: *logging
+
+  backup:
+    profiles: [tools]
+    image: ${POSTGRES_IMAGE:-postgres:16}
     depends_on: { db: { condition: service_healthy } }
     environment:
-      DATABASE_URL: postgres://xev:${POSTGRES_PASSWORD}@db:5432/xevnox
-      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:4000}
-      CORS_ORIGINS: ${CORS_ORIGINS:-}
-      TRUST_PROXY: ${TRUST_PROXY:-}
-      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
-      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
-      RESEND_API_KEY: ${RESEND_API_KEY:-}
-      EMAIL_FROM: ${EMAIL_FROM:-}
-    volumes: [media:/app/media]
-    ports: ["4000:4000"]
-volumes: { pgdata: {}, media: {} }
+      DATABASE_URL: postgres://xevnox@db:5432/xevnox
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      MEDIA_DIR: /media
+    volumes: ["./deploy:/deploy:ro", "media:/media:ro", "./backups:/backups"]
+    entrypoint: [bash, /deploy/backup.sh, /backups]
+
+volumes:
+  pgdata:
+  media:
+  caddy-data:
+  caddy-config:

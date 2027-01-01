@@ -1,41 +1,130 @@
 name: ci
 on:
-  push: { branches: [main] }
+  push: { branches: [main], tags: ["v*"] }
   pull_request:
+  workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+
 jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: pnpm }
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm exec biome lint .
+      - name: Formatting
+        run: pnpm exec biome format .
+      - name: Types
+        run: pnpm typecheck
+      - name: Examples in the documentation, packages, boundaries, secrets
+        run: pnpm check
+      - name: Documentation site
+        run: pnpm docs:build
+      - name: Known vulnerabilities in what is shipped
+        run: pnpm audit --prod
+      - name: Known vulnerabilities in the tools
+        run: pnpm audit --audit-level high
+
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16
         env: { POSTGRES_USER: xev, POSTGRES_PASSWORD: xev, POSTGRES_DB: xevnox_test }
         ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U xev" --health-interval 5s --health-retries 10
+        options: --health-cmd "pg_isready -U xev -d xevnox_test" --health-interval 5s --health-retries 10
+      # Stripe's own stand-in. It refuses requests that Stripe would not understand.
+      stripe:
+        image: stripe/stripe-mock:latest
+        ports: ["12111:12111"]
     env:
       TEST_DATABASE_URL: postgres://xev:xev@127.0.0.1:5432/xevnox_test
+      STRIPE_MOCK: 127.0.0.1:12111
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: pnpm }
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm build
+      - name: Unit tests
+        run: pnpm test:unit
+      - name: Integration tests
+        run: pnpm test:integration
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: xev, POSTGRES_PASSWORD: xev, POSTGRES_DB: xevnox_demo }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U xev -d xevnox_demo" --health-interval 5s --health-retries 10
+    env:
       DEMO_DATABASE_URL: postgres://xev:xev@127.0.0.1:5432/xevnox_demo
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm test
-      - run: PGPASSWORD=xev createdb -h 127.0.0.1 -U xev xevnox_demo
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
-      - run: pnpm check
-      - run: pnpm docs:build
-      - run: pnpm audit --prod
-      - uses: actions/upload-artifact@v4
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Browser
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Production builds of the three stores, and every journey in a browser
+        run: pnpm test:e2e
+      - name: No secrets in what browsers download
+        run: node scripts/check-secrets.mjs --bundles
+      - uses: actions/upload-artifact@v7
         if: failure()
         with: { name: playwright, path: test-results }
+
   docker:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - run: docker build -t xevnox .
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: Build the image and test the containers
+        run: node scripts/docker-smoke.mjs --https
+
+  # The release archive, unpacked in an empty folder and tested there.
+  archive:
+    needs: [quality, test, e2e, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: xev, POSTGRES_PASSWORD: xev, POSTGRES_DB: xevnox_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U xev -d xevnox_test" --health-interval 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://xev:xev@127.0.0.1:5432/xevnox_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: Create
+        run: node scripts/make-archive.mjs
+      - name: Unpack, install, build and test
+        run: |
+          unzip -q XEVNOX-FINAL-PRODUCTION.zip -d "$RUNNER_TEMP/archive"
+          cd "$RUNNER_TEMP/archive/xevnox-commerce"
+          pnpm install --frozen-lockfile
+          pnpm test
+      - uses: actions/upload-artifact@v7
+        with: { path: XEVNOX-FINAL-PRODUCTION.zip, archive: false, if-no-files-found: error }

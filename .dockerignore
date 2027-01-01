@@ -1,11 +1,19 @@
+# What the image does not need. Settings and uploads must never end up inside it.
 **/node_modules
 **/dist
 **/.next
 **/.env*
-!.env.example
+**/*.log
 .git
+.github
 .demo
+.load
 .media
+backups
 docs
 tests
+examples
+**/test
 test-results
+playwright-report
+*.zip
