@@ -18,11 +18,11 @@ Measured on 1 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Lin
 
 | Check | Result |
 | --- | --- |
-| Unit and integration tests, 21 files | 391 of 391 passed |
+| Unit and integration tests, 21 files | 393 of 393 passed |
 | Browser journeys with production builds of the shops | 18 of 18 passed |
 | Protections removed on purpose | 71 of 71 noticed |
-| Container test | 23 of 23 passed, with stand-in base images, see [Docker](DOCKER.md#the-test) |
-| CI steps in fresh clones | All passed, except the download of the browser, which was already there |
+| Container test | 23 of 23 passed, on GitHub with the official base images, see [Docker](DOCKER.md#the-test) |
+| The workflow on GitHub | [All five jobs passed](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53166069414). The [first run](CI_CD.md#status) had failed in three |
 | Known vulnerabilities | None |
 | Archive unpacked in an empty folder, installed, built and tested | Passed |
 
@@ -137,7 +137,6 @@ The first run found queries that were fine with a few hundred orders and useless
 ## Not tested
 
 - Real accounts of Stripe, JazzCash, Easypaisa and Resend. See [Payments](PAYMENTS.md#providers).
-- The workflow on GitHub, and the official base images of the containers.
 - Firefox and Safari. All journeys ran in Chromium, on desktop size. Phone layouts were checked by measuring that no page scrolls sideways at 390 pixels.
 - Screen readers.
 - Load over hours or days, and more than one server under load.

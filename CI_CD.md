@@ -24,17 +24,23 @@ pnpm ci:local
 
 This reads the workflow file and runs the same commands, every job in a fresh clone of the last commit. PostgreSQL and, for the `test` job, `stripe-mock` must be running. Name jobs to run only those: `pnpm ci:local quality test`.
 
-**Status:** all jobs passed this way, see [Testing](TESTING.md#results). The first run was worth it: the browser tests failed in the fresh clone, because they started the demo twice. They would have failed on GitHub too, and were corrected. **The workflow has never run on GitHub.** There was no repository on GitHub and no account connected. The file was checked against GitHub's schema. What only a run there can show: whether the actions, the service containers and the downloads of the browser and the base images work as written.
+## Status
 
-To start it, push the project to a repository on GitHub, on a branch called `main`. From the unpacked archive:
+The workflow runs on GitHub. [All five jobs passed](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53166069414) for commit `62f1a24` on 1 January 2027, with the official base images of the containers. The [list of runs](https://github.com/aazmeer-official/xevnox-commerce/actions) shows how it is today.
 
-```sh
-git init -b main && git add . && git commit -m "XEVNOX Commerce 0.2.0"
-git remote add origin git@github.com:your-name/xevnox-commerce.git
-git push -u origin main
-```
+The [first run](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53164385852) failed in three jobs, although everything had passed on the machine where this was made:
 
-For a protected main branch, require the five jobs.
+| Job | Why it failed | What was changed |
+| --- | --- | --- |
+| `test` | GitHub's machine has newer PostgreSQL tools than the database. A backup made with them could not be restored | `deploy/backup.sh` refuses tools of another version and says which are needed. The CI uses version 16 |
+| `e2e` | A receiver that cannot be reached, under a name with an IPv6 and an IPv4 address, gives an error without a text. **The server took that for a delivered webhook** | Only an answer counts as delivered, and the reason is always written down |
+| `docker` | The test read the backups directly. They belong to root, and GitHub's user is not root | The test looks through a container |
+
+The second one was a mistake in the product, the first a trap for whoever runs it. Both have a test now.
+
+The four contract tests with `stripe-mock` run in the job `test`. The job `archive` has no `stripe-mock` and skips them.
+
+For a protected main branch, require the five jobs. The repository has no such rule yet.
 
 ## Archive
 

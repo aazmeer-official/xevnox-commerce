@@ -6,11 +6,14 @@ Not released yet; the packages still say 0.2.0. The reasons are in [Security](SE
 
 **New:** two-step sign-in for staff, a new confirmation for sensitive changes, encrypted and tried-out daily backups with an alarm.
 
+**Corrected:** a webhook whose receiver could not be reached was marked as delivered when its name has both an IPv6 and an IPv4 address. It is now tried again like every other failure. Deliveries from before keep their state: look in the dashboard for delivered ones without a status, and send them again.
+
 **What changes for you:**
 
 - On a live server, owners, managers and everybody else who can move money or hand out rights set up an authenticator app when they next sign in. Until then their session can do nothing else. Passwords and roles stay. `xevnox reset-mfa` helps somebody who is locked out.
 - Code that signs in with `/v1/admin/login` has to handle `MFA_REQUIRED`, `MFA_SETUP_REQUIRED` and `REAUTH_REQUIRED`. Secret API keys work as before. Everything in the SDK stays as it was.
 - Payment plugins of your own: an answer `succeeded` with `amount: null` is no longer confirmed, unless the provider sets `amountSignedByUs`.
+- `deploy/backup.sh` refuses `pg_dump` of another version than the server.
 - JazzCash: an unsigned answer, or one without a payment code, is no longer believed. Easypaisa: an answer without order number, store number or amount neither.
 
 **Update:** back up, run `xevnox migrate` (`008` to `010`), then `xevnox doctor`. `008` stops without changing anything if an old row breaks one of its two rules, and says which table to look at.

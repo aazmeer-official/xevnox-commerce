@@ -41,7 +41,7 @@ Every `xevnox` command works: `docker compose run --rm api doctor`.
 
 ## The image
 
-- Built in two stages. The result has the program and its production packages, no sources, no tests, no settings. 334 MB with the stand-in base described below.
+- Built in two stages. The result has the program and its production packages, no sources, no tests, no settings. On GitHub, with the official base image, Docker reports 87 MB; on the machine where this was made, with a stand-in and an older Docker, 334 MB.
 - Runs as the user `node`. The program belongs to root, the file system is read-only, all capabilities are dropped. Only the uploads and `/tmp` can be written.
 - A health check asks `/health/ready` every 15 seconds.
 - `docker compose stop` gives the API 40 seconds to finish and PostgreSQL 60.
@@ -73,7 +73,7 @@ docker compose run --rm -e DATABASE_URL=postgres://xevnox@db:5432/restored api d
 node scripts/pin-images.mjs >> .env
 ```
 
-It needs Docker Hub, so it was not run here, and the repository contains no digests that nobody has checked. Run it again now and then: a pinned image gets no security updates by itself.
+It needs Docker Hub, which was blocked on the machine where this was made, so it was not run, and the repository contains no digests that nobody has checked. Run it again now and then: a pinned image gets no security updates by itself.
 
 ## The test
 
@@ -85,7 +85,7 @@ It builds the image and uses a project of its own, which it removes at the end. 
 
 the image builds; it runs as an ordinary user without settings or tests inside; database, migrations and API start in the right order; the program cannot be changed from inside; an owner has to set up two-step sign-in first; a customer buys something and staff confirm the money; simulated payments do not exist; **the API comes back after a crash; the database comes back after a crash and the API finds it again**; both stop cleanly; new containers find the old orders and pictures; HTTPS works with the certificate checked; plain HTTP leads to HTTPS; the proxy's log holds no sessions; monitoring is not public; an invented address does not get around the request limit; a backup is written; it is restored with the same orders; the restored data is consistent; the backup has checksums; another one is encrypted, restored on trial and replaces the older; the server knows about it; the daily schedule makes one at once.
 
-**What was not possible here:** Docker Hub is blocked by the network settings of the machine where this was made. `node:22-slim`, `postgres:16` and `caddy:2` could not be downloaded, and there were no official images in the test. Stand-ins were used instead:
+**With which images:** on GitHub [with the official ones](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53166069414), `node:22-slim`, `postgres:16` and `caddy:2`, as they were that day. On the machine where this was made Docker Hub is blocked, so the same test also ran there with stand-ins:
 
 | Official image | Stand-in |
 | --- | --- |
@@ -93,4 +93,4 @@ the image builds; it runs as an ordinary user without settings or tests inside; 
 | `postgres:16` | PostgreSQL 16.16 from Ubuntu, with the start script, user, folders and stop signal of the official image, copied from its public source |
 | `caddy:2` | Caddy's own 2.11.9 release, with the folders and command of the official image |
 
-So the Dockerfile, the compose files, the order of start, crashes, volumes, HTTPS and backups were really run. That the official base images behave the same is likely, but was not seen. Run the command above once on a machine that can reach Docker Hub. The CI does it too.
+The CI repeats the test with the official images on every push.

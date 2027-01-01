@@ -1,6 +1,6 @@
 # Test results after the second review
 
-1 January 2027. Node.js 22.24, PostgreSQL 16.16, Linux, two processors. Everything ran on one machine without real accounts.
+1 January 2027. Node.js 22.24, PostgreSQL 16.16, Linux, two processors. Without real accounts. Afterwards the project was pushed to GitHub, and the numbers are those of the corrected version.
 
 ## Results
 
@@ -8,13 +8,14 @@
 | --- | --- | --- |
 | Lint, formatting, types, documents, package contents, browser boundaries, secrets | `pnpm check` | PASS |
 | Builds of all packages and the three shops | `pnpm build`, `pnpm build:examples` | PASS |
-| Unit and integration tests with PostgreSQL and `stripe-mock` | `pnpm test` | **391 passed**, 0 failed, 0 skipped, 21 files |
+| Unit and integration tests with PostgreSQL and `stripe-mock` | `pnpm test` | **393 passed**, 0 failed, 0 skipped, 21 files |
 | Browser journeys in Chromium | `pnpm test:e2e` | **18 passed**, 0 failed |
 | Protections removed on purpose | `node scripts/check-tests.mjs` | **71 of 71 noticed** |
-| Containers, with stand-in base images | `node scripts/docker-smoke.mjs --https` | **23 passed** |
+| Containers, here with stand-in base images, on GitHub with the official ones | `node scripts/docker-smoke.mjs --https` | **23 passed** |
 | Known vulnerabilities | `pnpm audit` | None |
 | All five jobs of the workflow in fresh clones | `pnpm ci:local --skip Browser` | PASS. Skipped: the download of the browser, which was there |
-| Archive unpacked in an empty folder, installed, built, tested | job `archive` | PASS |
+| Archive unpacked in an empty folder, installed, built, tested | job `archive` | PASS. On GitHub 389 passed and the 4 that need `stripe-mock` were skipped |
+| All five jobs on GitHub | [run 53166069414](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53166069414) | PASS. The [first run](CI_CD.md#status) failed in three jobs and showed a mistake in the product |
 
 ## By subject
 
@@ -49,8 +50,7 @@ Six requests that start one payment are held at the worst moment by a gate in th
 | What | Why |
 | --- | --- |
 | Real payments, refunds and emails | BLOCKED: no accounts |
-| The workflow on GitHub | BLOCKED: no repository connected |
-| Official images `node:22-slim`, `postgres:16`, `caddy:2`, and `scripts/pin-images.mjs` | BLOCKED: Docker Hub cannot be reached from here |
+| `scripts/pin-images.mjs` | BLOCKED: Docker Hub cannot be reached from here |
 | The copy of backups to another place | Needs a storage account |
 | Windows, Firefox, Safari | Not available |
 | The whole load test | Only purchases were measured again: 39, 48, 49 and 48 per second with 10, 50, 100 and 200 buyers at once. Before the review it was 41 to 58 in five runs. Afterwards stock, orders, payments and refunds of 2,304 orders were consistent |

@@ -1,5 +1,7 @@
 # XEVNOX Commerce
 
+[![CI](https://github.com/aazmeer-official/xevnox-commerce/actions/workflows/ci.yml/badge.svg)](https://github.com/aazmeer-official/xevnox-commerce/actions/workflows/ci.yml)
+
 A headless commerce backend and TypeScript SDK. You build the shop; the server owns prices, stock, payments and orders.
 
 ```ts
@@ -17,6 +19,8 @@ Version 0.2. Not on npm yet, and not yet used in production. No payment or email
 Needs Node.js 22, pnpm 10 and PostgreSQL 16. No PostgreSQL? `docker compose -f docker-compose.dev.yml up -d` starts one, with the user and password `xev`.
 
 ```sh
+git clone https://github.com/aazmeer-official/xevnox-commerce.git
+cd xevnox-commerce
 pnpm install
 createdb xevnox_demo
 DEMO_DATABASE_URL=postgres://user:password@127.0.0.1:5432/xevnox_demo pnpm demo:setup
@@ -51,7 +55,7 @@ Catalogue with variants, collections, search and reviews. Guest and customer car
 | Run the store | [Dashboard](docs/admin/dashboard.md), [Admin SDK](docs/admin/sdk.md) |
 | Extend it | [Webhooks](WEBHOOKS.md), [Plugins](docs/extend/plugins.md) |
 | Go live | [Deployment](DEPLOYMENT.md), [Docker](DOCKER.md), [Database](DATABASE.md), [Security](SECURITY.md), [Troubleshooting](TROUBLESHOOTING.md) |
-| Judge the project | [Remediation report](XEVNOX-REMEDIATION-REPORT.md), [Scope](FINAL_PROJECT_SCOPE.md), [Master checklist](MASTER_CHECKLIST.md), [Testing](TESTING.md), [Architecture](ARCHITECTURE.md), [Release notes](RELEASE_NOTES.md) |
+| Judge the project | [Remediation report](XEVNOX-REMEDIATION-REPORT.md), [Scope](FINAL_PROJECT_SCOPE.md), [Master checklist](MASTER_CHECKLIST.md), [Testing](TESTING.md), [Architecture](ARCHITECTURE.md), [CI and releases](CI_CD.md), [Release notes](RELEASE_NOTES.md) |
 
 ## Layout
 

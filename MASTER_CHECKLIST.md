@@ -6,8 +6,8 @@ Every requirement with its state and the evidence for it. `pnpm check` opens eve
 | --- | --: | --: | --: | --: | --: | --: | --: |
 | Phase 3 contract | 225 | 151 | 74 | 0 | 0 | 0 | 0 |
 | Original prompt, sections 2 and 4 to 31 | 579 | 237 | 320 | 1 | 3 | 3 | 15 |
-| Final directive, sections 1 to 17 | 366 | 239 | 113 | 0 | 0 | 9 | 5 |
-| **Together** | **1170** | **627** | **507** | **1** | **3** | **12** | **20** |
+| Final directive, sections 1 to 17 | 366 | 240 | 114 | 0 | 0 | 7 | 5 |
+| **Together** | **1170** | **628** | **508** | **1** | **3** | **10** | **20** |
 
 | State | Means |
 | --- | --- |
@@ -31,8 +31,6 @@ Many requirements appear in more than one source. They are listed each time, so 
 | `P15.12` | Resend or another suitable provider | external | A real email needs an API key |
 | `P25.15` | Subscription plans | missing | The prompt says to consider it for a later cloud service |
 | `P25.17` | Billing integration points | partial | Requests per store and day are counted. There are no plans or invoices |
-| `X11.4` | Build every required image where the environment permits | external | Built on stand-ins for the official base images, because Docker Hub is blocked here. See `DOCKER.md` |
-| `X12.12` | Run it on GitHub | external | Needs a repository on GitHub |
 | `X13.1` | Test mode | external | Needs STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET |
 | `X13.2` | Real payment initiation | external | Needs the same and the publishable key |
 | `X13.4` | Refunds | external | Needs the same |
@@ -1447,14 +1445,14 @@ The original prompt never had numbers for its requirements. Here every bullet of
 
 ### 11. Docker and deployment
 
-9 tested and 11 implemented, of 21.
+10 tested and 11 implemented, of 21.
 
 | Id | Requirement | State | Evidence |
 | --- | --- | --- | --- |
 | X11.1 | Inspect Dockerfiles | implemented | `Dockerfile` |
 | X11.2 | Inspect docker-compose configuration | implemented | `docker-compose.yml` |
 | X11.3 | Fix all configuration problems | tested | `DOCKER.md`: "The test", `docker-smoke.mjs` |
-| X11.4 | Build every required image where the environment permits | external | `docker-smoke.mjs`: "the image builds". Built on stand-ins for the official base images, because Docker Hub is blocked here. See `DOCKER.md` |
+| X11.4 | Build every required image where the environment permits | tested | `docker-smoke.mjs`: "the image builds", `DOCKER.md`: "with the official ones" |
 | X11.5 | Run containers | tested | `docker-smoke.mjs`: "start in the right order" |
 | X11.6 | Test service communication | tested | `docker-smoke.mjs`: "a customer buys something" |
 | X11.7 | Test database persistence | tested | `docker-smoke.mjs`: "new containers find the old orders and pictures" |
@@ -1475,7 +1473,7 @@ The original prompt never had numbers for its requirements. Here every bullet of
 
 ### 12. CI/CD
 
-0 tested and 11 implemented, of 12.
+0 tested and 12 implemented, of 12.
 
 | Id | Requirement | State | Evidence |
 | --- | --- | --- | --- |
@@ -1490,7 +1488,7 @@ The original prompt never had numbers for its requirements. Here every bullet of
 | X12.9 | Dependency security checks | implemented | `ci.yml`: "pnpm audit" |
 | X12.10 | Release archive creation | implemented | `ci.yml`: "make-archive.mjs" |
 | X12.11 | Run the workflow locally | implemented | `ci-local.mjs`, `TESTING.md`: "Results" |
-| X12.12 | Run it on GitHub | external | `CI_CD.md`: "has never run on GitHub". Needs a repository on GitHub |
+| X12.12 | Run it on GitHub | implemented | `CI_CD.md`: "All five jobs passed" |
 
 ### 13. Real account integrations
 
@@ -1640,5 +1638,5 @@ The original prompt never had numbers for its requirements. Here every bullet of
 | F-06 | Real providers | external | `PAYMENTS.md`: "Waiting for". Needs merchant accounts |
 | F-07 | Proof of payment | tested | `payments.ts`: "amountSignedByUs", `audit.test.ts`: "is not believed when it leaves out", `providers.test.ts`: "does not create an order from an answer that" |
 | F-08 | Backups | tested | `backup.sh`, `backup-schedule.sh`, `backup.test.ts`: "are tried out, encrypted for somebody else's key, and come back whole". Copying them off the machine is described and needs a storage account |
-| F-09 | GitHub and official images | external | `ci.yml`, `pin-images.mjs`. Needs a repository on GitHub and a network that reaches Docker Hub |
+| F-09 | GitHub and official images | external | `CI_CD.md`: "All five jobs passed". Only `pin-images.mjs` still needs a network that reaches Docker Hub |
 | F-10 | PayPal, subscriptions, invoices | missing | `FINAL_PROJECT_SCOPE.md`: "Named in the original prompt for later". Outside the directive, which puts correctness before features |

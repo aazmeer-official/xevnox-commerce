@@ -108,6 +108,8 @@ This writes one folder with the database, the uploaded files and checksums. The 
 | `BACKUP_CERT=backup.crt` | Encrypts database and files. Only the private key can open them, and it does not belong on the server |
 | `BACKUP_KEEP=14` | Deletes all but the newest 14. Without it nothing is ever deleted |
 
+The tools `pg_dump` and `psql` need the same main version as the server. The script checks that and stops otherwise. The containers have the right ones.
+
 Make the key pair once, on your own computer, and copy only `backup.crt` to the server. **Without `backup.key` nobody can read the backups, also not you.** Keep it in two places.
 
 ```sh
