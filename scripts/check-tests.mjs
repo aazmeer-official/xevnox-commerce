@@ -178,7 +178,7 @@ const CHANGES = [
   [
     "late money for a deleted account becomes an order without an address",
     "payments.js",
-    'if (ordered || co.email.endsWith(".invalid")) {',
+    "if (ordered || co.email === DELETED_EMAIL) {",
     "if (ordered) {",
     ["payments"],
   ],

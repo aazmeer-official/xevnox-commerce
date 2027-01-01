@@ -1,5 +1,6 @@
 import type { Address } from "./checkout.js";
 import { audit, many, newId, newToken, one, type Pool, type Q, sha256, tx } from "./db.js";
+import { DELETED_EMAIL } from "./email.js";
 import { fail } from "./errors.js";
 import { emit } from "./events.js";
 import { checkPassword, hashPassword } from "./passwords.js";
@@ -117,8 +118,7 @@ export async function erase(pool: Pool, storeId: string, customerId: string, act
       )
     )
       fail("CONFLICT", "There is an open return. Delete the account after it is finished.");
-    const scrub =
-      "email='deleted@account.invalid', shipping_address='{}', billing_address='{}', customer_id=NULL, note=NULL, metadata='{}'";
+    const scrub = `email='${DELETED_EMAIL}', shipping_address='{}', billing_address='{}', customer_id=NULL, note=NULL, metadata='{}'`;
     await c.query("DELETE FROM emails WHERE store_id=$1 AND recipient=$2", [storeId, row.email]);
     // Event payloads contain copies of the customer's data. Messages from payment providers are kept: they hold amounts and references only.
     await c.query(

@@ -2,7 +2,7 @@ import type pg from "pg";
 import { claimCouponsAgain } from "./cart.js";
 import { amountDue, type Line, physical, releaseCheckout } from "./checkout.js";
 import { audit, many, newId, one, type Pool, type Q, sha256, tx } from "./db.js";
-import { alertStore, enqueue } from "./email.js";
+import { alertStore, DELETED_EMAIL, enqueue } from "./email.js";
 import { fail, isCode } from "./errors.js";
 import { emit } from "./events.js";
 import { blockOrderCards, credit, holdAgain, isCardProblem } from "./gift-cards.js";
@@ -354,7 +354,7 @@ export class Payments {
     await c.query("UPDATE payments SET status='succeeded', failure=NULL, watch_until=NULL, updated_at=now() WHERE id=$1", [pay.id]);
     await emit(c, pay.store_id, "payment.succeeded", event, `payment.succeeded:${pay.id}`);
     // A customer who has deleted the account in the meantime left no address to send anything to.
-    if (ordered || co.email.endsWith(".invalid")) {
+    if (ordered || co.email === DELETED_EMAIL) {
       // When another checkout of the same cart was faster, nothing that this one holds is needed any more.
       if (co.status === "awaiting_payment") await releaseCheckout(c, co, "cancelled");
       return { state: "surplus", paymentId: pay.id };

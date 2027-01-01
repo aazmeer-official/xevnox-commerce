@@ -151,9 +151,11 @@ ${c.action ? `<p style="margin:24px 0 0"><a href="${escapeHtml(c.action.url)}" s
   return { subject: c.subject, text, html, fromName: data.store };
 }
 
+/** Stands in the orders and checkouts of a customer who has deleted the account. */
+export const DELETED_EMAIL = "deleted@account.invalid";
 /** Queue inside the caller's transaction, so an email exists only if the change it describes was committed. */
 export async function enqueue(q: Q, storeId: string, to: string, template: Template, data: object, dedupeKey: string) {
-  if (to.endsWith(".invalid")) return; // Deleted account.
+  if (to.endsWith(".invalid")) return; // Reserved for addresses that do not exist, like the one above.
   await q.query(
     `INSERT INTO emails (store_id,recipient,template,data,dedupe_key)
     SELECT $1,$2,$3,$4::jsonb || jsonb_build_object('store', name, 'url', storefront_url),$5 FROM stores WHERE id=$1
