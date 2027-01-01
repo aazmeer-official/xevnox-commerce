@@ -69,6 +69,8 @@ The first version that is prepared for publishing. Nothing was published to npm 
 - A customer who started to pay, began again with the same cart and then completed both payments got two orders. Now it is one, and the second payment goes back.
 - A JazzCash or Easypaisa request that was confirmed after the customer had left it was only found by the daily comparison. Now the server finds it within minutes.
 - Staff could not book a bank transfer that arrived after its checkout had ended.
+- Card payments in ISK charged a hundredth of the price, because Stripe wants that currency written with two decimals.
+- A return could never be finished when its refund was first refused because part of the money had gone back already.
 - 16 findings of the security audit, see [Security](SECURITY.md#what-the-audit-found).
 
 ### Update

@@ -56,6 +56,15 @@ if (checkout) {
 }
 ```
 
+## Currencies
+
+Amounts go to Stripe as they are, in the smallest unit. Two exceptions, from [Stripe's list of currencies](https://docs.stripe.com/currencies):
+
+- **ISK** has no decimals, but Stripe wants it written with two. The plugin converts it in both directions.
+- **UGX** is refused. Stripe's pages can be read in two ways, and a wrong guess would charge a hundredth or a hundred times the price.
+
+For currencies with three decimals, such as KWD, look at that page before you set prices.
+
 ## How Stripe's states are read
 
 | PaymentIntent | Here |

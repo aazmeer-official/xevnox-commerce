@@ -60,7 +60,7 @@ Everything that can be finished without other people is. The full list with evid
 | Publishing to npm | The `@xevnox` organisation and a decision |
 | An independent security review | Somebody other than the author |
 
-**Left out on purpose:** wishlist (not in any list of requirements), several shipments for one order, several currencies or customer groups per store, second factor for staff, a hosted cloud version with subscription plans.
+**Left out on purpose:** cash on delivery and wishlist (not in any list of requirements; an order here exists only when its money is confirmed), several shipments for one order, several currencies or customer groups per store, second factor for staff, a hosted cloud version with subscription plans.
 
 ## If Campus Eats should use this engine
 

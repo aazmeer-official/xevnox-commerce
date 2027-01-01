@@ -85,6 +85,7 @@ export function fakeStripe(webhookSecret = "whsec_test_only", run = "") {
             created: now(),
             status: state.refund instanceof Error ? "succeeded" : state.refund.status,
             failure_reason: null,
+            currency: intent.currency,
             ...p,
           };
           refunds.set(r.id, r);
@@ -119,7 +120,8 @@ export function fakeStripe(webhookSecret = "whsec_test_only", run = "") {
     },
     /** Somebody makes a refund in Stripe's own dashboard. */
     refundOutside: (ref: string, amount: number, status = "succeeded") => {
-      const r = { id: `re_out_${++n}`, created: now(), payment_intent: ref, amount, status, metadata: {}, failure_reason: null };
+      const { currency } = intents.get(ref);
+      const r = { id: `re_out_${++n}`, created: now(), payment_intent: ref, amount, currency, status, metadata: {}, failure_reason: null };
       refunds.set(r.id, r);
       return r;
     },

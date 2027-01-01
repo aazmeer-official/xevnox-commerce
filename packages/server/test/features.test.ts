@@ -467,6 +467,49 @@ describe("returns", () => {
     expect((await c.orders.get(order.id)).returns.map((x) => x.status).sort()).toEqual(["refunded", "rejected"]);
     expect((await ask(1)).status).toBe("requested"); // A rejected one does not count.
   });
+  it("can be finished when part of the money, or all of it, has already gone back", async () => {
+    const received = async (refunded: number) => {
+      const c = await customer();
+      const order = await env.buy(c, (await env.product(3, 1000)).id, 2, { email: c.email }); // 2000 + 200
+      await deliver(order.id);
+      const r = await env.admin.returns.create(order.id, {
+        items: [{ orderItemId: order.items[0]!.id, quantity: 2 }],
+        reason: "Too small",
+      });
+      await env.admin.returns.decide(r.id, { decision: "approved" });
+      await env.admin.returns.receive(r.id);
+      await env.admin.orders.refund(order.id, { amount: refunded, reason: "Goodwill" }, `goodwill-${r.id}`);
+      return { c, order, r };
+    };
+    const part = await received(1500);
+    expect(await code(env.admin.returns.refund(part.r.id, { amount: 2000 }))).toBe("VALIDATION_ERROR");
+    expect((await env.admin.returns.get(part.r.id)).suggestedRefund).toBe(700); // All that is left.
+    expect((await env.admin.returns.refund(part.r.id)).return).toMatchObject({ status: "refunded", refundAmount: 700 });
+    expect((await env.admin.orders.get(part.order.id)).paymentStatus).toBe("refunded");
+
+    const all = await received(2200);
+    expect(await code(env.admin.returns.refund(all.r.id))).toBe("VALIDATION_ERROR");
+    const closed = await env.admin.returns.refund(all.r.id, { amount: 0 });
+    expect(closed).toMatchObject({ return: { status: "refunded", refundAmount: 0 }, refund: null, order: { refunded: 2200 } });
+    expect(await code(env.admin.returns.refund(all.r.id, { amount: 0 }))).toBe("INVALID_STATE_TRANSITION");
+    await flush();
+    const mails = inbox.filter((m) => m.to === all.c.email && m.subject === `Return #${all.r.number}: Finished`);
+    expect(mails).toHaveLength(1);
+    expect(mails[0]!.text).not.toContain("on its way");
+  });
+  it("keeps the amount that was really paid when two people refund it at the same moment", async () => {
+    const c = await customer();
+    const order = await env.buy(c, (await env.product(3, 1000)).id, 2, { email: c.email });
+    await deliver(order.id);
+    const r = await env.admin.returns.create(order.id, { items: [{ orderItemId: order.items[0]!.id, quantity: 2 }], reason: "Too small" });
+    await env.admin.returns.decide(r.id, { decision: "approved" });
+    await env.admin.returns.receive(r.id);
+    await Promise.all([300, 400, 500].map((amount) => code(env.admin.returns.refund(r.id, { amount }))));
+    const after = await env.admin.returns.get(r.id);
+    expect(after.status).toBe("refunded");
+    expect([300, 400, 500]).toContain(after.refundAmount);
+    expect((await env.admin.orders.get(order.id)).refunded).toBe(after.refundAmount);
+  });
   it("keeps to the window for customers but not for staff, and belongs to one customer", async () => {
     const c = await customer();
     const order = await env.buy(c, (await env.product(3)).id, 1, { email: c.email });

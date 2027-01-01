@@ -49,7 +49,7 @@ describe("refund state", () => {
     const { order, pay } = await stripeOrder();
     expect((await env.admin.payments.refund(order.paymentId, { amount: 500 }, "r-back")).status).toBe("pending");
     const [r] = await refundRow(order.paymentId);
-    const object = { id: r.provider_ref, payment_intent: pay.providerRef, amount: 500, metadata: { refundId: r.id } };
+    const object = { id: r.provider_ref, payment_intent: pay.providerRef, amount: 500, currency: "usd", metadata: { refundId: r.id } };
     stripe.refunds.get(r.provider_ref).status = "succeeded";
     // The third message is older than the others. What counts is the state Stripe reports at this moment.
     for (const status of ["succeeded", "succeeded", "pending", "succeeded"])

@@ -177,7 +177,7 @@ Send a secret key or a staff session. Which role may do what is under [Roles](do
 | `POST /v1/admin/orders/:id/returns` | `returns:write` | For a customer who calls. Not bound to the return window |
 | `POST /v1/admin/returns/:id/decision` | `returns:write` | `{ decision, note }` |
 | `POST /v1/admin/returns/:id/receive` | `returns:write` | `{ restock, note }` |
-| `POST /v1/admin/returns/:id/refund` | `refunds:write` | `{ amount }`, or what the items cost |
+| `POST /v1/admin/returns/:id/refund` | `refunds:write` | `{ amount }`, or what the items cost, at most what is left. 0 closes the return without paying |
 
 ## Admin: money
 

@@ -1,5 +1,5 @@
 import { checkIntegrity, createAdminUser, renderEmail } from "@xevnox/commerce-server";
-import { stripeProvider } from "@xevnox/commerce-stripe";
+import { stripeProvider, toProviderEvent } from "@xevnox/commerce-stripe";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeStripe } from "./fake-stripe.js";
 import { address, code, type Env, pool, receiver, setup } from "./helpers.js";
@@ -525,7 +525,7 @@ describe("refunds", () => {
   });
   it("records a lost dispute as money returned, once", async () => {
     const { order, pay } = await paid();
-    const dispute = { id: "dp_1", payment_intent: pay.providerRef, amount: 1200, status: "needs_response" };
+    const dispute = { id: "dp_1", payment_intent: pay.providerRef, amount: 1200, currency: "usd", status: "needs_response" };
     await stripe.send(env.url, stripe.event("charge.dispute.created", dispute));
     expect((await env.admin.orders.get(order.id)).payments[0]).toMatchObject({ disputeStatus: "open" });
     expect((await env.admin.orders.get(order.id)).refunded).toBe(0);
@@ -635,6 +635,48 @@ describe("money that comes after the checkout has ended", () => {
     stripe.state.delayMs = 15;
     expect((await Promise.all(both.map((o) => o.settle()))).sort()).toEqual(["cancelled", "completed"]);
     expect(await uses()).toBe(1);
+  });
+});
+
+describe("the Stripe adapter", () => {
+  const input = (currency: string) => ({
+    amount: 700,
+    currency,
+    idempotencyKey: `pay_${currency}`,
+    metadata: { paymentId: `pay_${currency}` },
+    details: {},
+    customer: { email: "a@example.com" },
+    expiresAt: new Date(Date.now() + 60_000),
+    repeated: false,
+  });
+  it.each([
+    ["usd", 1],
+    ["jpy", 1],
+    ["isk", 100],
+  ])("writes amounts in %s the way Stripe wants them, in every direction", async (currency, factor) => {
+    const provider = adapter();
+    const { ref, amount } = await provider.createIntent(input(currency));
+    expect([amount, stripe.intents.get(ref).amount]).toEqual([700, 700 * factor]);
+    stripe.pay(ref);
+    expect((await provider.retrieveIntent(ref)).amount).toBe(700);
+    expect(toProviderEvent(stripe.event("payment_intent.succeeded", stripe.intents.get(ref)) as any)).toMatchObject({ amount: 700 });
+    const refund = await provider.refund!({ ref, amount: 300, currency, idempotencyKey: `re_${currency}` });
+    const theirs = stripe.refunds.get(refund.ref);
+    expect(theirs.amount).toBe(300 * factor);
+    expect(toProviderEvent(stripe.event("refund.updated", theirs) as any)?.refund).toMatchObject({ amount: 300 });
+    const dispute = { id: "dp", payment_intent: ref, amount: 400 * factor, currency, status: "lost" };
+    expect(toProviderEvent(stripe.event("charge.dispute.closed", dispute) as any)?.dispute).toMatchObject({ amount: 400 });
+    const range = { from: new Date(Date.now() - 60_000), to: new Date(Date.now() + 60_000) };
+    expect((await provider.listTransactions!(range)).find((t) => t.ref === ref)?.amount).toBe(700);
+    expect((await provider.listRefunds!(range)).find((r) => r.ref === refund.ref)?.amount).toBe(300);
+    // These belong to no order of this store, so they must not turn up in later comparisons.
+    stripe.intents.delete(ref);
+    stripe.refunds.delete(refund.ref);
+  });
+  it("refuses a currency whose amounts could be read in two ways", async () => {
+    const before = stripe.intents.size;
+    expect(await code(adapter().createIntent(input("ugx")))).toBe("VALIDATION_ERROR");
+    expect(stripe.intents.size).toBe(before);
   });
 });
 

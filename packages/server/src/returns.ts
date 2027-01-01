@@ -33,7 +33,7 @@ export async function getReturn(q: Q, storeId: string, id: string) {
   const row = (await one(q, `${SELECT} WHERE r.store_id=$1 AND r.id=$2`, [storeId, id])) ?? fail("NOT_FOUND", "Return not found");
   return { ...row, suggestedRefund: await worth(q, storeId, id) };
 }
-/** What the returned items cost the customer, after discounts and with tax. Shipping is left to the store. */
+/** What the returned items cost the customer, after discounts and with tax, and never more than is left to refund. Shipping is up to the store. */
 async function worth(q: Q, storeId: string, returnId: string): Promise<number> {
   const { tax_inclusive } = (await one(q, "SELECT tax_inclusive FROM stores WHERE id=$1", [storeId]))!;
   const rows = await many(
@@ -42,7 +42,16 @@ async function worth(q: Q, storeId: string, returnId: string): Promise<number> {
       WHERE x.order_item_id=i.id AND r.status='refunded' AND r.id<>$2) AS before FROM return_items t JOIN order_items i ON i.id=t.order_item_id WHERE t.store_id=$1 AND t.return_id=$2`,
     [storeId, returnId],
   );
-  return rows.reduce((n, r) => n + returnValue(r, r.before, r.returning, tax_inclusive), 0);
+  const { left } = (await one(
+    q,
+    `SELECT COALESCE(sum(p.amount - (SELECT COALESCE(sum(r.amount),0) FROM refunds r WHERE r.payment_id=p.id AND r.status<>'failed')),0)::bigint AS left
+    FROM payments p JOIN returns x ON x.order_id=p.order_id WHERE x.id=$1 AND p.status='succeeded'`,
+    [returnId],
+  ))!;
+  return Math.min(
+    left,
+    rows.reduce((n, r) => n + returnValue(r, r.before, r.returning, tax_inclusive), 0),
+  );
 }
 
 /** A customer asks to send something back. Only delivered goods, only within the store's window, and never more than was bought. */
@@ -163,19 +172,31 @@ export async function receiveReturn(pool: Pool, storeId: string, id: string, res
   });
   return getReturn(pool, storeId, id);
 }
-/** Pays the customer back. Calling it again continues the same refund; a declined one may be tried again with a new amount. */
+/**
+ * Pays the customer back. Calling it again continues the same refund. One that was declined, or refused because less is left to refund,
+ * may be tried again with a new amount. Zero closes the return without paying, for example when the whole order was refunded already.
+ */
 export async function refundReturn(pool: Pool, payments: Payments, storeId: string, id: string, amount: number | undefined, actor: string) {
   const plan = await tx(pool, async (c) => {
     const r =
       (await one(c, "SELECT * FROM returns WHERE store_id=$1 AND id=$2 FOR UPDATE", [storeId, id])) ??
       fail("NOT_FOUND", "Return not found");
     assertTransition(returnTransitions, r.status, "refunded");
-    const failed =
-      r.refund_key &&
-      (await one(c, "SELECT 1 FROM refunds WHERE store_id=$1 AND group_key=$2 AND status='failed'", [storeId, r.refund_key]));
-    if (r.refund_key && !failed) return { orderId: r.order_id as string, key: r.refund_key as string, amount: r.refund_amount as number };
+    const before = (await one(
+      c,
+      "SELECT count(*)::int AS parts, COALESCE(sum(amount),0)::bigint AS amount, COALESCE(bool_or(status='failed'),false) AS failed FROM refunds WHERE store_id=$1 AND group_key=$2",
+      [storeId, r.refund_key],
+    ))!;
+    if (before.parts && !before.failed)
+      return { orderId: r.order_id as string, key: r.refund_key as string, amount: before.amount as number };
+    if (amount === 0) {
+      await c.query("UPDATE returns SET status='refunded', refund_key=NULL, refund_amount=0, updated_at=now() WHERE id=$1", [id]);
+      await audit(c, storeId, actor, "return.refunded", id, { amount: 0 });
+      await tell(c, storeId, id, "return.refunded", "Finished", "Your return is complete. Nothing more is refunded for it.");
+      return null;
+    }
     const value = amount ?? (await worth(c, storeId, id));
-    if (value <= 0) fail("VALIDATION_ERROR", "Enter the amount to refund");
+    if (value <= 0) fail("VALIDATION_ERROR", "Nothing is left to refund. Enter 0 to close the return without paying.");
     const { n } = (await one(c, "SELECT count(DISTINCT group_key)::int AS n FROM refunds WHERE store_id=$1 AND group_key LIKE $2", [
       storeId,
       `return\\_${id}\\_%`,
@@ -184,6 +205,10 @@ export async function refundReturn(pool: Pool, payments: Payments, storeId: stri
     await c.query("UPDATE returns SET refund_key=$2, refund_amount=$3, updated_at=now() WHERE id=$1", [id, key, value]);
     return { orderId: r.order_id as string, key, amount: value };
   });
+  if (!plan) {
+    const done = await getReturn(pool, storeId, id);
+    return { return: done, refund: null, order: await getOrder(pool, storeId, done.orderId, null) };
+  }
   const refund = await payments.refundOrder(storeId, plan.orderId, { amount: plan.amount, key: plan.key, reason: "Return" }, actor);
   if (refund.status === "failed") fail("REFUND_FAILED", "The refund was declined. Try again or refund in another way.");
   await settleReturn(pool, storeId, plan.key);
@@ -199,7 +224,10 @@ export async function settleReturn(pool: Pool, storeId: string, groupKey: string
       (await one(c, "SELECT 1 FROM refunds WHERE store_id=$1 AND group_key=$2 AND status<>'succeeded'", [storeId, groupKey]))
     )
       return;
-    await c.query("UPDATE returns SET status='refunded', updated_at=now() WHERE id=$1", [r.id]);
+    await c.query(
+      "UPDATE returns SET status='refunded', refund_amount=(SELECT sum(amount) FROM refunds WHERE store_id=$2 AND group_key=$3), updated_at=now() WHERE id=$1",
+      [r.id, storeId, groupKey],
+    );
     await audit(c, storeId, "system", "return.refunded", r.id);
     await tell(c, storeId, r.id, "return.refunded", "Refunded", "Your money is on its way back to you.");
   });

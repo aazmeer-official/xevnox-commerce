@@ -111,7 +111,7 @@ export function adminOrderRoutes({ app, pool, payments, reconciliation }: RouteC
   app.post("/v1/admin/returns/:id/refund", async (req) => {
     const { s, actor } = await authorize(req, "refunds:write");
     const { amount } = z
-      .object({ amount: z.number().int().positive().optional() })
+      .object({ amount: z.number().int().min(0).optional() })
       .strict()
       .parse(req.body ?? {});
     return returns.refundReturn(pool, payments, s, param(req, "id"), amount, actor);

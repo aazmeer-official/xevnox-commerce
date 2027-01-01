@@ -447,10 +447,9 @@ const returns = {
       ];
     }
     const r = await api(`/returns/${id}`);
-    const send = (path, done) => async (body) => {
+    const send = (path) => async (body) => {
       await api(`/returns/${id}/${path}`, "POST", body);
       await reload();
-      return done;
     };
     return [
       el("p", {}, link("returns", "All returns")),
@@ -515,14 +514,14 @@ const returns = {
               "Refund",
               {
                 type: "money",
-                value: r.refundAmount ?? r.suggestedRefund,
-                hint: "What the items cost after discounts, with tax and without shipping",
+                value: r.suggestedRefund,
+                hint: "What the items cost after discounts, with tax and without shipping. 0 closes the return without paying, for example when the money went back already",
               },
             ],
           ],
           "Refund",
-          ({ amount }) => send("refund")({ amount }),
-          "Refund started. The return closes when the payment provider confirms it.",
+          send("refund"),
+          "Saved. The return closes as soon as the payment provider has confirmed the refund.",
         ),
     ];
   },

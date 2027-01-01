@@ -592,9 +592,12 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
       /** restock lists the orderItemIds that can be sold again. */
       receive: (returnId: string, body: { restock?: string[]; note?: string } = {}) =>
         post<Return>(`${admin}/returns/${id(returnId)}/receive`, body),
-      /** Without an amount the customer gets what the items cost after discounts and with tax. Shipping is not included. */
+      /**
+       * Without an amount the customer gets what the items cost after discounts and with tax, or what is left to refund. Shipping is not included.
+       * Zero closes the return without paying, for example when the order was refunded already. `refund` is null then.
+       */
       refund: (returnId: string, body: { amount?: number } = {}) =>
-        post<{ return: Return; refund: RefundResult; order: Order }>(`${admin}/returns/${id(returnId)}/refund`, body),
+        post<{ return: Return; refund: RefundResult | null; order: Order }>(`${admin}/returns/${id(returnId)}/refund`, body),
     },
     payments: {
       list: (query: Paging & { status?: PaymentStatus; provider?: string; search?: string } = {}) =>

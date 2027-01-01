@@ -1,4 +1,11 @@
-import { definePlugin, type IntentStatus, type PaymentProvider, type ProviderEvent, type RefundStatus } from "@xevnox/commerce-server";
+import {
+  CommerceError,
+  definePlugin,
+  type IntentStatus,
+  type PaymentProvider,
+  type ProviderEvent,
+  type RefundStatus,
+} from "@xevnox/commerce-server";
 import Stripe from "stripe";
 import { z } from "zod";
 
@@ -11,11 +18,14 @@ export const refundStatus = (s: string | null | undefined): RefundStatus =>
 export const disputeStatus = (s: string): "open" | "won" | "lost" =>
   s === "lost" ? "lost" : s === "won" || s === "warning_closed" || s === "prevented" ? "won" : "open";
 const id = (v: string | { id: string } | null | undefined): string => (typeof v === "string" ? v : (v?.id ?? ""));
+/** The Icelandic króna has no decimals, but Stripe wants it written with two: 500 kr are 50000. In every other currency Stripe counts like us. */
+const factor = (currency: string) => (currency.toLowerCase() === "isk" ? 100 : 1);
+const ours = (x: { amount: number; currency: string }) => x.amount / factor(x.currency);
 const toIntent = (i: Stripe.PaymentIntent) => ({
   ref: i.id,
   clientSecret: i.client_secret ?? "",
   status: intentStatus(i.status),
-  amount: i.amount,
+  amount: ours(i),
   currency: i.currency,
   paymentId: i.metadata?.paymentId,
 });
@@ -50,9 +60,11 @@ export function stripeProvider(options: StripeOptions): PaymentProvider {
   return {
     name: "stripe",
     async createIntent({ amount, currency, idempotencyKey, metadata }) {
+      // Stripe's pages disagree whether its amounts have decimals. A wrong guess would charge a hundredth or a hundred times the price.
+      if (currency === "ugx") throw new CommerceError("VALIDATION_ERROR", "Card payments in UGX are not supported");
       return toIntent(
         await stripe.paymentIntents.create(
-          { amount, currency, metadata, automatic_payment_methods: { enabled: true } },
+          { amount: amount * factor(currency), currency, metadata, automatic_payment_methods: { enabled: true } },
           { idempotencyKey },
         ),
       );
@@ -68,14 +80,17 @@ export function stripeProvider(options: StripeOptions): PaymentProvider {
         return intentStatus((await stripe.paymentIntents.retrieve(ref)).status);
       }
     },
-    async refund({ ref, amount, idempotencyKey }) {
+    async refund({ ref, amount, currency, idempotencyKey }) {
       // Stripe forgets idempotency keys after a day, but a refund may be continued later than that. Our id in its metadata never expires.
       const earlier = (await stripe.refunds.list({ payment_intent: ref, limit: 100 })).data.find(
         (r) => r.metadata?.refundId === idempotencyKey,
       );
       if (earlier) return { ref: earlier.id, status: refundStatus(earlier.status), failure: earlier.failure_reason ?? undefined };
       try {
-        const r = await stripe.refunds.create({ payment_intent: ref, amount, metadata: { refundId: idempotencyKey } }, { idempotencyKey });
+        const r = await stripe.refunds.create(
+          { payment_intent: ref, amount: amount * factor(currency), metadata: { refundId: idempotencyKey } },
+          { idempotencyKey },
+        );
         return { ref: r.id, status: refundStatus(r.status), failure: r.failure_reason ?? undefined };
       } catch (e) {
         // Stripe understood the request and said no. Asking again would get the same answer, so the refund has failed.
@@ -100,7 +115,7 @@ export function stripeProvider(options: StripeOptions): PaymentProvider {
       }))
         all.push({
           ref: i.id,
-          amount: i.amount,
+          amount: ours(i),
           currency: i.currency,
           status: intentStatus(i.status),
           createdAt: new Date(i.created * 1000),
@@ -117,7 +132,7 @@ export function stripeProvider(options: StripeOptions): PaymentProvider {
         all.push({
           ref: r.id,
           paymentRef: id(r.payment_intent),
-          amount: r.amount,
+          amount: ours(r),
           status: refundStatus(r.status),
           createdAt: new Date(r.created * 1000),
           refundId: r.metadata?.refundId,
@@ -134,7 +149,7 @@ export function toProviderEvent(event: Stripe.Event): ProviderEvent | null {
     case "payment_intent.canceled":
     case "payment_intent.payment_failed": {
       const i = event.data.object;
-      return { id: event.id, ref: i.id, type: "payment.updated", paymentId: i.metadata?.paymentId, amount: i.amount, currency: i.currency };
+      return { id: event.id, ref: i.id, type: "payment.updated", paymentId: i.metadata?.paymentId, amount: ours(i), currency: i.currency };
     }
     case "refund.created":
     case "refund.updated":
@@ -146,7 +161,7 @@ export function toProviderEvent(event: Stripe.Event): ProviderEvent | null {
         id: event.id,
         ref,
         type: "refund.updated",
-        refund: { ref: r.id, status: refundStatus(r.status), amount: r.amount, refundId: r.metadata?.refundId },
+        refund: { ref: r.id, status: refundStatus(r.status), amount: ours(r), refundId: r.metadata?.refundId },
       };
     }
     case "charge.dispute.created":
@@ -154,7 +169,7 @@ export function toProviderEvent(event: Stripe.Event): ProviderEvent | null {
       const d = event.data.object;
       const ref = id(d.payment_intent);
       if (!ref) return null;
-      return { id: event.id, ref, type: "dispute.updated", dispute: { ref: d.id, status: disputeStatus(d.status), amount: d.amount } };
+      return { id: event.id, ref, type: "dispute.updated", dispute: { ref: d.id, status: disputeStatus(d.status), amount: ours(d) } };
     }
     default:
       return null;
