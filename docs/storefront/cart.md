@@ -16,6 +16,8 @@ Details of one line, such as an engraving, go in the third argument. The same va
 await commerce.cart.add(variantId, 1, { engraving: "For Sana" });
 ```
 
+`cart.get()` and `useCart()` make an empty cart on the server when this browser has none. Carts that nobody uses are removed by themselves.
+
 ## Totals, coupons, shipping and gift cards
 
 `quote` gives the exact amounts a checkout would charge. It reserves nothing.

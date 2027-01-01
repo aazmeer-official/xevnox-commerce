@@ -76,8 +76,13 @@ const pay = async (page, title, variant, email) => {
 };
 const register = async (page, name, email) => {
   await page.goto(`${url}/account`);
-  await button(page, "Create account").waitFor();
-  if (!(await page.getByLabel("Name", { exact: true }).isVisible())) await button(page, "Create account").click();
+  // The task asks for "a way to" create an account, so it may be a button, a link, or a form that is there already.
+  const way = page
+    .getByRole("button", { name: "Create account", exact: true })
+    .or(page.getByRole("link", { name: "Create account", exact: true }))
+    .first();
+  await way.waitFor();
+  if (!(await page.getByLabel("Name", { exact: true }).isVisible())) await way.click();
   const form = page.locator("form").filter({ has: page.getByLabel("Name", { exact: true }) });
   await form.getByLabel("Name", { exact: true }).fill(name);
   await form.getByLabel("Email").fill(email);
@@ -210,6 +215,8 @@ await check("accounts: create, sign out, sign in, see the order", async (page) =
   await pay(page, "Wool scarf", undefined, email);
   await page.goto(`${url}/account`);
   await button(page, "Sign out").click();
+  await page.getByText("Hello ").first().waitFor({ state: "detached" });
+  await page.goto(`${url}/account`);
   await button(page, "Sign in").waitFor();
   const form = page
     .locator("form")
@@ -230,6 +237,8 @@ await check("a wrong password does not sign in", async (page) => {
   const email = `omar-${Date.now()}@example.com`;
   await register(page, "Omar", email);
   await button(page, "Sign out").click();
+  await page.getByText("Hello ").first().waitFor({ state: "detached" });
+  await page.goto(`${url}/account`);
   await button(page, "Sign in").waitFor();
   const form = page
     .locator("form")

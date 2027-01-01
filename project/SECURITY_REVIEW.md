@@ -20,7 +20,7 @@ The third review, for everything that was added with the ecosystem, and a second
 | Limits of a plan | Counted in the transaction that adds something, one after the other per account | Six requests at once for two places |
 | `/v1/admin/password-reset` | Same answer for known and unknown addresses, five per hour and address, only a hash is stored. The secret is behind the `#`, which browsers do not send | `staff-reset.test.ts` |
 | Limited keys | Cut down to what a server key may ever do, whatever the database says | `categories-keys.test.ts` |
-| `/v1/openapi.json` | Public. It describes the software, which is open source, and no store | |
+| The route `GET /v1/openapi.json` | Public. It describes the software, which is open source, and no store | |
 | `create-xevnox-app` | Never overwrites. Secrets go only into the folder of the server, and git ignores them | `create.test.ts`, `check-starters.mjs` |
 
 ## The list of the directive

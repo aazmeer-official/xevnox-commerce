@@ -54,6 +54,13 @@ await pool.end();
 console.log(store.publicKey); // For the website. The secret key is store.secretKey
 ```
 
+Good to know:
+
+- Lists of products show the newest first, so the last one in the script comes first. Ask with `sort`, or use a collection for an order of your own.
+- A secret key can set `storefrontUrl` only once. Afterwards only a signed-in owner can change it in the dashboard, because links for forgotten passwords lead there. Set it here, not at every start.
+- `paymentReturnUrl` is where payment pages send the customer back to. The simulated payment has no page, so it does not use it.
+- To upload pictures in the script, give `buildApp` a storage: `storage: diskStorage({ dir: "./media", publicUrl: "http://localhost:4000" })` from the same package. SVG is refused. Pictures in the folder of the website need no upload.
+
 To start over, drop the database, or run `DROP SCHEMA public CASCADE; CREATE SCHEMA public` in it, and run the script again.
 
 ## Start
@@ -81,3 +88,5 @@ Until the packages are on npm they come as `.tgz` files that need each other. In
   "overrides": { "@xevnox/commerce": "$@xevnox/commerce", "@xevnox/commerce-react": "$@xevnox/commerce-react" }
 }
 ```
+
+For Next.js add `@xevnox/commerce-next` in the same way.

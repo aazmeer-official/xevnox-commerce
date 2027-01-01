@@ -1,5 +1,32 @@
 # Release notes
 
+## The ecosystem, 1 January 2027
+
+Not released yet either.
+
+**New**
+
+- `npx create-xevnox-app`: a shop with its server in Next.js, React or plain TypeScript. See [A new shop](docs/guide/new-shop.md).
+- Categories form a tree and have a page in the dashboard. A filter or discount for a category also counts for those below it.
+- Secret keys can have few rights and an end. The dashboard shows when each was last used.
+- Staff reset a forgotten password by email. `xevnox reset-password` does it without.
+- The dashboard shows what became of every email.
+- `openapi.json`, `llms.txt` and `llms-full.txt`, generated from the source, and guides for [AI assistants](docs/guide/ai-assistants.md) and for [the server in your own project](docs/guide/server-in-your-project.md).
+- A foundation for [a hosted service](docs/operate/hosted.md): accounts, plans, limits, usage, invoices. Off unless you set `PLATFORM_TOKEN`.
+
+**Corrected**
+
+- React: when something changed twice while the hooks were still asking, the second change was lost. After a payment the cart could show its old number.
+- Customers no longer see the refund that the system suggests to staff for a return.
+- Types of the admin SDK: `storefrontUrl` and the `code` and `title` of discounts can be `null`, a return in the admin SDK has `suggestedRefund`, and some answers have more fields than were written down.
+
+**What changes for you**
+
+- `Category` has more fields: `id`, `parentId`, `description`, `image`, `position`, `totalProducts`. `name` and `products` mean what they did.
+- The message of `VALIDATION_ERROR` names the fields instead of saying "Invalid input". Programs should look at `code`, as before.
+
+**Update:** back up, run `xevnox migrate` (`011` to `013`), then `xevnox doctor`. `011` makes a category from every name that products and discounts use. Nothing else in existing rows changes.
+
 ## After the review of 1 January 2027
 
 Not released yet; the packages still say 0.2.0. The reasons are in [Security](SECURITY.md#found-by-the-second-review).

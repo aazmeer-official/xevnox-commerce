@@ -41,9 +41,11 @@ export function CartView() {
                   min={1}
                   defaultValue={i.quantity}
                   aria-label={`Quantity of ${i.title}`}
-                  onBlur={(e) => {
-                    const quantity = Number(e.target.value);
-                    if (quantity !== i.quantity) void update.mutate(i.id, quantity);
+                  onBlur={async (e) => {
+                    const field = e.target;
+                    const quantity = Number(field.value);
+                    // What the server refuses must not stay in the field as if it counted.
+                    if (quantity !== i.quantity && !(await update.mutate(i.id, quantity))) field.value = String(i.quantity);
                   }}
                 />
               </td>

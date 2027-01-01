@@ -49,6 +49,8 @@ The three stores share one backend, each with its own store id, keys, products, 
 
 4. **After a second review:** the [findings](SECURITY.md#found-by-the-second-review), two-step sign-in for staff, and daily encrypted backups.
 
+5. **The ecosystem:** the project generator, categories as a tree, limited keys, descriptions for programs and AI assistants, and a foundation for a hosted service. [Module status](project/MODULE_STATUS.md) has every module.
+
 ## What is not finished
 
 The full list with evidence is in the [master checklist](MASTER_CHECKLIST.md). This needs something from outside:
@@ -61,7 +63,7 @@ The full list with evidence is in the [master checklist](MASTER_CHECKLIST.md). T
 | Publishing to npm | The `@xevnox` organisation and a decision |
 | A security review by an independent expert | A person other than the author. The review of 1 January 2027 was made by an AI assistant that read the source and did not run it |
 
-**Named in the original prompt for later, and not built:** PayPal, other international gateways, subscription plans and invoices for a hosted cloud version. Each gateway would be a plugin like the one for Stripe.
+**Named in the original prompt for later, and not built:** PayPal, other international gateways, subscription plans for products. A hosted version has a [foundation](docs/operate/hosted.md) and cannot collect money. Each gateway would be a plugin like the one for Stripe.
 
 **Left out, and in no list of requirements:** cash on delivery and wishlist (an order here exists only when its money is confirmed), several shipments for one order, several currencies or customer groups per store.
 

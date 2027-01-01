@@ -16,6 +16,10 @@ COMMERCE_SECRET_KEY=sk_...
 COMMERCE_WEBHOOK_SECRET=whsec_...
 ```
 
+Next.js writes `NEXT_PUBLIC_` values into the browser files **when it builds**. After a new key or another address of the server, build again. For one build that runs in several places, read the values in a server component and pass them to `CommerceProvider` with `config`.
+
+Product data is kept for a minute, so somebody can still see a piece that was just sold. The server refuses to sell it twice. Where that matters, ask without a cache, `getProduct(slug, { revalidate: 0 })`, or let the [webhook](#refresh-at-once-when-the-store-changes) refresh the pages.
+
 ## Three entry points
 
 | Import | Runs | Contains |

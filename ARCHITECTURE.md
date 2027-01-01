@@ -28,13 +28,14 @@ One process serves the API and the dashboard and runs the background jobs. Postg
 | Package | Runs | Contents |
 | --- | --- | --- |
 | `@xevnox/commerce-server` | Your server | API, dashboard, worker, migrations, `xevnox` command |
-| `@xevnox/commerce` | Anywhere | SDK without dependencies. `/admin` for servers, `/webhooks` checks signatures |
+| `@xevnox/commerce` | Anywhere | SDK without dependencies. `/admin` and `/platform` for servers, `/webhooks` checks signatures |
 | `@xevnox/commerce-react` | Browser | Hooks with a shared cache |
 | `@xevnox/commerce-next` | Next.js | Cached server data, a provider for the browser, cache refresh by webhook |
 | `@xevnox/commerce-stripe` | Your server | Stripe |
 | `@xevnox/commerce-jazzcash` | Your server | JazzCash wallet and card page |
 | `@xevnox/commerce-easypaisa` | Your server | Easypaisa account and shop payments |
 | `@xevnox/commerce-smtp` | Your server | Email through any SMTP server |
+| `create-xevnox-app` | Your machine | Makes a new project from a template |
 
 The packages depend on each other in one direction only: plugins need the server's types, React needs the SDK, Next.js needs both.
 
@@ -50,6 +51,7 @@ The packages depend on each other in one direction only: plugins need the server
 | `plugins.ts`, `shipping.ts`, `storage.ts` | Extension points |
 | `analytics.ts`, `reports.ts`, `metrics.ts`, `integrity.ts` | Numbers, and checks that they are right |
 | `staff.ts`, `passwords.ts`, `recovery.ts`, `limits.ts` | People, roles, sign-in |
+| `platform.ts`, `platform-routes.ts` | Accounts, plans and invoices for a [hosted service](docs/operate/hosted.md) |
 | `cli.ts` | The `xevnox` command |
 
 ## From cart to order
@@ -74,6 +76,7 @@ The order number comes from one counter per store, without gaps. It is taken in 
 | expiry | 60 s | End checkouts that ran out. A payment that did arrive becomes an order instead |
 | usage | 60 s | Write request counts per store |
 | reconciliation | 1 h | Once a day per store and provider: compare the last three days |
+| billing | 10 min | Only for a hosted service: new months, invoices, overdue accounts |
 | cleanup | 1 h | Remove expired sessions, carts and old events in portions |
 
 Jobs claim rows with `FOR UPDATE SKIP LOCKED`, so any number of servers may run them. `WORKER=off` turns them off on a server.
@@ -85,6 +88,8 @@ Jobs claim rows with `FOR UPDATE SKIP LOCKED`, so any number of servers may run 
 **SQL instead of an ORM.** The prompt suggested Prisma "or another well-maintained type-safe ORM". The important statements here are row locks, conditional updates, `ON CONFLICT` and CTEs, which an ORM would only wrap in raw SQL. Migrations are plain `.sql` files.
 
 **No Redis.** Shared limits, queues and locks work in PostgreSQL. The prompt asked not to make Redis mandatory.
+
+The decisions of the ecosystem are in [Architecture decisions](project/ARCHITECTURE_DECISIONS.md).
 
 **pnpm scripts instead of Turborepo.** Eight small packages build in under 20 seconds.
 

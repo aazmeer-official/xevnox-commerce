@@ -7,7 +7,8 @@ PUBLIC_URL=http://localhost:4000
 # Addresses of shops that may call it from a browser.
 CORS_ORIGINS=http://localhost:3000
 MEDIA_DIR=./media
-# Payments are simulated while NODE_ENV is development. For real ones add a plugin in xevnox.config.mjs and its keys here:
+# Simulated payments, only possible while NODE_ENV is development. For real ones add a plugin in xevnox.config.mjs and its keys here:
+ENABLE_MOCK_PAYMENTS=true
 # STRIPE_SECRET_KEY=
 # STRIPE_WEBHOOK_SECRET=
 # Emails are printed to the terminal until both of these are set:

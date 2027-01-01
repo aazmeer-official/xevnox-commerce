@@ -61,7 +61,7 @@ export function AddButton({ variantId }: { variantId: string }) {
 }
 ```
 
-`mutate` never throws, it puts the failure in `error`. `mutateAsync` throws, for use with `try`. Cart changes run one after another, so fast clicks end with the right number.
+`mutate` never throws. After a failure it gives `undefined`, and the reason is in `error`. `mutateAsync` throws, for use with `try`. Cart changes run one after another, so fast clicks end with the right number.
 
 ## Checkout
 
@@ -90,6 +90,26 @@ export function Pay({ address }: { address: { name: string; line1: string; city:
 ```
 
 The coupon from `useCoupons` and the cards from `useGiftCards` are used by `useQuote` and `useCheckout` automatically.
+
+While you develop, the payment method `mock` stands in for a provider. It has no hook of its own; take the client:
+
+```tsx
+import { useCheckout, useCommerce } from "@xevnox/commerce-react";
+
+function SimulatedPayment() {
+  const commerce = useCommerce(); // The SDK itself, for everything that has no hook
+  const { checkout, verify } = useCheckout();
+  if (!checkout) return null;
+  const answer = async (outcome: "succeeded" | "failed") => {
+    // In a second tab it may have been answered already. What counts is what the server says next.
+    await commerce.payments.mockComplete(checkout.id, outcome).catch(() => undefined);
+    await verify.mutate();
+  };
+  return <button type="button" onClick={() => answer("succeeded")}>Approve payment</button>;
+}
+```
+
+`resume` loads the last checkout of this browser, for the page after the payment, and gives `null` when there is none.
 
 ## All hooks
 

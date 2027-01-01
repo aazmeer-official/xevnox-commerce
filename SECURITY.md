@@ -2,6 +2,8 @@
 
 What the software does, what two audits found, what remains, and what is left to you. A second AI assistant reviewed the source on 1 January 2027 without running it; its findings are below. There has been **no review by an independent security expert**, and no certification is claimed. Money has its own page: [Payment security](PAYMENT_SECURITY.md).
 
+What a third look on 1 January 2027 found, with the newest parts: [Security review](project/SECURITY_REVIEW.md).
+
 To report a problem, contact the maintainer privately. Please do not open a public issue.
 
 ## How each area is protected
@@ -27,7 +29,7 @@ To report a problem, contact the maintainer privately. Please do not open a publ
 | Limits | 300 requests a minute per visitor, 20 for sign-in, registration, resets, gift card codes and downloads. IPv6 visitors are counted by their /64 network | `security.test.ts` |
 | Errors and logs | Clients get a code and an id, never a stack trace. Tokens, keys and queries are left out of the logs of the server and of Caddy | `features.test.ts`, `scripts/docker-smoke.mjs` |
 | Caches | Answers that belong to one person are marked `private, no-store` | `security.test.ts` |
-| Keys | Public keys (`pk_`) read the catalogue and use their own carts. Secret keys (`sk_`) cannot manage staff or keys, change bank details or move the shop's address. Only hashes are stored | `hardening.test.ts`, `features.test.ts` |
+| Keys | Public keys (`pk_`) read the catalogue and use their own carts. Secret keys (`sk_`) can be given few rights and an end, and never can manage staff or keys, change bank details or move the shop's address. Only hashes are stored | `hardening.test.ts`, `features.test.ts`, `categories-keys.test.ts` |
 | Browser bundles | `pnpm check` searches every project file, and the CI every file that browsers download, for secrets | `scripts/check-secrets.mjs` |
 | Dependencies | `pnpm audit`: no known vulnerabilities in what is shipped or in the tools, on 1 January 2027 | CI |
 

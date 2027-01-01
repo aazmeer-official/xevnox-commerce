@@ -52,7 +52,9 @@ Payment declined: the checkout stays open (`awaiting_payment`, `payment.status =
 
 Accounts: `commerce.auth.register/login/logout/isSignedIn`, `commerce.customers.me()`, `commerce.orders.getMyOrders()`, `commerce.orders.get(id)`. Signing in joins the guest's cart to the account.
 
-React has the same as hooks: useProducts, useProduct, useCategories, useCart, useAddToCart, useUpdateCartItem, useRemoveFromCart, useQuote, useShippingOptions, useCoupons, useCheckout (create, pay, follow, verify, resume), useAuth, useOrders, useOrder, useGuestOrder, useStore. Changes return `{ mutate, mutateAsync, isPending, error }`. `useCheckout().create` uses the code from useCoupons by itself.
+Pages mentioned in the guides that are not in this package (PAYMENTS.md, DEPLOYMENT.md and others) are in the repository https://github.com/aazmeer-official/xevnox-commerce.
+
+React has the same as hooks: useCommerce (the SDK itself, for example for mockComplete), useProducts, useProduct, useCategories, useCart, useAddToCart, useUpdateCartItem, useRemoveFromCart, useQuote, useShippingOptions, useCoupons, useCheckout (create, pay, follow, verify, resume), useAuth, useOrders, useOrder, useGuestOrder, useStore. Changes return `{ mutate, mutateAsync, isPending, error }`. `useCheckout().create` uses the code from useCoupons by itself.
 
 ## A server for development
 

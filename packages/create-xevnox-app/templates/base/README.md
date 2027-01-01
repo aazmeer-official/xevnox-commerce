@@ -30,6 +30,12 @@ Payments are simulated and emails are printed to the terminal. The discount code
 - **Products, prices, shipping, taxes, discounts:** in the dashboard.
 - **Real payments and emails:** add a plugin in `server/xevnox.config.mjs` and its keys in `server/.env`. `__RUN__ doctor` says whether everything fits together.
 
+- **Other ports:** the shop uses 3000 (in `shop/package.json`) and the server 4000 (`PORT` in `server/.env`). If you change one, also change `PUBLIC_URL` and `CORS_ORIGINS` in `server/.env`, the address in `shop/.env.local`, and the address of the shop in the dashboard.
+- **Start over:** run `DROP SCHEMA public CASCADE; CREATE SCHEMA public` in the database, then `setup` again. Everything in it is lost.
+- **Pictures of products:** upload PNG, JPEG, WebP or GIF in the dashboard. The drawings of the sample products are files in `shop/public/samples`.
+
+`__RUN__ build` and `__RUN__ start` run the finished shop as visitors will get it.
+
 ## Before it goes live
 
 - Set `NODE_ENV=production` and real addresses for the server as environment variables, with https. Then payments can no longer be simulated, and staff need two-step sign-in.

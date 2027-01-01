@@ -52,7 +52,9 @@ Payment declined: the checkout stays open (`awaiting_payment`, `payment.status =
 
 Accounts: `commerce.auth.register/login/logout/isSignedIn`, `commerce.customers.me()`, `commerce.orders.getMyOrders()`, `commerce.orders.get(id)`. Signing in joins the guest's cart to the account.
 
-React has the same as hooks: useProducts, useProduct, useCategories, useCart, useAddToCart, useUpdateCartItem, useRemoveFromCart, useQuote, useShippingOptions, useCoupons, useCheckout (create, pay, follow, verify, resume), useAuth, useOrders, useOrder, useGuestOrder, useStore. Changes return `{ mutate, mutateAsync, isPending, error }`. `useCheckout().create` uses the code from useCoupons by itself.
+Pages mentioned in the guides that are not in this package (PAYMENTS.md, DEPLOYMENT.md and others) are in the repository https://github.com/aazmeer-official/xevnox-commerce.
+
+React has the same as hooks: useCommerce (the SDK itself, for example for mockComplete), useProducts, useProduct, useCategories, useCart, useAddToCart, useUpdateCartItem, useRemoveFromCart, useQuote, useShippingOptions, useCoupons, useCheckout (create, pay, follow, verify, resume), useAuth, useOrders, useOrder, useGuestOrder, useStore. Changes return `{ mutate, mutateAsync, isPending, error }`. `useCheckout().create` uses the code from useCoupons by itself.
 
 ## A server for development
 
@@ -250,6 +252,13 @@ await pool.end();
 console.log(store.publicKey); // For the website. The secret key is store.secretKey
 ```
 
+Good to know:
+
+- Lists of products show the newest first, so the last one in the script comes first. Ask with `sort`, or use a collection for an order of your own.
+- A secret key can set `storefrontUrl` only once. Afterwards only a signed-in owner can change it in the dashboard, because links for forgotten passwords lead there. Set it here, not at every start.
+- `paymentReturnUrl` is where payment pages send the customer back to. The simulated payment has no page, so it does not use it.
+- To upload pictures in the script, give `buildApp` a storage: `storage: diskStorage({ dir: "./media", publicUrl: "http://localhost:4000" })` from the same package. SVG is refused. Pictures in the folder of the website need no upload.
+
 To start over, drop the database, or run `DROP SCHEMA public CASCADE; CREATE SCHEMA public` in it, and run the script again.
 
 ## Start
@@ -277,6 +286,8 @@ Until the packages are on npm they come as `.tgz` files that need each other. In
   "overrides": { "@xevnox/commerce": "$@xevnox/commerce", "@xevnox/commerce-react": "$@xevnox/commerce-react" }
 }
 ```
+
+For Next.js add `@xevnox/commerce-next` in the same way.
 
 <!-- docs/storefront/products.md -->
 
@@ -332,7 +343,7 @@ for (const v of product.variants) {
 }
 ```
 
-`available` already excludes items reserved by other customers' open checkouts. `attributes` on the product holds specifications such as `{ Material: "Cotton" }`.
+`available` leaves out everything that open checkouts hold, also the customer's own. Only the cart counts what this customer has reserved as still available to them. `attributes` on the product holds specifications such as `{ Material: "Cotton" }`.
 
 ## Kinds
 
@@ -423,6 +434,8 @@ Details of one line, such as an engraving, go in the third argument. The same va
 ```ts
 await commerce.cart.add(variantId, 1, { engraving: "For Sana" });
 ```
+
+`cart.get()` and `useCart()` make an empty cart on the server when this browser has none. Carts that nobody uses are removed by themselves.
 
 ## Totals, coupons, shipping and gift cards
 
@@ -812,7 +825,7 @@ export function AddButton({ variantId }: { variantId: string }) {
 }
 ```
 
-`mutate` never throws, it puts the failure in `error`. `mutateAsync` throws, for use with `try`. Cart changes run one after another, so fast clicks end with the right number.
+`mutate` never throws. After a failure it gives `undefined`, and the reason is in `error`. `mutateAsync` throws, for use with `try`. Cart changes run one after another, so fast clicks end with the right number.
 
 ## Checkout
 
@@ -841,6 +854,26 @@ export function Pay({ address }: { address: { name: string; line1: string; city:
 ```
 
 The coupon from `useCoupons` and the cards from `useGiftCards` are used by `useQuote` and `useCheckout` automatically.
+
+While you develop, the payment method `mock` stands in for a provider. It has no hook of its own; take the client:
+
+```tsx
+import { useCheckout, useCommerce } from "@xevnox/commerce-react";
+
+function SimulatedPayment() {
+  const commerce = useCommerce(); // The SDK itself, for everything that has no hook
+  const { checkout, verify } = useCheckout();
+  if (!checkout) return null;
+  const answer = async (outcome: "succeeded" | "failed") => {
+    // In a second tab it may have been answered already. What counts is what the server says next.
+    await commerce.payments.mockComplete(checkout.id, outcome).catch(() => undefined);
+    await verify.mutate();
+  };
+  return <button type="button" onClick={() => answer("succeeded")}>Approve payment</button>;
+}
+```
+
+`resume` loads the last checkout of this browser, for the page after the payment, and gives `null` when there is none.
 
 ## All hooks
 
@@ -887,6 +920,10 @@ COMMERCE_API_URL=http://api.internal:4000
 COMMERCE_SECRET_KEY=sk_...
 COMMERCE_WEBHOOK_SECRET=whsec_...
 ```
+
+Next.js writes `NEXT_PUBLIC_` values into the browser files **when it builds**. After a new key or another address of the server, build again. For one build that runs in several places, read the values in a server component and pass them to `CommerceProvider` with `config`.
+
+Product data is kept for a minute, so somebody can still see a piece that was just sold. The server refuses to sell it twice. Where that matters, ask without a cache, `getProduct(slug, { revalidate: 0 })`, or let the [webhook](#refresh-at-once-when-the-store-changes) refresh the pages.
 
 ## Three entry points
 

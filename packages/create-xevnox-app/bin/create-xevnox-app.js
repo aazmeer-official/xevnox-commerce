@@ -170,8 +170,11 @@ if (options.packages) {
       const all = Object.fromEntries(Object.entries(local).map(([key, f]) => [key, to(f)]));
       if (pm === "pnpm") json.pnpm = { overrides: all };
       else if (pm === "yarn") json.resolutions = all;
-      // npm reads a relative path from the workspace that needs the package, so here it is the full one.
-      else json.overrides = Object.fromEntries(Object.entries(local).map(([key, f]) => [key, `file:${join(target, "packages", f)}`]));
+      // npm reads a relative path in "overrides" from the workspace that needs the package. "$name" means what stands in "dependencies" here.
+      else {
+        json.dependencies = all;
+        json.overrides = Object.fromEntries(Object.keys(all).map((key) => [key, `$${key}`]));
+      }
     }
     await writeFile(path, `${JSON.stringify(json, null, 2)}\n`);
   }

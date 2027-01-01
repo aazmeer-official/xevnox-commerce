@@ -50,7 +50,7 @@ for (const v of product.variants) {
 }
 ```
 
-`available` already excludes items reserved by other customers' open checkouts. `attributes` on the product holds specifications such as `{ Material: "Cotton" }`.
+`available` leaves out everything that open checkouts hold, also the customer's own. Only the cart counts what this customer has reserved as still available to them. `attributes` on the product holds specifications such as `{ Material: "Cotton" }`.
 
 ## Kinds
 

@@ -61,6 +61,9 @@ Files in `packages/server/migrations` run in order, all missing ones in **one** 
 | `008_audit` | A download only for a file of the same store, a payment only for the order of its own checkout. Stops without changing anything when old rows break one of the rules |
 | `009_staff_mfa` | Two-step sign-in and recovery codes for staff |
 | `010_backup_runs` | When the last backup was made |
+| `011_categories_keys` | Categories as a tree, keys with few rights and an end |
+| `012_platform` | Accounts, plans, subscriptions and invoices of a hosted service |
+| `013_staff_reset_emails` | Password reset for staff, and what became of each email |
 
 `005` computes each old order line's share of discount and tax, to the last paisa. `upgrade.test.ts` runs all of this on a database that the phase 3 version has filled, and compares every amount, unit and account before and after.
 

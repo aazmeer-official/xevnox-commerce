@@ -14,6 +14,16 @@ const { total } = await commerce.cart.quote({ country: "PK" });
 
 Version 0.2. Not on npm yet, and not yet used in production. No payment or email provider was tried with a real account; [what is open](FINAL_PROJECT_SCOPE.md#what-is-not-finished) is written down.
 
+## Start a shop
+
+```sh
+npx create-xevnox-app my-store
+```
+
+makes a shop in Next.js, React or TypeScript together with its server. **The packages are not on npm yet**, so until then see [how to run it from this repository](docs/guide/new-shop.md#not-on-npm-yet).
+
+Working with an AI assistant? Let it read [llms.txt](packages/commerce/llms.txt) first. [Why, and how](docs/guide/ai-assistants.md).
+
 ## Try the demo
 
 Needs Node.js 22, pnpm 10 and PostgreSQL 16. No PostgreSQL? `docker compose -f docker-compose.dev.yml up -d` starts one, with the user and password `xev`.
@@ -49,12 +59,15 @@ Catalogue with variants, collections, search and reviews. Guest and customer car
 
 | To | Read |
 | --- | --- |
-| Start | [Environment setup](ENVIRONMENT_SETUP.md), [Quick start](docs/guide/quick-start.md) |
+| Start | [A new shop](docs/guide/new-shop.md), [Environment setup](ENVIRONMENT_SETUP.md), [Quick start](docs/guide/quick-start.md) |
 | Build a shop | [Products](docs/storefront/products.md), [Cart](docs/storefront/cart.md), [Checkout](docs/storefront/checkout.md), [React](docs/integrations/react.md), [Next.js](docs/integrations/nextjs.md), [HTTP API](API_DOCUMENTATION.md) |
 | Understand the money | [Payments](PAYMENTS.md), [Payment security](PAYMENT_SECURITY.md), [Gift cards](GIFT_CARDS.md) |
 | Run the store | [Dashboard](docs/admin/dashboard.md), [Admin SDK](docs/admin/sdk.md) |
 | Extend it | [Webhooks](WEBHOOKS.md), [Plugins](docs/extend/plugins.md) |
 | Go live | [Deployment](DEPLOYMENT.md), [Docker](DOCKER.md), [Database](DATABASE.md), [Security](SECURITY.md), [Troubleshooting](TROUBLESHOOTING.md) |
+| Use an AI assistant | [Guide](docs/guide/ai-assistants.md), [llms.txt](packages/commerce/llms.txt), [openapi.json](packages/server/openapi.json), [Benchmark](BENCHMARK.md) |
+| Run stores for others | [Hosted service](docs/operate/hosted.md), a foundation only |
+| See where it stands | [Release readiness](project/RELEASE_READINESS.md), [Module status](project/MODULE_STATUS.md), [What only you can do](project/EXTERNAL_BLOCKERS.md), [Known limitations](project/KNOWN_LIMITATIONS.md) |
 | Judge the project | [Remediation report](XEVNOX-REMEDIATION-REPORT.md), [Scope](FINAL_PROJECT_SCOPE.md), [Master checklist](MASTER_CHECKLIST.md), [Testing](TESTING.md), [Architecture](ARCHITECTURE.md), [CI and releases](CI_CD.md), [Release notes](RELEASE_NOTES.md) |
 
 ## Layout
@@ -62,11 +75,14 @@ Catalogue with variants, collections, search and reviews. Guest and customer car
 | Path | Contents |
 | --- | --- |
 | `packages/server` | API, dashboard, worker, migrations, `xevnox` command |
-| `packages/commerce` | SDK, with `/admin` and `/webhooks` |
+| `packages/commerce` | SDK, with `/admin`, `/platform` and `/webhooks` |
+| `packages/create-xevnox-app` | Makes new projects, with its templates |
 | `packages/commerce-react`, `packages/commerce-next` | Framework packages |
 | `packages/commerce-stripe`, `-jazzcash`, `-easypaisa`, `-smtp` | Payment and email plugins |
 | `examples` | Three stores, an example plugin, a short script |
 | `deploy` | Caddy, backup and restore |
+| `project` | State, decisions, limits and open points |
+| `benchmark` | One task for AI assistants, and the test for the result |
 | `docs` | Guides and the website |
 | `tests/e2e` | Browser tests |
 | `scripts` | Demo, load test, container test, checks, release archive |
