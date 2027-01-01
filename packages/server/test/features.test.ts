@@ -159,6 +159,49 @@ describe("files for sale", () => {
     expect(await code((await customer()).orders.download(order.id, d!.id))).toBe("ORDER_NOT_FOUND");
     await env.admin.products.removeFile(file.id);
   });
+  it("are taxed where the customer lives, and the tax cannot be avoided by leaving the country out", async () => {
+    const p = await env.admin.products.create({
+      title: "Plan",
+      slug: "plan",
+      kind: "digital",
+      status: "active",
+      variants: [{ sku: "PLAN", title: "Default", price: 1000 }],
+    });
+    await env.admin.taxes.set({ country: "NO", rateBps: 2500, name: "MVA" });
+    await env.admin.taxes.set({ country: "NO", region: "Svalbard", rateBps: 0, name: "MVA" });
+    const c = env.shop();
+    await c.cart.add(p.id);
+    const email = "norway@example.com";
+    expect(await code(c.checkout.create({ email }))).toBe("VALIDATION_ERROR");
+    const quote = await c.cart.quote({ country: "NO" });
+    const checkout = await c.checkout.create({ email, country: "NO", expectedTotal: quote.total });
+    expect(checkout).toMatchObject({ total: 1250, tax: 250, billingAddress: null, taxLines: [{ name: "MVA", amount: 250 }] });
+    expect((await c.checkout.update(checkout.id, { region: "Svalbard", country: "NO" })).total).toBe(1000);
+    expect((await c.checkout.update(checkout.id, { country: "NO" })).total).toBe(1250);
+    await c.payments.create({ checkoutId: checkout.id, provider: "mock" });
+    await c.payments.mockComplete(checkout.id);
+    const { order } = await c.payments.verify(checkout.id);
+    expect(await env.admin.orders.get(order!.id)).toMatchObject({ tax: 250, billingAddress: null, shippingAddress: null });
+    expect((await env.admin.reports.get("taxes")).rows).toContainEqual(
+      expect.objectContaining({ country: "NO", name: "MVA", taxable: 1000, tax: 250 }),
+    );
+    // Who does not pay tax does not have to say where they live.
+    const exempt = await customer();
+    await env.admin.customers.update((await exempt.customers.me()).id, { taxExempt: true });
+    await exempt.cart.add(p.id);
+    expect((await exempt.checkout.create({ email: exempt.email })).total).toBe(1000);
+    for (const key of [{ country: "NO" }, { country: "NO", region: "Svalbard" }]) await env.admin.taxes.remove(key);
+  });
+});
+
+describe("a whole address where only a destination is asked for", () => {
+  it("is accepted by the SDK, and only the destination is sent", async () => {
+    const p = await env.product(3);
+    const c = env.shop();
+    await c.cart.add(p.id);
+    const [option] = await c.cart.shippingOptions(address);
+    expect((await c.cart.quote({ ...address, shippingMethodId: option!.id })).shipping).toBe(option!.price);
+  });
 });
 
 describe("stock in several places", () => {

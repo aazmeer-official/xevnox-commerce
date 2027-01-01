@@ -61,7 +61,7 @@ const REPORTS = {
       money("refunded", "Refunded"),
     ],
     sql: `SELECT o.number, to_char(o.created_at AT TIME ZONE $4,'YYYY-MM-DD HH24:MI') AS placed, o.email, o.status, o.payment_status AS payment, o.fulfillment_status AS fulfilment, (SELECT string_agg(DISTINCT p.provider, ' + ') FROM payments p WHERE p.order_id=o.id) AS methods,
-        o.shipping_address->>'country' AS country, o.subtotal, o.discount, o.shipping, o.tax, o.total, (SELECT COALESCE(sum(r.amount),0)::bigint FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE p.order_id=o.id AND r.status='succeeded') AS refunded
+        COALESCE(o.shipping_address->>'country', o.billing_address->>'country') AS country, o.subtotal, o.discount, o.shipping, o.tax, o.total, (SELECT COALESCE(sum(r.amount),0)::bigint FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE p.order_id=o.id AND r.status='succeeded') AS refunded
       FROM orders o WHERE o.store_id=$1 AND ${range("o.created_at")} ORDER BY o.number`,
   },
   products: {
@@ -185,7 +185,7 @@ const REPORTS = {
       money("taxable", "Taxable amount"),
       money("tax", "Tax"),
     ],
-    sql: `SELECT COALESCE(o.shipping_address->>'country', o.billing_address->>'country', '') AS country, COALESCE(o.shipping_address->>'region','') AS region, t->>'name' AS name, ((t->>'rateBps')::numeric/100)::float8 AS rate, count(DISTINCT o.id)::int AS orders,
+    sql: `SELECT COALESCE(o.shipping_address->>'country', o.billing_address->>'country', '') AS country, COALESCE(o.shipping_address->>'region', o.billing_address->>'region', '') AS region, t->>'name' AS name, ((t->>'rateBps')::numeric/100)::float8 AS rate, count(DISTINCT o.id)::int AS orders,
         sum((t->>'taxable')::bigint)::bigint AS taxable, sum((t->>'amount')::bigint)::bigint AS tax FROM orders o, jsonb_array_elements(o.tax_lines) t WHERE o.store_id=$1 AND o.status<>'cancelled' AND ${range("o.created_at")} GROUP BY 1,2,3,4 ORDER BY 1,2,3,4`,
   },
   returns: {

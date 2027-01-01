@@ -34,6 +34,9 @@ export const address = z
   })
   .strict();
 export type Address = z.infer<typeof address>;
+type Place = Pick<Address, "country" | "region">;
+const placeOf = (d: { country?: string; region?: string }): Place | null =>
+  d.country ? { country: d.country, ...(d.region && { region: d.region }) } : null;
 const giftCards = z.array(z.string().min(4).max(64)).max(MAX_CARDS);
 const metadata = z.record(z.string().min(1).max(40), z.string().max(500)).refine((m) => Object.keys(m).length <= 20, "At most 20 fields");
 const contact = {
@@ -42,6 +45,9 @@ const contact = {
   shippingAddress: address.optional(),
   shippingMethodId: z.string().optional(),
   billingAddress: address.optional(),
+  /** Where the customer lives. It decides the tax on files when nothing is shipped and there is no billing address. */
+  country: address.shape.country.optional(),
+  region: address.shape.region,
   couponCode: z.string().max(64).optional(),
   /** Codes, and the ids of cards the signed-in customer has saved. They pay first; the rest is left for another payment method. */
   giftCards: giftCards.default([]),
@@ -97,7 +103,7 @@ export async function getCheckout(q: Q, storeId: string, id: string, token: stri
   const row = await one(
     q,
     `SELECT id, status, email, lines, currency, subtotal, discount, shipping, tax, total, discounts, tax_lines AS "taxLines", discount_label AS "discountLabel", coupon_code AS "couponCode",
-    shipping_label AS "shippingLabel", shipping_method_id AS "shippingMethodId", NULLIF(shipping_address,'{}') AS "shippingAddress", NULLIF(billing_address,'{}') AS "billingAddress", note, metadata, expires_at AS "expiresAt"
+    shipping_label AS "shippingLabel", shipping_method_id AS "shippingMethodId", NULLIF(shipping_address,'{}') AS "shippingAddress", CASE WHEN billing_address ? 'name' THEN billing_address END AS "billingAddress", note, metadata, expires_at AS "expiresAt"
     FROM checkouts WHERE store_id=$1 AND id=$2 AND token_hash=$3`,
     [storeId, id, sha256(token)],
   );
@@ -158,7 +164,8 @@ interface Draft {
   cartId: string;
   email: string;
   shippingAddress: Address | null;
-  billingAddress: Address | null;
+  /** Only country and region when the customer gave no more than that. */
+  billingAddress: Address | Place | null;
   shippingMethodId: string | null;
   couponCode: string | null;
   cardIds: string[];
@@ -176,6 +183,11 @@ async function prepare(pool: Pool, services: CheckoutServices, storeId: string, 
     fail("VALIDATION_ERROR", "A shipping address and a shipping method are required");
   const { currency } = (await one(pool, "SELECT currency FROM stores WHERE id=$1", [storeId]))!;
   const to = d.shippingAddress ?? d.billingAddress;
+  // Without this check a customer could avoid the tax on files by leaving out the country.
+  if (!to && lines.some((l) => l.kind === "digital") && !(await taxExempt(pool, storeId, access.customerId))) {
+    const taxed = services.tax || (await one(pool, "SELECT 1 FROM tax_rates WHERE store_id=$1 AND rate_bps > 0 LIMIT 1", [storeId]));
+    if (taxed) fail("VALIDATION_ERROR", "The country is required, because it decides the tax");
+  }
   const outside = await outsideQuotes(services, storeId, lines, currency, to, d.shippingMethodId);
   await services.plugins.validateCheckout(pool, {
     storeId,
@@ -305,7 +317,7 @@ export async function createCheckout(
     cartId: input.cartId,
     email: input.email.toLowerCase(),
     shippingAddress: input.shippingAddress ?? null,
-    billingAddress: input.billingAddress ?? null,
+    billingAddress: input.billingAddress ?? placeOf(input),
     shippingMethodId: input.shippingMethodId ?? null,
     couponCode: input.couponCode ?? null,
     note: input.note?.trim() || null,
@@ -365,11 +377,13 @@ export async function updateCheckout(
       )
     ).map((p) => p.gift_card_id as string);
   const empty = (v: object) => (Object.keys(v).length ? (v as Address) : null);
+  const billing = patch.billingAddress === undefined ? empty(co.billing_address) : patch.billingAddress;
   const draft: Draft = {
     cartId: co.cart_id,
     email: (patch.email ?? co.email).toLowerCase(),
     shippingAddress: patch.shippingAddress === undefined ? empty(co.shipping_address) : patch.shippingAddress,
-    billingAddress: patch.billingAddress === undefined ? empty(co.billing_address) : patch.billingAddress,
+    // A new country replaces an earlier one, but never a whole address.
+    billingAddress: billing && "name" in billing ? billing : (placeOf(patch) ?? billing),
     shippingMethodId: patch.shippingMethodId === undefined ? co.shipping_method_id : patch.shippingMethodId,
     couponCode: patch.couponCode === undefined ? co.coupon_code : patch.couponCode,
     note: patch.note === undefined ? co.note : patch.note,

@@ -55,7 +55,11 @@ export async function adminRoutes(context: RouteContext) {
   for (const [path, file, type] of [
     ["/admin", "index.html", "text/html"],
     ["/admin/app.js", "app.js", "text/javascript"],
-    ["/admin/views.js", "views.js", "text/javascript"],
+    ["/admin/ui.js", "ui.js", "text/javascript"],
+    ["/admin/sales.js", "sales.js", "text/javascript"],
+    ["/admin/money.js", "money.js", "text/javascript"],
+    ["/admin/catalog.js", "catalog.js", "text/javascript"],
+    ["/admin/system.js", "system.js", "text/javascript"],
     ["/admin/style.css", "style.css", "text/css"],
   ] as const) {
     const body = await readFile(new URL(`../admin/${file}`, import.meta.url), "utf8");
@@ -78,7 +82,7 @@ export async function adminRoutes(context: RouteContext) {
   app.get("/v1/admin/me", async (req) => {
     const me = await staff.staffSession(pool, header(req, "x-admin-token"));
     const store = await one(pool, "SELECT name, currency, timezone, status FROM stores WHERE id=$1", [me.storeId]);
-    return { email: me.email, role: me.role, permissions: me.permissions, store };
+    return { email: me.email, role: me.role, permissions: me.permissions, store, paymentProviders: context.payments.names() };
   });
   app.post("/v1/admin/me/password", strict, async (req) => {
     const token = header(req, "x-admin-token");

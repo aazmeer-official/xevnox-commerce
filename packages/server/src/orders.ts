@@ -14,7 +14,7 @@ const REFUNDED = (kind: string) =>
   `(SELECT COALESCE(sum(r.amount),0)::bigint FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE p.store_id=o.store_id AND p.order_id=o.id AND r.status='${kind}')`;
 const SELECT = `SELECT o.id, o.number, o.email, o.currency, o.subtotal, o.discount, o.discount_label AS "discountLabel", o.discounts, o.shipping, o.shipping_label AS "shippingLabel", o.tax, o.tax_lines AS "taxLines", o.total, o.status,
   o.payment_status AS "paymentStatus", o.fulfillment_status AS "fulfillmentStatus", o.requires_shipping AS "requiresShipping", s.tracking_number AS "trackingNumber", o.note, o.metadata,
-  o.customer_id AS "customerId", NULLIF(o.shipping_address,'{}') AS "shippingAddress", NULLIF(o.billing_address,'{}') AS "billingAddress", o.created_at AS "createdAt",
+  o.customer_id AS "customerId", NULLIF(o.shipping_address,'{}') AS "shippingAddress", CASE WHEN o.billing_address ? 'name' THEN o.billing_address END AS "billingAddress", o.created_at AS "createdAt",
   ${REFUNDED("succeeded")} AS refunded, ${REFUNDED("pending")} AS "refundPending",
   CASE WHEN s.id IS NOT NULL THEN json_build_object('id',s.id,'status',s.status,'carrier',s.carrier,'trackingNumber',s.tracking_number,'trackingUrl',s.tracking_url,'createdAt',s.created_at,'updatedAt',s.updated_at) END AS shipment,
   (SELECT COALESCE(json_agg(json_build_object('id',p.id,'provider',p.provider,'amount',p.amount,'status',p.status,'giftCardHint',g.code_hint,'disputeStatus',p.dispute_status) ORDER BY p.provider='gift_card', p.created_at, p.id),'[]')

@@ -25,6 +25,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </Link>
             <nav aria-label="Main">
               <Link href="/shop">Shop</Link>
+              <Link href="/gift-cards">Gift cards</Link>
               <Link href="/account">Account</Link>
               <CartLink />
             </nav>
@@ -32,7 +33,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <main id="main">{children}</main>
           <footer className="site">
             <p>Taana is the warp: the threads that are on the loom before anything else happens.</p>
-            <p>This is a demo store. Payments are simulated and nothing is shipped.</p>
+            <p>
+              <Link href="/track">Find an order</Link>
+            </p>
+            <p>This is a demo store. Payments are simulated, nothing is shipped and the reviews are samples.</p>
           </footer>
         </NextCommerceProvider>
       </body>

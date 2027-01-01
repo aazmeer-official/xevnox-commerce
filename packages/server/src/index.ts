@@ -3,7 +3,16 @@ export { type AppOptions, buildApp } from "./app.js";
 export { createProduct, productInput, type SearchProvider } from "./catalog.js";
 export type { Address, Line } from "./checkout.js";
 export { createApiKey, createPool, createStore, migrate, pendingMigrations, type StoreOptions, tx } from "./db.js";
-export { consoleEmail, deliverDue, type EmailMessage, type EmailProvider, renderEmail, resendEmail, type Template } from "./email.js";
+export {
+  consoleEmail,
+  deliverDue,
+  type EmailMessage,
+  type EmailProvider,
+  renderEmail,
+  resendEmail,
+  senderFor,
+  type Template,
+} from "./email.js";
 export { CommerceError, type ErrorCode } from "./errors.js";
 export {
   backoffSeconds,

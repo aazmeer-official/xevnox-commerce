@@ -38,10 +38,15 @@ export function CartPage() {
         <tbody>
           {items.map((i) => (
             <tr key={i.id}>
-              <td className="shot">{i.image && <img src={i.image} alt="" width={96} height={96} />}</td>
+              <td className="shot">
+                {i.image ? <img src={i.image} alt="" width={96} height={96} /> : <span className="dial small" aria-hidden="true" />}
+              </td>
               <th scope="row">
                 <a href={`#/product/${i.slug}`}>{i.title}</a>
                 {i.variantTitle !== "Default" && <small>{i.variantTitle}</small>}
+                {Object.entries(i.metadata).map(([k, v]) => (
+                  <small key={k}>{k === "recipientEmail" ? `Goes to ${v}` : v}</small>
+                ))}
                 {!i.purchasable && <small className="stock none">Only {i.available} available</small>}
               </th>
               <td data-label="Quantity">

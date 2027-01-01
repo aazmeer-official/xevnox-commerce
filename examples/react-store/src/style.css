@@ -335,7 +335,111 @@ legend {
   height: 1px;
   overflow: hidden;
 }
+h2 {
+  font-size: 1.35rem;
+  font-stretch: 105%;
+  margin: 2.5rem 0 0.75rem;
+}
+form > h2 {
+  margin: 0;
+}
+h3 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.button {
+  display: inline-block;
+  font-weight: 600;
+  background: var(--ink);
+  color: var(--panel);
+  padding: 0.7rem 1.3rem;
+  text-decoration: none;
+}
+textarea {
+  font: inherit;
+  font-stretch: inherit;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #6a727b;
+  width: 100%;
+}
+summary {
+  cursor: pointer;
+  text-decoration: underline;
+  margin: 1rem 0;
+}
+.find input {
+  width: 100%;
+  border-color: var(--ink);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+.columns.even {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+}
+.list tbody th {
+  font-weight: 650;
+}
+.list td button.plain {
+  padding: 0;
+}
+.review {
+  border-top: 1px solid var(--rule);
+  padding: 1rem 0;
+  max-width: 46rem;
+}
+.review p {
+  margin: 0.4rem 0 0;
+}
+.meter {
+  width: min(100%, 26rem);
+  margin-bottom: 1.5rem;
+}
+.meter tr {
+  border: 0;
+}
+.meter th,
+.meter td {
+  padding: 0.15rem 0.6rem 0.15rem 0;
+}
+.meter td:nth-child(2) {
+  width: 100%;
+}
+.meter span {
+  display: block;
+  height: 0.8rem;
+  min-width: 1px;
+  background: repeating-linear-gradient(90deg, var(--ink) 0 0.5rem, transparent 0.5rem 0.65rem);
+}
+/* Gift cards have no photograph: a tuning scale with the value on it. */
+.dial {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  aspect-ratio: 1;
+  background:
+    repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 2%) 0 100% / 100% 12% no-repeat,
+    repeating-linear-gradient(90deg, var(--ink) 0 4px, transparent 4px 10%) 0 100% / 100% 20% no-repeat,
+    var(--panel);
+  font-size: clamp(3rem, 9vw, 7rem);
+  font-weight: 700;
+  font-stretch: 125%;
+}
+.dial.small {
+  width: 96px;
+}
+.printable iframe {
+  width: 100%;
+  height: 75vh;
+  border: 1px solid var(--rule);
+}
 @media (max-width: 860px) {
+  .list {
+    display: block;
+    overflow-x: auto;
+  }
   .shell {
     display: block;
   }

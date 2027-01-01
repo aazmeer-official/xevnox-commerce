@@ -1,6 +1,18 @@
 const sizes = (sku, price, stock, extra = {}) =>
   ["S", "M", "L"].map((size, i) => ({ sku: `${sku}-${size}`, title: size, options: { Size: size }, price, stock: stock[i], ...extra }));
 const single = (sku, price, stock, extra = {}) => [{ sku, title: "Default", price, stock, ...extra }];
+/** A gift card variant is worth its price. */
+const giftCard = (sku, slug, title, description, values, label) => ({
+  title,
+  slug,
+  kind: "gift_card",
+  category: "gift cards",
+  description,
+  images: [],
+  variants: values.map((v) => ({ sku: `${sku}-${v}`, title: label(v), options: { Value: label(v) }, price: v * 100 })),
+});
+const pkr = (v) => `PKR ${v.toLocaleString("en-US")}`;
+const home = (name, line1, city, postalCode, country, region) => ({ name, line1, city, postalCode, country, ...(region && { region }) });
 const vite = ({ api, publicKey }) => ({ VITE_COMMERCE_API_URL: api, VITE_COMMERCE_PUBLIC_KEY: publicKey });
 
 export const stores = [
@@ -10,6 +22,7 @@ export const stores = [
     currency: "pkr",
     timezone: "Asia/Karachi",
     url: "http://localhost:3000",
+    returnUrl: "http://localhost:3000/order",
     directory: "examples/nextjs-store",
     env: ({ api, publicKey }) => ({ NEXT_PUBLIC_COMMERCE_API_URL: api, NEXT_PUBLIC_COMMERCE_PUBLIC_KEY: publicKey }),
     products: [
@@ -74,12 +87,83 @@ export const stores = [
         attributes: { Cloth: "Cotton canvas, 340 gsm", Size: "40 x 38 cm", Care: "Spot clean" },
         variants: single("TOT", 220000, 20, { weightGrams: 260 }),
       },
+      {
+        title: "Ajrak kurta, sewing pattern",
+        slug: "ajrak-kurta-pattern",
+        kind: "digital",
+        category: "patterns",
+        tags: ["cotton"],
+        images: ["ajrak-kurta-cloth"],
+        description: "Sew the kurta yourself. One page with all five pieces, the cutting plan and the order of the seams.",
+        attributes: { Format: "PDF, 1 page, A4", Size: "M", Cloth: "2.5 m of cotton, 115 cm wide" },
+        variants: [{ sku: "AJR-PDF", title: "Default", price: 120000, file: "kurta-pattern.pdf" }],
+      },
+      giftCard(
+        "TNA-GC",
+        "gift-card",
+        "Gift card",
+        "For somebody who would rather choose the cloth themselves. It arrives by email and can be spent in several orders.",
+        [5000, 10000, 25000],
+        pkr,
+      ),
+    ],
+    collections: [
+      {
+        title: "Indigo and madder",
+        slug: "indigo-and-madder",
+        description: "Two plants, one vat each. Everything here is dyed without a printer.",
+        products: ["ajrak-kurta", "madder-shawl", "ajrak-kurta-pattern"],
+      },
+      {
+        title: "For hot days",
+        slug: "for-hot-days",
+        description: "Loose weaves that let the air through.",
+        products: ["check-tee", "khadi-trousers", "ajrak-kurta"],
+      },
+    ],
+    settings: {
+      returnWindowDays: 14,
+      giftCardValidDays: 1095,
+      reviewsNeedApproval: false,
+      invoiceDetails: "Taana (demo store)\n14 Mall Road, Lahore",
+    },
+    bankTransfer: {
+      bankName: "Demo Bank",
+      accountTitle: "Taana demo account",
+      iban: "PK00 DEMO 0000 0000 0000 0001",
+      instructions: "This is a demo. Do not send any money.",
+      holdHours: 48,
+    },
+    sampleCard: 500000,
+    sales: [
+      {
+        customer: ["Hira Saleem", "hira@example.com"],
+        to: home("Hira Saleem", "22 Canal Road", "Lahore", "54000", "PK", "Punjab"),
+        items: [["madder-shawl", 0, 1]],
+        ship: "TCS",
+        review: [5, "Warm without weight", "The fringe is knotted by hand and it shows. Wears softer after the first month."],
+      },
+      {
+        customer: ["Usman Qadir", "usman@example.com"],
+        to: home("Usman Qadir", "8 Clifton Block 5", "Karachi", "75600", "PK", "Sindh"),
+        items: [
+          ["khadi-trousers", 1, 1],
+          ["loom-end-tote", 0, 1],
+        ],
+        ship: "Leopards",
+        review: [4, "Good slub, long leg", "I am 175 cm and had to take up the hem. The cloth is excellent."],
+      },
+      {
+        customer: ["Sara Anwar", "sara@example.com"],
+        to: home("Sara Anwar", "3 F-7 Markaz", "Islamabad", "44000", "PK"),
+        items: [["check-tee", 2, 2]],
+      },
     ],
     shipping: [
       { name: "Standard, 3 to 5 days", country: "PK", price: 25000, pricePerKg: 10000, freeOver: 1500000 },
       { name: "International, 7 to 12 days", country: "*", price: 350000, pricePerKg: 150000 },
     ],
-    taxes: [{ country: "PK", rateBps: 1800 }],
+    taxes: [{ country: "PK", rateBps: 1800, name: "GST" }],
     discounts: [
       { code: "PEHLA10", title: "First order", type: "percent", value: 10, perCustomerLimit: 1 },
       { automatic: true, title: "Offcut week", type: "percent", value: 15, tag: "offcut" },
@@ -91,6 +175,7 @@ export const stores = [
     currency: "usd",
     timezone: "America/New_York",
     url: "http://localhost:3001",
+    returnUrl: "http://localhost:3001/#/order",
     directory: "examples/react-store",
     env: vite,
     products: [
@@ -179,13 +264,53 @@ export const stores = [
         attributes: { Weight: "210 g", Connection: "USB-C to USB-A", Power: "Mains, 36 W", Speed: "10 Gbit/s", Warranty: "3 years" },
         variants: single("KH-H7", 5900, 31, { weightGrams: 500 }),
       },
+      giftCard(
+        "KH-GC",
+        "gift-card",
+        "Gift card",
+        "A code by email, worth what it says. It never has to be spent all at once.",
+        [25, 50, 100],
+        (v) => `$${v}`,
+      ),
+    ],
+    collections: [
+      {
+        title: "First studio",
+        slug: "first-studio",
+        description: "A microphone, something honest to listen with, and enough ports.",
+        products: ["broadcast-microphone-m1", "monitor-headphones-k2", "seven-port-hub-h7"],
+      },
+    ],
+    settings: { returnWindowDays: 30, reviewsNeedApproval: false, invoiceDetails: "Kilohertz (demo store)\n40 Water Street, Brooklyn, NY" },
+    sampleCard: 5000,
+    sales: [
+      {
+        customer: ["Dana Ruiz", "dana@example.com"],
+        to: home("Dana Ruiz", "5 Main St", "Austin", "78701", "US", "TX"),
+        items: [["monitor-headphones-k2", 0, 1]],
+        ship: "UPS",
+        review: [5, "Six hours, no headache", "I edit with them all day. The cable clicks out, which already saved them once."],
+      },
+      {
+        customer: ["Omar Haddad", "omar@example.com"],
+        to: home("Omar Haddad", "91 Pine St", "Seattle", "98101", "US", "WA"),
+        items: [
+          ["seven-port-hub-h7", 0, 2],
+          ["monitor-light-bar-l2", 0, 1],
+        ],
+        ship: "UPS",
+        review: [3, "Solid, but loud LED", "All seven ports run at full speed. The blue light is brighter than my desk lamp."],
+      },
     ],
     shipping: [
       { name: "Ground, 2 to 5 days", country: "US", price: 600, pricePerKg: 100, freeOver: 15000 },
       { name: "Next day (up to 5 kg)", country: "US", price: 2400, maxWeightGrams: 5000 },
       { name: "International", country: "*", price: 2900, pricePerKg: 900 },
     ],
-    taxes: [{ country: "US", rateBps: 800 }],
+    taxes: [
+      { country: "US", rateBps: 800, name: "Sales tax" },
+      { country: "US", region: "OR", rateBps: 0, name: "Sales tax" },
+    ],
     discounts: [{ code: "DESK15", title: "Desk set", type: "percent", value: 15, category: "desk" }],
   },
   {
@@ -194,6 +319,7 @@ export const stores = [
     currency: "pkr",
     timezone: "Asia/Karachi",
     url: "http://localhost:3002",
+    returnUrl: "http://localhost:3002/#/thanks",
     directory: "examples/vanilla-js-store",
     env: vite,
     products: [
@@ -214,15 +340,55 @@ export const stores = [
         210,
       ],
       ["Garden twine", "garden-twine", "garden", 38000, 33, [], "100 metres of red cotton twine, easy to spot in the grass.", 240],
-    ].map(([title, slug, category, price, stock, tags, description, weightGrams]) => ({
-      title,
-      slug,
-      category,
-      tags,
-      description,
-      images: [slug],
-      variants: single(slug.toUpperCase(), price, stock, { weightGrams }),
-    })),
+    ]
+      .map(([title, slug, category, price, stock, tags, description, weightGrams]) => ({
+        title,
+        slug,
+        category,
+        tags,
+        description,
+        images: [slug],
+        variants: single(slug.toUpperCase(), price, stock, { weightGrams }),
+      }))
+      .concat(
+        giftCard(
+          "NKR-GC",
+          "gift-voucher",
+          "Gift voucher",
+          "Good for anything on the shelf. We email it, and it can be spent bit by bit.",
+          [500, 1000, 2000],
+          pkr,
+        ),
+      ),
+    collections: [
+      {
+        title: "For a new home",
+        slug: "for-a-new-home",
+        description: "What you look for on the first evening.",
+        products: ["hand-brush", "enamel-mug", "olive-soap", "garden-twine"],
+      },
+    ],
+    settings: { returnWindowDays: 7, reviewsNeedApproval: false, invoiceDetails: "Nukkar General Store (demo)\nAnarkali, Lahore" },
+    bankTransfer: {
+      bankName: "Demo Bank",
+      accountTitle: "Nukkar demo account",
+      iban: "PK00 DEMO 0000 0000 0000 0002",
+      instructions: "This is a demo. Do not send any money.",
+      holdHours: 24,
+    },
+    sampleCard: 100000,
+    sales: [
+      {
+        customer: ["Bilal Aslam", "bilal@example.com"],
+        to: home("Bilal Aslam", "9 Gali 4", "Lahore", "54000", "PK"),
+        items: [
+          ["enamel-mug", 0, 2],
+          ["ruled-notebook", 0, 1],
+        ],
+        ship: "Rider",
+        review: [5, "Chipped on day two, still love it", "Exactly as promised. Tea stays hot longer than I expected."],
+      },
+    ],
     shipping: [
       { name: "Delivery in the city", country: "PK", price: 15000, pricePerKg: 5000 },
       { name: "Post", country: "*", price: 200000, pricePerKg: 80000 },

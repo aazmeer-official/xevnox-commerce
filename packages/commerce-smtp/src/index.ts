@@ -1,4 +1,4 @@
-import { definePlugin, type EmailProvider } from "@xevnox/commerce-server";
+import { definePlugin, type EmailProvider, senderFor } from "@xevnox/commerce-server";
 import nodemailer, { type Transporter } from "nodemailer";
 import { z } from "zod";
 
@@ -9,7 +9,7 @@ export interface SmtpOptions {
   secure?: boolean;
   user?: string;
   password?: string;
-  /** For example "Kilohertz <orders@example.com>". */
+  /** For example "Shop <orders@example.com>". The name of the store replaces the name here. */
   from: string;
   /** Only for a mail server on the same machine. Without it, a server that cannot encrypt is refused. */
   allowInsecure?: boolean;
@@ -37,7 +37,7 @@ export function smtpEmail(o: SmtpOptions): EmailProvider & { close(): void } {
       // SMTP cannot recognise repeats. The fixed Message-ID lets most mailboxes show a repeated email once.
       const domain = o.from.match(/@([^>\s]+)/)?.[1] ?? "localhost";
       await transport.sendMail({
-        from: o.from,
+        from: senderFor(o.from, m.fromName),
         to: m.to,
         subject: m.subject,
         text: m.text,

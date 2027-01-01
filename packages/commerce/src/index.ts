@@ -62,6 +62,12 @@ function defaultStorage(): KeyValueStorage {
   }
 }
 
+/** TypeScript lets a whole address pass where only a destination is asked for. The server would refuse the other fields. */
+const DESTINATION = ["country", "region", "city", "postalCode"] as const;
+const QUOTE = [...DESTINATION, "couponCode", "shippingMethodId", "email", "giftCards", "giftCardIds"] as const;
+const pick = <T extends object>(from: T, keys: readonly (keyof T)[]) =>
+  Object.fromEntries(keys.filter((k) => from[k] !== undefined).map((k) => [k, from[k]]));
+
 export function createCommerce(config: CommerceConfig) {
   if (!config.publicKey?.startsWith("pk_"))
     throw new CommerceError("CONFIG_ERROR", "publicKey must start with pk_. Never put a secret key in a storefront.", 0);
@@ -217,9 +223,9 @@ export function createCommerce(config: CommerceConfig) {
       remove: (itemId: string) => cartCall(`/items/${id(itemId)}`, "DELETE"),
       clear: () => cartCall("/items", "DELETE"),
       /** Full totals including discount, shipping, tax and gift cards. Nothing is reserved. Throws INVALID_COUPON or GIFT_CARD_INVALID for a bad code. */
-      quote: (input: QuoteInput = {}) => cartCall<Quote>("/quote", "POST", input),
+      quote: (input: QuoteInput = {}) => cartCall<Quote>("/quote", "POST", pick(input, QUOTE)),
       /** Shipping methods for this cart's weight and destination, including rates from shipping plugins. */
-      shippingOptions: (to: Destination) => cartCall<ShippingOption[]>("/shipping", "POST", to),
+      shippingOptions: (to: Destination) => cartCall<ShippingOption[]>("/shipping", "POST", pick(to, DESTINATION)),
     },
     shipping: { list: (country: string) => http<ShippingOption[]>("/v1/shipping", { query: { country } }) },
     checkout: {

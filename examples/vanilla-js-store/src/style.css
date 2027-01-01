@@ -273,6 +273,115 @@ output {
   color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--ink);
 }
+main h2 {
+  margin: 2.5rem 0 0.8rem;
+}
+.two h2 {
+  margin: 0;
+}
+textarea {
+  font: inherit;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid #66756e;
+  width: 100%;
+  color: inherit;
+}
+summary {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  margin: 1rem 0;
+}
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+legend {
+  font-weight: 650;
+  padding: 0;
+}
+fieldset .check {
+  padding-block: 0.3rem;
+}
+.fields {
+  display: grid;
+  gap: 0.9rem;
+}
+.tall,
+.item form.tall {
+  display: grid;
+  gap: 0.9rem;
+  justify-items: start;
+  max-width: 30rem;
+}
+.item form.tall input:not([type="number"]) {
+  width: 100%;
+}
+.tall label {
+  width: 100%;
+}
+form.code {
+  max-width: 30rem;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+.links .link,
+.receipt .link {
+  margin: 0;
+  padding: 0.3rem 0;
+}
+.small {
+  font-size: 0.95rem;
+  color: #4c5a54;
+}
+.shelf.small {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  font-size: 1rem;
+  color: inherit;
+}
+.notes {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: 1.25rem 2.5rem;
+}
+.notes li {
+  border-top: 0.3rem solid var(--green);
+  padding-top: 0.7rem;
+}
+.notes p {
+  margin: 0.3rem 0 0;
+}
+/* A voucher has no photograph. It is a paper strip with a notch and the awning's stripes. */
+.voucher {
+  grid-column: 1 / -1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.3rem;
+  aspect-ratio: 1;
+  color: var(--green);
+  font-family: "Besley Variable", serif;
+  background:
+    repeating-linear-gradient(90deg, var(--green) 0 1.5rem, #fff 1.5rem 3rem) 0 0 / 100% 14% no-repeat,
+    repeating-linear-gradient(90deg, var(--green) 0 1.5rem, #fff 1.5rem 3rem) 0 100% / 100% 14% no-repeat,
+    #eef4f1;
+}
+.voucher b {
+  font-size: clamp(1.5rem, 4vw, 2.4rem);
+  color: var(--red);
+}
+iframe {
+  width: 100%;
+  height: 75vh;
+  border: 1px solid var(--rule);
+  margin-top: 1rem;
+}
 #notice {
   position: sticky;
   bottom: 1rem;

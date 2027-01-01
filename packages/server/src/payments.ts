@@ -94,7 +94,7 @@ export class Payments {
         failure: null,
       };
     const provider = this.provider(payment.provider);
-    const store = (await one(this.pool, "SELECT payment_return_url FROM stores WHERE id=$1", [storeId]))!;
+    const store = (await one(this.pool, "SELECT payment_return_url, timezone FROM stores WHERE id=$1", [storeId]))!;
     const create = async () => {
       // Written down before the request leaves, so a crash in between counts as "requested".
       const before = await one(
@@ -134,6 +134,24 @@ export class Payments {
       intent.ref,
       intent.clientSecret,
     ]);
+    // Whoever closes the page still needs the account number. Sent once per payment, however often the page is opened.
+    if (intent.action?.type === "instructions")
+      await enqueue(
+        this.pool,
+        storeId,
+        co.email,
+        "payment_instructions",
+        {
+          amount: payment.amount,
+          currency: payment.currency,
+          reference: intent.action.reference,
+          details: intent.action.details,
+          until: new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: store.timezone }).format(
+            co.expires_at,
+          ),
+        },
+        `payment_instructions:${payment.id}`,
+      );
     // Some providers answer at once. The order is created from a fresh look at the provider, exactly as after a webhook.
     if (intent.status !== "pending") await this.sync(provider.name, intent.ref);
     return {

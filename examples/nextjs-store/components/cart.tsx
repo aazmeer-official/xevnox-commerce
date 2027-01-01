@@ -42,13 +42,14 @@ export function CartView() {
         <ul className="lines">
           {items.map((i) => (
             <li key={i.id}>
-              {i.image && <img src={i.image} alt="" width={96} height={96} />}
+              {i.image ? <img src={i.image} alt="" width={96} height={96} /> : <span className="weave small" aria-hidden="true" />}
               <div>
                 <Link href={`/shop/${i.slug}`}>{i.title}</Link>
                 <p>
                   {i.variantTitle !== "Default" && `${i.variantTitle}, `}
                   {formatMoney(i.unitPrice, cart.currency)}
                 </p>
+                <LineDetails metadata={i.metadata} />
                 {!i.purchasable && (
                   <p className="problem">
                     {i.available ? `Only ${i.available} left. Lower the quantity to continue.` : "Sold out. Remove it to continue."}
@@ -91,6 +92,16 @@ export function CartView() {
   );
 }
 
+const LABELS: Record<string, string> = { recipientName: "For", recipientEmail: "Sent to", message: "Message" };
+/** What the customer entered for one line, for example who receives a gift card. */
+export function LineDetails({ metadata }: { metadata: Record<string, string> | undefined }) {
+  return Object.entries(metadata ?? {}).map(([k, v]) => (
+    <p key={k} className="detail">
+      {LABELS[k] ?? k}: {v}
+    </p>
+  ));
+}
+
 export function CouponForm() {
   const { code, apply, remove } = useCoupons();
   if (code)
@@ -127,19 +138,22 @@ export function CouponForm() {
 
 export function Totals({ quote, currency, final = false }: { quote: Quote | undefined; currency: string; final?: boolean }) {
   if (!quote) return null;
-  const row = (label: string, amount: number) => (
-    <div>
+  const row = (label: string, amount: number, key = label) => (
+    <div key={key}>
       <dt>{label}</dt>
       <dd>{formatMoney(amount, currency)}</dd>
     </div>
   );
+  const shipped = final && (quote.shipping > 0 || quote.discounts.some((d) => d.freeShipping));
   return (
     <dl className="totals">
       {row("Subtotal", quote.subtotal)}
-      {quote.discount > 0 && row(quote.discountLabel ?? "Discount", -quote.discount)}
-      {final && row("Shipping", quote.shipping)}
-      {final && row("Tax", quote.tax)}
-      {row(final ? "Total" : "Before shipping and tax", quote.total)}
+      {quote.discounts.filter((d) => d.amount > 0).map((d) => row(d.label, -d.amount))}
+      {shipped && row("Shipping", quote.shipping)}
+      {final && quote.taxLines.map((t) => row(t.name, t.amount, `tax-${t.name}-${t.rateBps}`))}
+      {final && quote.giftCards.length > 0 && row("Total", quote.total)}
+      {final && quote.giftCards.map((c) => row(`Gift card ${c.hint}`, -c.amount, c.id))}
+      {row(final ? (quote.giftCards.length ? "Left to pay" : "Total") : "Before shipping and tax", final ? quote.amountDue : quote.total)}
     </dl>
   );
 }

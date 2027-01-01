@@ -518,6 +518,7 @@ describe("email over SMTP", () => {
     await app.close();
     const mail = plain.received.find((m) => m.includes("Order #1001 confirmed"))!;
     expect(mail).toContain("To: pk@example.com");
+    expect(mail).toMatch(/^From: .* <orders@example\.com>/m);
     expect(mail).toMatch(/Message-ID: <xevnox-email-store_\w+-\d+@example\.com>/);
     expect(mail).toContain("multipart/alternative");
     plain.close();

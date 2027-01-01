@@ -1,7 +1,11 @@
 "use client";
-import { formatMoney, type Order, useAuth, useCustomer, useOrders } from "@xevnox/commerce-next";
+import { formatMoney, type Order, type SavedAddress, useAuth, useCustomer, useOrders } from "@xevnox/commerce-next";
 import Link from "next/link";
 import { useState } from "react";
+import { AddressFields, readAddress } from "./address";
+import { Problem, Stars, saveFile } from "./bits";
+import { MyGiftCards } from "./gift-cards";
+import { orderState } from "./order-details";
 
 const value = (e: React.FormEvent<HTMLFormElement>, name: string) => String(new FormData(e.currentTarget).get(name) ?? "");
 
@@ -60,11 +64,7 @@ function SignIn() {
         <button type="submit" className="button" disabled={action.isPending}>
           {mode === "forgot" ? "Send reset link" : title}
         </button>
-        {action.error && (
-          <p className="problem wide" role="alert">
-            {action.error.message}
-          </p>
-        )}
+        <Problem error={action.error} />
         {mode === "forgot" && sent && (
           <p className="wide" role="status">
             If that address has an account, a link is on its way.
@@ -93,88 +93,94 @@ function SignIn() {
 }
 
 function Account() {
-  const { logout } = useAuth();
-  const { customer, addresses, update, saveAddress, removeAddress, deleteAccount } = useCustomer();
-  const { orders, isLoading, isEmpty } = useOrders();
+  const { logout, logoutEverywhere, resendVerification } = useAuth();
+  const { customer, addresses, reviews, update, removeAddress, exportData, deleteAccount } = useCustomer();
+  const [page, setPage] = useState(0);
+  const { orders, isLoading, isEmpty } = useOrders({ limit: PAGE, offset: page * PAGE });
+  const [asked, setAsked] = useState(false);
+  const [saved, setSaved] = useState(false);
   return (
     <>
       <h1 className="page">Hello, {customer?.name}</h1>
-      {!customer?.emailVerified && <p>Your email is not confirmed yet. Use the link we sent to {customer?.email}.</p>}
+      {!customer?.emailVerified && (
+        <p>
+          Your email is not confirmed yet. Use the link we sent to {customer?.email}.{" "}
+          {asked ? (
+            "A new link is on its way."
+          ) : (
+            <button
+              type="button"
+              className="text"
+              disabled={resendVerification.isPending}
+              onClick={async () => setAsked(!!(await resendVerification.mutate()))}
+            >
+              Send it again
+            </button>
+          )}
+        </p>
+      )}
+      <Problem error={resendVerification.error} />
       <h2>Orders</h2>
       {isLoading ? (
         <p>Loading</p>
-      ) : isEmpty ? (
+      ) : isEmpty && page === 0 ? (
         <p>You have not ordered anything yet.</p>
       ) : (
         orders.map((o) => <OrderCard key={o.id} order={o} />)
       )}
+      <p className="row">
+        {page > 0 && (
+          <button type="button" className="text" onClick={() => setPage(page - 1)}>
+            Newer orders
+          </button>
+        )}
+        {orders.length === PAGE && (
+          <button type="button" className="text" onClick={() => setPage(page + 1)}>
+            Older orders
+          </button>
+        )}
+      </p>
+      <MyGiftCards />
       <h2>Addresses</h2>
-      <ul className="lines">
-        {addresses.map((a) => (
-          <li key={a.id}>
-            <div>
-              {a.address.name}, {a.address.line1}, {a.address.city} {a.address.postalCode}, {a.address.country}
-              {a.isDefault && " (default)"}
-            </div>
-            <button type="button" className="text" onClick={() => removeAddress.mutate(a.id)}>
-              Remove
-            </button>
-          </li>
-        ))}
-      </ul>
+      {addresses.map((a) => (
+        <details key={a.id} className="order">
+          <summary>
+            {a.address.name}, {a.address.line1}, {a.address.city} {a.address.postalCode}, {a.address.country}
+            {a.isDefault && " (used first)"}
+          </summary>
+          <AddressForm saved={a} />
+          <button type="button" className="text" onClick={() => removeAddress.mutate(a.id)}>
+            Remove this address
+          </button>
+        </details>
+      ))}
       <details>
         <summary>Add an address</summary>
-        <form
-          className="fields narrow"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const form = e.currentTarget;
-            if (
-              await saveAddress.mutate({
-                address: {
-                  name: value(e, "name"),
-                  line1: value(e, "line1"),
-                  city: value(e, "city"),
-                  postalCode: value(e, "postalCode"),
-                  country: value(e, "country").toUpperCase(),
-                },
-              })
-            )
-              form.reset();
-          }}
-        >
-          <label className="wide">
-            Full name <input name="name" required autoComplete="name" />
-          </label>
-          <label className="wide">
-            Street and house number <input name="line1" required autoComplete="address-line1" />
-          </label>
-          <label>
-            City <input name="city" required autoComplete="address-level2" />
-          </label>
-          <label>
-            Postal code <input name="postalCode" required autoComplete="postal-code" />
-          </label>
-          <label>
-            Country code <input name="country" required pattern="[A-Za-z]{2}" defaultValue="PK" />
-          </label>
-          <button type="submit" className="button" disabled={saveAddress.isPending}>
-            Save address
-          </button>
-          {saveAddress.error && (
-            <p className="problem wide" role="alert">
-              {saveAddress.error.message}
-            </p>
-          )}
-        </form>
+        <AddressForm />
       </details>
+      {reviews.length > 0 && <h2>Your reviews</h2>}
+      {reviews.map((r) => (
+        <section key={r.id} className="order" aria-label={`Review of ${r.productTitle}`}>
+          <h3>
+            <Link href={`/shop/${r.productSlug}`}>{r.productTitle}</Link>
+          </h3>
+          <Stars value={r.rating} />
+          <p>{[r.title, r.body].filter(Boolean).join(". ")}</p>
+          {r.status !== "approved" && <p className="detail">{r.status === "pending" ? "We read it before it appears" : "Not published"}</p>}
+        </section>
+      ))}
       <h2>Profile</h2>
       <form
         className="fields narrow"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
+          const form = e.currentTarget;
           const [currentPassword, newPassword] = [value(e, "currentPassword"), value(e, "newPassword")];
-          void update.mutate({ name: value(e, "name"), ...(newPassword && { currentPassword, newPassword }) });
+          setSaved(false);
+          if (await update.mutate({ name: value(e, "name"), ...(newPassword && { currentPassword, newPassword }) })) {
+            for (const name of ["currentPassword", "newPassword"]) (form.elements.namedItem(name) as HTMLInputElement).value = "";
+            setSaved(true);
+          }
         }}
       >
         <label className="wide">
@@ -189,15 +195,32 @@ function Account() {
         <button type="submit" className="button" disabled={update.isPending}>
           Save profile
         </button>
-        {update.error && (
-          <p className="problem wide" role="alert">
-            {update.error.message}
+        {saved && (
+          <p className="wide" role="status">
+            Saved.
           </p>
         )}
+        <Problem error={update.error} />
       </form>
-      <button type="button" className="text" onClick={() => logout.mutate()}>
-        Sign out
-      </button>
+      <p className="row">
+        <button type="button" className="text" onClick={() => logout.mutate()}>
+          Sign out
+        </button>
+        <button type="button" className="text" onClick={() => logoutEverywhere.mutate()}>
+          Sign out on all devices
+        </button>
+        <button
+          type="button"
+          className="text"
+          onClick={async () => {
+            const data = await exportData.mutate();
+            if (data) saveFile(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }), "my-data.json");
+          }}
+        >
+          Download my data
+        </button>
+      </p>
+      <Problem error={exportData.error ?? logoutEverywhere.error} />
       <details>
         <summary>Delete account</summary>
         <form
@@ -214,31 +237,59 @@ function Account() {
           <button type="submit" className="button danger" disabled={deleteAccount.isPending}>
             Delete account
           </button>
-          {deleteAccount.error && (
-            <p className="problem wide" role="alert">
-              {deleteAccount.error.message}
-            </p>
-          )}
+          <Problem error={deleteAccount.error} />
         </form>
       </details>
     </>
   );
 }
+const PAGE = 10;
+
+function AddressForm({ saved }: { saved?: SavedAddress }) {
+  const { saveAddress } = useCustomer();
+  const [done, setDone] = useState(false);
+  return (
+    <form
+      className="fields narrow"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const data = new FormData(form);
+        setDone(false);
+        if (!(await saveAddress.mutate({ id: saved?.id, address: readAddress(data), isDefault: data.has("isDefault") }))) return;
+        setDone(true);
+        if (!saved) form.reset();
+      }}
+    >
+      <AddressFields saved={saved?.address} />
+      <label className="option wide">
+        <input type="checkbox" name="isDefault" defaultChecked={saved?.isDefault} /> Use this address first
+      </label>
+      <button type="submit" className="button" disabled={saveAddress.isPending}>
+        Save address
+      </button>
+      {done && (
+        <p className="wide" role="status">
+          Saved.
+        </p>
+      )}
+      <Problem error={saveAddress.error} />
+    </form>
+  );
+}
 
 function OrderCard({ order: o }: { order: Order }) {
-  const state =
-    o.status === "cancelled"
-      ? "Cancelled"
-      : { unfulfilled: "Being packed", shipped: "On its way", delivered: "Delivered" }[o.fulfillmentStatus];
   return (
     <section className="order" aria-label={`Order ${o.number}`}>
-      <h3>Order #{o.number}</h3>
+      <h3>
+        <Link href={`/account/orders/${o.id}`}>Order #{o.number}</Link>
+      </h3>
       <p>
-        {new Date(o.createdAt).toLocaleDateString("en-GB", { dateStyle: "long" })}. {state}.
+        {new Date(o.createdAt).toLocaleDateString("en-GB", { dateStyle: "long" })}. {orderState(o)}.
       </p>
       <ul>
         {o.items.map((i) => (
-          <li key={i.variantId}>
+          <li key={i.id}>
             {i.quantity} x {i.title}
           </li>
         ))}
@@ -286,11 +337,7 @@ export function ResetPassword({ token }: { token: string }) {
         <button type="submit" className="button" disabled={resetPassword.isPending}>
           Change password
         </button>
-        {resetPassword.error && (
-          <p className="problem wide" role="alert">
-            {resetPassword.error.message}
-          </p>
-        )}
+        <Problem error={resetPassword.error} />
       </form>
     </>
   );
@@ -319,11 +366,7 @@ export function VerifyEmail({ token }: { token: string }) {
       >
         Confirm email
       </button>
-      {verifyEmail.error && (
-        <p className="problem" role="alert">
-          {verifyEmail.error.message}
-        </p>
-      )}
+      <Problem error={verifyEmail.error} />
     </>
   );
 }

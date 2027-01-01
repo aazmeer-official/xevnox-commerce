@@ -30,7 +30,14 @@ export default {
         easypaisaPlugin({ storeId, accountNumber, username, password, environment, methods: list(env.EASYPAISA_METHODS || "account") }),
     ),
     ...whenSet(["SMTP_HOST", "SMTP_PORT", "SMTP_FROM"], (host, port, from) =>
-      smtpPlugin({ host, port: Number(port), from, user: env.SMTP_USER || undefined, password: env.SMTP_PASSWORD || undefined }),
+      smtpPlugin({
+        host,
+        port: Number(port),
+        from,
+        user: env.SMTP_USER || undefined,
+        password: env.SMTP_PASSWORD || undefined,
+        allowInsecure: env.SMTP_INSECURE === "true",
+      }),
     ),
   ],
 };

@@ -2,9 +2,14 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>XEVNOX Admin</title><link rel="stylesheet" href="/admin/style.css"></head>
 <body>
-<header hidden><strong id="store">XEVNOX Admin</strong><nav id="nav" aria-label="Main"></nav><span id="who"></span></header>
-<p id="message" role="status" aria-live="polite"></p>
-<main id="view"></main>
+<header id="bar" hidden>
+  <div id="brand"><strong id="store"></strong><button id="menu" type="button" class="quiet" aria-expanded="false" aria-controls="nav">Menu</button></div>
+  <nav id="nav" aria-label="Main"></nav>
+</header>
+<div id="content">
+  <p id="message" role="status" aria-live="polite"></p>
+  <main id="view"></main>
+</div>
 <script type="module" src="/admin/app.js"></script>
 </body>
 </html>

@@ -8,6 +8,12 @@ export interface EmailMessage {
   html: string;
   fromName?: string;
 }
+/** One server can run several stores. The address stays what the mail service has verified, and the name in front of it becomes the store's. */
+export function senderFor(from: string, name: string | undefined): string {
+  if (!name) return from;
+  const address = from.match(/<([^<>]+)>\s*$/)?.[1] ?? from.trim();
+  return `"${name.replace(/[\r\n"\\]/g, " ").trim()}" <${address}>`;
+}
 export interface EmailProvider {
   send(message: EmailMessage, idempotencyKey: string): Promise<void>;
 }
@@ -49,12 +55,9 @@ const templates = {
   payment_instructions: (d: any): Content => ({
     subject: `How to pay for your order at ${d.store}`,
     lines: [
-      `Transfer ${money(d.amount, d.currency)} before ${d.until}.`,
-      `Bank: ${d.bankName}`,
-      `Account title: ${d.accountTitle}`,
-      `IBAN or account number: ${d.iban}`,
-      `Write this reference on the transfer: ${d.reference}`,
-      d.instructions,
+      `Pay ${money(d.amount, d.currency)} before ${d.until}.`,
+      `Reference, please give it with the payment: ${d.reference}`,
+      ...d.details.map((x: any) => `${x.label}: ${x.value}`),
       "Your items are reserved until then. We confirm the order when the money arrives.",
     ],
   }),
@@ -206,7 +209,7 @@ export function resendEmail(o: { apiKey: string; from: string; fetch?: typeof fe
         method: "POST",
         signal: AbortSignal.timeout(10_000),
         headers: { authorization: `Bearer ${o.apiKey}`, "content-type": "application/json", "idempotency-key": key },
-        body: JSON.stringify({ from: o.from, to: [m.to], subject: m.subject, text: m.text, html: m.html }),
+        body: JSON.stringify({ from: senderFor(o.from, m.fromName), to: [m.to], subject: m.subject, text: m.text, html: m.html }),
       });
       if (!res.ok) {
         const detail = (await res.json().catch(() => null)) as { message?: string } | null;

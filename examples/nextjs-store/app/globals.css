@@ -236,7 +236,8 @@ main h2 {
 }
 .pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
   text-decoration: none;
 }
 .pair h2 {
@@ -262,7 +263,8 @@ s {
 }
 .gallery {
   display: grid;
-  gap: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
 }
 .gallery img {
   width: 100%;
@@ -307,6 +309,7 @@ legend {
   place-items: center;
   min-width: 3.2rem;
   height: 3.2rem;
+  padding-inline: 0.7rem;
   border: 1px solid var(--ink);
 }
 .choice input:checked + span {
@@ -488,6 +491,157 @@ input[type="radio"] {
 summary {
   cursor: pointer;
   margin: 1rem 0;
+}
+textarea {
+  font: inherit;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #6b7384;
+  background: #fff;
+  width: 100%;
+  color: inherit;
+  resize: vertical;
+}
+input[type="checkbox"] {
+  width: auto;
+}
+.measure {
+  max-width: 58ch;
+  font-size: 1.15rem;
+}
+.detail {
+  font-size: 0.95rem;
+  color: #4b546c;
+}
+main .lines .detail {
+  margin: 0.15rem 0 0;
+}
+aside section,
+aside .coupon {
+  margin-top: 1.2rem;
+}
+.filters .coupon {
+  align-items: end;
+}
+.collections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 0 2rem;
+  margin-bottom: 4rem;
+}
+.collections a {
+  text-decoration: none;
+  border-top: 6px solid var(--madder);
+  padding-top: 1rem;
+}
+.collections a + a {
+  border-color: var(--indigo);
+}
+.collections h2 {
+  margin: 0 0 0.3rem;
+  font-size: 1.6rem;
+}
+.collections a:hover h2 {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+.collections p {
+  margin: 0;
+}
+/* Things without a photograph get cloth: indigo warp, madder weft. */
+.weave {
+  display: block;
+  aspect-ratio: 1;
+  width: 100%;
+  background-color: var(--indigo);
+  background-image:
+    repeating-linear-gradient(0deg, var(--madder) 0 6px, transparent 6px 18px),
+    repeating-linear-gradient(90deg, rgb(207 220 234 / 0.5) 0 3px, transparent 3px 12px);
+}
+.weave.small {
+  width: 96px;
+}
+.plate {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  background: var(--sky);
+  color: var(--indigo);
+  font-family: "Anybody Variable", sans-serif;
+  font-stretch: 130%;
+  font-weight: 700;
+  font-size: 1.4rem;
+  text-align: center;
+}
+.stars > span {
+  display: inline-block;
+  width: 5.5em;
+  height: 0.9em;
+  margin-right: 0.5em;
+  vertical-align: -0.08em;
+  background: linear-gradient(90deg, var(--madder) var(--filled), var(--thread) var(--filled));
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 0.9em, transparent 0.9em 1.15em);
+  mask: repeating-linear-gradient(90deg, #000 0 0.9em, transparent 0.9em 1.15em);
+}
+.reviews {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  gap: 1.5rem 3rem;
+}
+.reviews li {
+  border-top: 1px solid var(--thread);
+  padding-top: 1rem;
+}
+.reviews h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1.1rem;
+}
+.reviews p {
+  margin: 0.4rem 0 0;
+}
+.instructions {
+  background: var(--sky);
+  padding: 1.5rem;
+  max-width: 40rem;
+  margin: 1.5rem 0;
+}
+.instructions div {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) 2fr;
+  gap: 1rem;
+  padding: 0.45rem 0;
+}
+.instructions dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.instructions div:first-child dd {
+  font-size: 1.4rem;
+  font-family: "Anybody Variable", sans-serif;
+}
+.card-form {
+  max-width: 34rem;
+  margin-bottom: 1.5rem;
+}
+table.plain {
+  border-collapse: collapse;
+  width: 100%;
+  max-width: 44rem;
+}
+table.plain th,
+table.plain td {
+  text-align: left;
+  font-weight: 400;
+  padding: 0.35rem 1rem 0.35rem 0;
+  border-top: 1px solid var(--thread);
+}
+.printable iframe {
+  width: 100%;
+  height: 75vh;
+  border: 1px solid var(--thread);
+  background: #fff;
 }
 @media (max-width: 760px) {
   .product,

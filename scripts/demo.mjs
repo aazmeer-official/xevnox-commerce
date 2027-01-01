@@ -8,6 +8,7 @@ if (!existsSync(".env.demo")) {
 }
 const mode = process.argv.includes("--production") ? "start" : "dev";
 const children = [
+  ["inbox", "node", ["scripts/mailbox.mjs"]],
   ["api", "node", ["--env-file=.env.demo", "packages/server/dist/cli.js", "serve"]],
   ...["nextjs-store", "react-store", "vanilla-js-store"].map((name) => [name, "pnpm", ["--dir", `examples/${name}`, mode]]),
 ].map(([name, command, args]) => {

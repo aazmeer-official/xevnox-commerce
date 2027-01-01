@@ -1,4 +1,4 @@
-import { checkIntegrity } from "@xevnox/commerce-server";
+import { checkIntegrity, renderEmail } from "@xevnox/commerce-server";
 import { stripeProvider } from "@xevnox/commerce-stripe";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeStripe } from "./fake-stripe.js";
@@ -480,8 +480,12 @@ describe("bank transfer", () => {
       reference: o.pay.providerRef,
       details: expect.arrayContaining([{ label: "Bank", value: "Habib Bank" }]),
     });
-    // Asking again shows the same transfer.
+    // Asking again shows the same transfer, and the customer gets the details by email once.
     expect((await o.c.payments.create({ checkoutId: o.checkout.id, provider: "bank_transfer" })).action).toEqual(o.pay.action);
+    const mails = (await pool.query("SELECT template, data FROM emails WHERE recipient='bank@example.com'")).rows;
+    expect(mails).toHaveLength(1);
+    const mail = renderEmail(mails[0].template, mails[0].data);
+    for (const part of ["12.00", o.pay.providerRef, "Bank: Habib Bank", "PK36SCBL0000001123456702"]) expect(mail.text).toContain(part);
     const hours = (new Date((await o.c.checkout.get(o.checkout.id)).expiresAt).getTime() - Date.now()) / 3_600_000;
     expect(hours).toBeGreaterThan(23.9);
     expect((await o.c.payments.verify(o.checkout.id)).order).toBeNull();

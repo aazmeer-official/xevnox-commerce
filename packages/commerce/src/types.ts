@@ -237,6 +237,9 @@ export interface CheckoutInput {
   shippingAddress?: Address;
   shippingMethodId?: string;
   billingAddress?: Address;
+  /** Where the customer lives. Needed for files when there is neither a shipping nor a billing address, because it decides the tax. */
+  country?: string;
+  region?: string;
   couponCode?: string;
   giftCards?: string[];
   giftCardIds?: string[];

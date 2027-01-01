@@ -1,14 +1,14 @@
 "use client";
-import { formatMoney, useCheckout, useCommerce } from "@xevnox/commerce-next";
+import { formatMoney, useCheckout } from "@xevnox/commerce-next";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { LineDetails } from "./cart";
+import { PaymentStep } from "./payment";
 
-/** The page a payment provider would redirect back to. It shows only what the server confirms. */
+/** The page payment providers send the customer back to. It shows only what the server confirms. */
 export function OrderView() {
-  const commerce = useCommerce();
-  const { checkout, resume, verify, pay } = useCheckout();
+  const { checkout, resume, verify } = useCheckout();
   const [ready, setReady] = useState(false);
-  const [declined, setDeclined] = useState(false);
   const { mutate: load } = resume;
   const { mutate: check } = verify;
   useEffect(() => {
@@ -17,15 +17,6 @@ export function OrderView() {
       setReady(true);
     });
   }, [load, check]);
-
-  // Stands in for the provider's own payment form.
-  async function simulate(outcome: "succeeded" | "failed") {
-    await commerce.payments.mockComplete(checkout!.id, outcome);
-    const result = await verify.mutate();
-    setDeclined(outcome === "failed");
-    // A declined attempt can be repeated on the same checkout: the stock stays reserved.
-    if (outcome === "failed" && result?.status === "awaiting_payment") await pay.mutate("mock");
-  }
 
   if (!ready)
     return (
@@ -39,65 +30,49 @@ export function OrderView() {
       <>
         <h1 className="page">Your order</h1>
         <p>
-          There is no recent order in this browser. <Link href="/account">Look in your account</Link>
+          There is no recent order in this browser. Open the link in your order email, or <Link href="/account">look in your account</Link>.
         </p>
       </>
     );
-  if (checkout.order)
-    return (
-      <>
-        <h1 className="page">Thank you. Order #{checkout.order.number} is confirmed.</h1>
-        <p>We sent a confirmation to {checkout.email}.</p>
-        <ul className="lines">
-          {checkout.lines.map((l) => (
-            <li key={l.variantId}>
-              <div>
-                {l.quantity} x {l.title}
-              </div>
-              <span>{formatMoney(l.unitPrice * l.quantity, checkout.currency)}</span>
-            </li>
-          ))}
-        </ul>
-        <p>
-          Total {formatMoney(checkout.total, checkout.currency)}, sent by {checkout.shippingLabel} to {checkout.shippingAddress.city}.
-        </p>
-        <Link className="button" href="/shop">
-          Back to the shop
-        </Link>
-      </>
-    );
-  if (checkout.status !== "awaiting_payment")
+  if (checkout.status === "awaiting_payment") return <PaymentStep checkout={checkout} />;
+  if (!checkout.order)
     return (
       <>
         <h1 className="page">This checkout is {checkout.status}</h1>
         <p>
-          Your bag is still there. <Link href="/checkout">Start again</Link>
+          Nothing was charged, and your bag is still there. <Link href="/checkout">Start again</Link>
         </p>
       </>
     );
+  const money = (v: number) => formatMoney(v, checkout.currency);
   return (
     <>
-      <h1 className="page">Demo payment</h1>
-      <p>A real store would show its card form here. This page only pretends, so choose what should happen.</p>
-      <p className="price">{formatMoney(checkout.total, checkout.currency)}</p>
-      <div className="row">
-        <button type="button" className="button" disabled={verify.isPending} onClick={() => simulate("succeeded")}>
-          Approve payment
-        </button>
-        <button type="button" className="button plain" disabled={verify.isPending} onClick={() => simulate("failed")}>
-          Decline payment
-        </button>
-      </div>
-      {declined && (
-        <p className="problem" role="alert">
-          The payment was declined. Your items are still reserved, so you can try again.
+      <h1 className="page">Thank you. Order #{checkout.order.number} is confirmed.</h1>
+      <p>We sent a confirmation to {checkout.email}. The link in it opens your order at any time.</p>
+      <ul className="lines">
+        {checkout.lines.map((l, i) => (
+          <li key={`${l.variantId}-${i}`}>
+            <div>
+              {l.quantity} x {l.title}
+              <LineDetails metadata={l.metadata} />
+            </div>
+            <span>{money(l.unitPrice * l.quantity)}</span>
+          </li>
+        ))}
+      </ul>
+      <p>
+        Total {money(checkout.total)}
+        {checkout.giftCards.map((c) => `, ${money(c.amount)} of it with the gift card ending in ${c.hint}`)}
+        {checkout.shippingAddress && `, sent by ${checkout.shippingLabel} to ${checkout.shippingAddress.city}`}.
+      </p>
+      {checkout.lines.some((l) => l.kind === "digital") && (
+        <p>
+          Your files are ready. Open them from <Link href="/account">your account</Link> or from the email.
         </p>
       )}
-      {(pay.error ?? verify.error) && (
-        <p className="problem" role="alert">
-          {(pay.error ?? verify.error)?.message}
-        </p>
-      )}
+      <Link className="button" href="/shop">
+        Back to the shop
+      </Link>
     </>
   );
 }
