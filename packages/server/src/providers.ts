@@ -58,6 +58,8 @@ export interface CreateIntentInput {
   /** Where the provider's page sends the customer back to. Undefined when the server does not know its public address. */
   returnUrl?: string;
   expiresAt: Date;
+  /** True when this payment was requested before. A provider that cannot recognise repeats must then only look, and not ask for money again. */
+  repeated: boolean;
 }
 export interface ProviderTransaction {
   ref: string;

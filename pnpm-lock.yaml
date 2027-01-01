@@ -32,9 +32,18 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.4)
+      '@types/smtp-server':
+        specifier: ^3.5.13
+        version: 3.5.13
       '@xevnox/commerce':
         specifier: workspace:*
         version: link:packages/commerce
+      '@xevnox/commerce-easypaisa':
+        specifier: workspace:*
+        version: link:packages/commerce-easypaisa
+      '@xevnox/commerce-jazzcash':
+        specifier: workspace:*
+        version: link:packages/commerce-jazzcash
       '@xevnox/commerce-next':
         specifier: workspace:*
         version: link:packages/commerce-next
@@ -44,6 +53,9 @@ importers:
       '@xevnox/commerce-server':
         specifier: workspace:*
         version: link:packages/server
+      '@xevnox/commerce-smtp':
+        specifier: workspace:*
+        version: link:packages/commerce-smtp
       '@xevnox/commerce-stripe':
         specifier: workspace:*
         version: link:packages/commerce-stripe
@@ -59,6 +71,9 @@ importers:
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
+      smtp-server:
+        specifier: ^3.23.5
+        version: 3.23.5
       stripe:
         specifier: ^23.4.0
         version: 23.4.0(@types/node@22.20.8)
@@ -161,6 +176,32 @@ importers:
 
   packages/commerce: {}
 
+  packages/commerce-easypaisa:
+    dependencies:
+      '@xevnox/commerce-server':
+        specifier: workspace:*
+        version: link:../server
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+
+  packages/commerce-jazzcash:
+    dependencies:
+      '@xevnox/commerce-server':
+        specifier: workspace:*
+        version: link:../server
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+
   packages/commerce-next:
     dependencies:
       '@xevnox/commerce':
@@ -198,6 +239,31 @@ importers:
       react:
         specifier: ^19.3.1
         version: 19.3.1
+
+  packages/commerce-smtp:
+    dependencies:
+      '@xevnox/commerce-server':
+        specifier: workspace:*
+        version: link:../server
+      nodemailer:
+        specifier: ^11.4.1
+        version: 11.4.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      '@types/nodemailer':
+        specifier: ^8.0.2
+        version: 8.0.2
+      '@types/smtp-server':
+        specifier: ^3.5.13
+        version: 3.5.13
+      smtp-server:
+        specifier: ^3.23.5
+        version: 3.23.5
 
   packages/commerce-stripe:
     dependencies:
@@ -1307,6 +1373,9 @@ packages:
   '@types/node@22.20.8':
     resolution: {integrity: sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA==}
 
+  '@types/nodemailer@8.0.2':
+    resolution: {integrity: sha512-c7M5ox8p0nEOfbJ2E9Qcmt8/QCu/VzsiAhzBiZbvky2PhKZDHpKB3sQHBM5MEZNkCfBOaS6S9//AGPRTNB7IaA==}
+
   '@types/pg@8.23.1':
     resolution: {integrity: sha512-fKVHpikPdg4GKks3JuLEhvwSyvwzF23hnabPy6DD8ljVbC7+6J5dQzdv4arV6jqq57djnMgs1HKBxX4P8aBI3A==}
 
@@ -1317,6 +1386,9 @@ packages:
 
   '@types/react@19.3.4':
     resolution: {integrity: sha512-T+yZThgNTZ3fbdj82vUZZMO8JtHd6YiHXHhd65LkIyi8wrWmc3rMXgQsFM0M7AqNqkr+A0Yvvg9+Do6MlK5GbA==}
+
+  '@types/smtp-server@3.5.13':
+    resolution: {integrity: sha512-S3rGl2KbViH+98/CgHipPIWgtAFnjxLsppxIRbgJHNuZL7Y+py+7kZjT7xS+wOmCxYTn4O7IqLqkvekg99MDVQ==}
 
   '@types/unist@3.0.3':
     resolution: {integrity: sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q==}
@@ -1840,6 +1912,10 @@ packages:
       sass:
         optional: true
 
+  nodemailer@11.4.1:
+    resolution: {integrity: sha512-Vfj6SpGMgdMBoWm9YD3Z90aNNc8Aln5fUYFeaBebKzcAsgTJ1oBqqW/QqtQOHVbBlyMkl+6W/1ms2B7tz7K+zg==}
+    engines: {node: '>=20.0.0'}
+
   obug@3.0.0:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
@@ -1965,6 +2041,10 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
+  punycode.js@2.3.1:
+    resolution: {integrity: sha512-uxFIHU0YlHYhDQtV4R9J6a52SLx28BCjT+4ieh7IGbgwVJWO+km431c4yRlREUAsAmt/uMjQUyQHNEPf0M39CA==}
+    engines: {node: '>=6'}
+
   quick-format-unescaped@4.0.4:
     resolution: {integrity: sha512-tYC1Q1hgyRuHgloV/YXs2w15unPVh8qfu/qCTfhTYamaw7fyhumKa2yGpdSo87vY32rIclj+4fWYQXUMs9EHvg==}
 
@@ -2068,6 +2148,10 @@ packages:
   sisteransi@2.0.1:
     resolution: {integrity: sha512-Xeg0ma58PRiVJnAZKotI4Re8LKcjRIvle3ynYviPguyb7NVYgMqnhCf0zQxxkKj26vxL0ZPsC9cicDyRDeZbwA==}
     engines: {node: '>=20'}
+
+  smtp-server@3.23.5:
+    resolution: {integrity: sha512-1/mXjjxHBIexyEqNfAKZkj/TL7I4tAq+AqnnmD+VBcFyIEvTL8K3aK/nfJZkEqumeKKoA933t9tbOjIpwbpiKA==}
+    engines: {node: '>=20.0.0'}
 
   sonic-boom@4.2.1:
     resolution: {integrity: sha512-w6AxtubXa2wTXAUsZMMWERrsIRAdrK0Sc+FUytWvYAhBJLyuI4llrMIC1DtlNSdI99EI86KZum2MMq3EAZlF9Q==}
@@ -3251,6 +3335,10 @@ snapshots:
     dependencies:
       undici-types: 6.21.0
 
+  '@types/nodemailer@8.0.2':
+    dependencies:
+      '@types/node': 22.20.8
+
   '@types/pg@8.23.1':
     dependencies:
       '@types/node': 22.20.8
@@ -3264,6 +3352,11 @@ snapshots:
   '@types/react@19.3.4':
     dependencies:
       csstype: 3.2.4
+
+  '@types/smtp-server@3.5.13':
+    dependencies:
+      '@types/node': 22.20.8
+      '@types/nodemailer': 8.0.2
 
   '@types/unist@3.0.3': {}
 
@@ -3794,6 +3887,8 @@ snapshots:
       - '@types/node'
       - babel-plugin-macros
 
+  nodemailer@11.4.1: {}
+
   obug@3.0.0: {}
 
   on-exit-leak-free@2.1.2: {}
@@ -3913,6 +4008,8 @@ snapshots:
       package-manager-detector: 1.11.0
       picocolors: 1.1.1
       sade: 1.8.1
+
+  punycode.js@2.3.1: {}
 
   quick-format-unescaped@4.0.4: {}
 
@@ -4069,6 +4166,11 @@ snapshots:
       '@types/hast': 3.0.5
 
   sisteransi@2.0.1: {}
+
+  smtp-server@3.23.5:
+    dependencies:
+      nodemailer: 11.4.1
+      punycode.js: 2.3.1
 
   sonic-boom@4.2.1:
     dependencies:

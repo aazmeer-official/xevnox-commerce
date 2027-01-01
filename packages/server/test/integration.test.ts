@@ -90,11 +90,11 @@ describe("customer journey through the SDK", () => {
     await admin.orders.update(order!.id, { fulfillmentStatus: "shipped", trackingNumber: "T1" });
     expect(await code(admin.orders.update(order!.id, { status: "cancelled" }))).toBe("INVALID_STATE_TRANSITION");
 
-    await admin.payments.refund(order!.paymentId, { amount: 180 }, "k1");
-    await admin.payments.refund(order!.paymentId, { amount: 180 }, "k1");
+    await admin.payments.refund(order!.paymentId!, { amount: 180 }, "k1");
+    await admin.payments.refund(order!.paymentId!, { amount: 180 }, "k1");
     expect((await c.orders.get(order!.id)).paymentStatus).toBe("partially_refunded");
-    expect(await code(admin.payments.refund(order!.paymentId, { amount: 2180 }, "k2"))).toBe("VALIDATION_ERROR");
-    await admin.payments.refund(order!.paymentId, { amount: 2000 }, "k3");
+    expect(await code(admin.payments.refund(order!.paymentId!, { amount: 2180 }, "k2"))).toBe("VALIDATION_ERROR");
+    await admin.payments.refund(order!.paymentId!, { amount: 2000 }, "k3");
     expect((await c.orders.get(order!.id)).paymentStatus).toBe("refunded");
   });
 });
@@ -126,7 +126,7 @@ describe("security", () => {
     expect(await bAdmin.orders.list()).toEqual([]);
     const [order] = await admin.orders.list();
     expect(await code(bAdmin.orders.get(order!.id))).toBe("ORDER_NOT_FOUND");
-    expect(await code(bAdmin.payments.refund(order!.paymentId, { amount: 1 }, "x"))).toBe("PAYMENT_FAILED");
+    expect(await code(bAdmin.payments.refund(order!.paymentId!, { amount: 1 }, "x"))).toBe("PAYMENT_FAILED");
     expect(await code(bAdmin.inventory.adjust(p.variants[0]!.id, { delta: 1, reason: "x" }))).toBe("INVALID_PRODUCT_VARIANT");
   });
   it("hides other customers' orders", async () => {

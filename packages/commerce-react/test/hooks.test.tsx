@@ -11,6 +11,7 @@ const product = (slug: string) => ({ id: `prod_${slug}`, slug, title: slug, vari
 const cartWith = (quantity: number): Cart => ({
   id: "cart_1",
   currency: "usd",
+  requiresShipping: true,
   subtotal: quantity * 100,
   items: quantity ? [{ id: "item_1", variantId: "var_1", quantity } as Cart["items"][number]] : [],
 });

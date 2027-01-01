@@ -95,26 +95,40 @@ export class Payments {
       };
     const provider = this.provider(payment.provider);
     const store = (await one(this.pool, "SELECT payment_return_url FROM stores WHERE id=$1", [storeId]))!;
-    const intent =
-      payment.provider_ref && !provider.reference
-        ? await provider.retrieveIntent(payment.provider_ref)
-        : await provider.createIntent({
-            amount: payment.amount,
-            currency: payment.currency,
-            idempotencyKey: payment.id,
-            metadata: { storeId, checkoutId, paymentId: payment.id },
-            details,
-            expiresAt: co.expires_at,
-            customer: {
-              email: co.email,
-              name: co.shipping_address.name ?? co.billing_address.name,
-              phone: co.shipping_address.phone ?? co.billing_address.phone,
-            },
-            returnUrl:
-              this.options.publicUrl && store.payment_return_url
-                ? `${this.options.publicUrl.replace(/\/$/, "")}/payments/${provider.name}/return`
-                : undefined,
-          });
+    const create = async () => {
+      // Written down before the request leaves, so a crash in between counts as "requested".
+      const before = await one(
+        this.pool,
+        `UPDATE payments p SET data=p.data || '{"requested":true}' FROM payments old WHERE p.id=$1 AND old.id=p.id RETURNING old.data->>'requested' AS requested`,
+        [payment.id],
+      );
+      try {
+        return await provider.createIntent({
+          amount: payment.amount,
+          currency: payment.currency,
+          idempotencyKey: payment.id,
+          metadata: { storeId, checkoutId, paymentId: payment.id },
+          details,
+          expiresAt: co.expires_at,
+          repeated: before?.requested === "true",
+          customer: {
+            email: co.email,
+            name: co.shipping_address.name ?? co.billing_address.name,
+            phone: co.shipping_address.phone ?? co.billing_address.phone,
+          },
+          returnUrl:
+            this.options.publicUrl && store.payment_return_url
+              ? `${this.options.publicUrl.replace(/\/$/, "")}/payments/${provider.name}/return`
+              : undefined,
+        });
+      } catch (e) {
+        // The customer's input was refused before anything was sent.
+        if (isCode(e, "VALIDATION_ERROR") && before?.requested !== "true")
+          await this.pool.query("UPDATE payments SET data=data - 'requested' WHERE id=$1", [payment.id]);
+        throw e;
+      }
+    };
+    const intent = payment.provider_ref && !provider.reference ? await provider.retrieveIntent(payment.provider_ref) : await create();
     await this.pool.query("UPDATE payments SET provider_ref=$2, client_secret=$3, updated_at=now() WHERE id=$1", [
       payment.id,
       intent.ref,
@@ -885,6 +899,7 @@ export class Payments {
         customer: { email: co.email },
         details: {},
         expiresAt: co.expires_at,
+        repeated: true,
       });
       await this.pool.query(
         "UPDATE payments SET provider_ref=$2, client_secret=$3, updated_at=now() WHERE id=$1 AND provider_ref IS NULL",
