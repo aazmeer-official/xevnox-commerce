@@ -63,6 +63,8 @@ export async function requestReturn(pool: Pool, storeId: string, orderId: string
     const store = (await one(c, "SELECT return_window_days FROM stores WHERE id=$1", [storeId]))!;
     if (o.status === "cancelled" || o.status === "cancelling" || o.fulfillment_status === "unfulfilled")
       fail("RETURN_NOT_ALLOWED", "Only orders that were shipped can be returned");
+    if (o.amount_due > 0)
+      fail("RETURN_NOT_ALLOWED", "This order is not paid yet. A parcel that was not accepted goes back without a return.");
     const shipment = await one(c, "SELECT updated_at FROM shipments WHERE store_id=$1 AND order_id=$2", [storeId, orderId]);
     const since = shipment?.updated_at ?? o.created_at;
     if (actor === "customer" && Date.now() - since.getTime() > store.return_window_days * 86_400_000)

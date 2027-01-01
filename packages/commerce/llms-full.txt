@@ -512,7 +512,7 @@ const payment = await commerce.payments.create({ checkoutId, provider: "stripe" 
 const checkout = await commerce.payments.verify(checkoutId);
 ```
 
-[Payments](../../PAYMENTS.md#use-it-in-a-shop) shows the whole way, with payment pages, bank transfers and wallets.
+[Payments](../../PAYMENTS.md#use-it-in-a-shop) shows the whole way, with payment pages, cash on delivery, bank transfers and wallets.
 
 **When a payment fails,** the checkout stays open with its stock: `status` is still `awaiting_payment`, and `payment.status` is `failed` with the reason in `payment.failure`. Call `payments.create` again with the same checkout, with the same or another method. Never create a second checkout for it.
 
@@ -576,7 +576,8 @@ The token opens this one order. Invoice, downloads and returns work with it too.
 | Field | Values |
 | --- | --- |
 | `status` | `confirmed`, `processing`, `cancelling`, `cancelled` |
-| `paymentStatus` | `paid`, `partially_refunded`, `refunded` |
+| `paymentStatus` | `paid`, `partially_refunded`, `refunded`. With cash on delivery also `pending`, and `cancelled` when the cash never came |
+| `amountDue` | What the courier still has to collect, else 0 |
 | `fulfillmentStatus` | `unfulfilled`, `shipped`, `delivered` |
 
 `cancelling` means the refund is running and nothing can ship. `refunded` is the amount that has gone back, `refundPending` what is on its way. `payments` lists everything the order was paid with.
@@ -1391,7 +1392,7 @@ export const provider: PaymentProvider = {
 };
 ```
 
-Register it with `context.addPaymentProvider(provider)`. Whatever it says, the server compares amount, currency and reference before it makes an order. The names `mock`, `free`, `gift_card` and `bank_transfer` are taken. The three providers in `packages/` are good examples.
+Register it with `context.addPaymentProvider(provider)`. Whatever it says, the server compares amount, currency and reference before it makes an order. The names `mock`, `free`, `gift_card`, `bank_transfer` and `cash_on_delivery` are taken. The three providers in `packages/` are good examples.
 
 ### Tax, search, email and storage
 
@@ -1453,7 +1454,7 @@ Yes. Each store has its own keys, products, customers, orders and staff. All sto
 One per store, any three-letter code that your payment provider accepts. Currencies without decimals, such as JPY, are handled. Prices in several currencies for one product are not supported.
 
 **Which payment methods work in Pakistan?**
-JazzCash, Easypaisa and bank transfer, with a merchant account of your own. See [Payments](../../PAYMENTS.md#providers).
+Cash on delivery and bank transfer work at once and need no contract. JazzCash and Easypaisa need a merchant account of your own. See [Payments](../../PAYMENTS.md#providers).
 
 **Can customers check out without an account?**
 Yes. They follow, return and download with the link in their email.
@@ -1715,7 +1716,8 @@ export interface Checkout {
   note: string | null;
   metadata: Record<string, string>;
   expiresAt: string;
-  order: { id: string; number: number } | null;
+  /** amountDue is the cash that the courier collects. 0 when the order is paid. */
+  order: { id: string; number: number; amountDue: number } | null;
 }
 export interface CheckoutInput {
   email: string;
@@ -1759,6 +1761,7 @@ export interface Payment {
   provider: string;
   providerRef: string;
   clientSecret: string;
+  /** "pending" with the provider "cash_on_delivery" means: the order is placed, and the courier collects the money. */
   status: "pending" | "succeeded" | "cancelled" | "failed";
   amount: number;
   currency: string;
@@ -1841,7 +1844,10 @@ export interface Order {
   refundPending: number;
   /** "cancelling" means the refund is running. The order is cancelled once the money is on its way back. */
   status: "confirmed" | "processing" | "cancelling" | "cancelled";
-  paymentStatus: "paid" | "partially_refunded" | "refunded";
+  /** "pending" is cash on delivery that nobody has received yet, "cancelled" cash that never came. */
+  paymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "cancelled";
+  /** What is still to pay in cash when the parcel arrives. 0 for orders that were paid at once. */
+  amountDue: number;
   fulfillmentStatus: "unfulfilled" | "shipped" | "delivered";
   requiresShipping: boolean;
   trackingNumber: string | null;

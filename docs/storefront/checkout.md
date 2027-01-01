@@ -34,7 +34,7 @@ const payment = await commerce.payments.create({ checkoutId, provider: "stripe" 
 const checkout = await commerce.payments.verify(checkoutId);
 ```
 
-[Payments](../../PAYMENTS.md#use-it-in-a-shop) shows the whole way, with payment pages, bank transfers and wallets.
+[Payments](../../PAYMENTS.md#use-it-in-a-shop) shows the whole way, with payment pages, cash on delivery, bank transfers and wallets.
 
 **When a payment fails,** the checkout stays open with its stock: `status` is still `awaiting_payment`, and `payment.status` is `failed` with the reason in `payment.failure`. Call `payments.create` again with the same checkout, with the same or another method. Never create a second checkout for it.
 

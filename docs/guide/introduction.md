@@ -10,7 +10,7 @@ XEVNOX Commerce is a backend for online shops, plus the packages you need to tal
 | `@xevnox/commerce-react` | Hooks with loading and error states and a shared cache |
 | `@xevnox/commerce-next` | Cached server-side data for the App Router, kept apart from browser code |
 | `@xevnox/commerce-server` | The API, admin dashboard, background worker and command line tool |
-| `@xevnox/commerce-stripe`, `-jazzcash`, `-easypaisa` | Payments, as plugins. Bank transfer and gift cards are built in |
+| `@xevnox/commerce-stripe`, `-jazzcash`, `-easypaisa` | Payments, as plugins. Cash on delivery, bank transfer and gift cards are built in |
 | `create-xevnox-app` | [A complete new shop](new-shop.md) with its server, in Next.js, React or plain TypeScript |
 | `@xevnox/commerce-smtp` | Email through any mail server. Resend is built in |
 

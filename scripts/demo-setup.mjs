@@ -81,6 +81,7 @@ for (const s of stores) {
   const email = `owner@${s.id}.example`;
   await createAdminUser(pool, keys.storeId, email, password);
   if (s.bankTransfer) await asStaff(email, password, "/settings", "PATCH", { bankTransfer: s.bankTransfer });
+  if (s.cashOnDelivery) await admin.settings.update({ cashOnDelivery: s.cashOnDelivery });
   const [card] = await admin.giftCards.create({ amount: s.sampleCard, note: "For trying out the demo store" });
   credentials[s.id] = { email, password, storeId: keys.storeId, storefront: s.url, giftCard: card.code };
 

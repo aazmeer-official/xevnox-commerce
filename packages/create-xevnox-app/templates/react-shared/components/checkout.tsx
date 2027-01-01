@@ -22,6 +22,7 @@ const METHODS: Record<string, string> = {
   jazzcash: "JazzCash wallet",
   easypaisa: "Easypaisa account",
   bank_transfer: "Bank transfer",
+  cash_on_delivery: "Cash on delivery",
 };
 
 /** Where to first, then shipping, total and payment. The server works out every amount; this page only shows them. */

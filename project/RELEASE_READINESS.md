@@ -41,6 +41,7 @@ Who has to do what: [EXTERNAL_BLOCKERS.md](EXTERNAL_BLOCKERS.md).
 | Stripe, `@xevnox/commerce-stripe` | yes | yes, also Stripe's own `stripe-mock` | no | no |
 | JazzCash, `@xevnox/commerce-jazzcash` | yes | yes | no | no |
 | Easypaisa, `@xevnox/commerce-easypaisa` | yes | yes | no | no |
+| Cash on delivery, in the server | yes | yes, staff book the cash by hand | does not apply | no |
 | Bank transfer, in the server | yes | yes, staff confirm by hand | does not apply | no |
 | Email by SMTP, `@xevnox/commerce-smtp` | yes | with a real mail server on the same machine | does not apply | no |
 | Email by Resend, in the server | yes | yes | no | no |

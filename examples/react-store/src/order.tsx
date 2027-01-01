@@ -163,9 +163,12 @@ function OrderSheet({ order: o, isLoading, error, requestReturn, download, invoi
             {o.discounts.filter((d) => d.amount > 0).map((d) => row(d.label, money(-d.amount)))}
             {o.requiresShipping && row("Shipping", money(o.shipping))}
             {o.taxLines.map((t) => row(t.name, money(t.amount), `tax-${t.name}-${t.rateBps}`))}
-            {o.payments.map((p) =>
-              row(p.giftCardHint ? `Gift card ${p.giftCardHint}` : paymentName(p.provider).split(":")[0]!, money(p.amount), p.id),
-            )}
+            {o.payments
+              .filter((p) => p.status === "succeeded")
+              .map((p) =>
+                row(p.giftCardHint ? `Gift card ${p.giftCardHint}` : paymentName(p.provider).split(":")[0]!, money(p.amount), p.id),
+              )}
+            {o.amountDue > 0 && row("To pay in cash when it arrives", money(o.amountDue))}
             {o.refunded > 0 && row("Refunded", money(o.refunded))}
             {o.refundPending > 0 && row("Refund on its way", money(o.refundPending))}
             <tr className="sum">

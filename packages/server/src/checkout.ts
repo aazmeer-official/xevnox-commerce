@@ -124,7 +124,10 @@ export async function getCheckout(q: Q, storeId: string, id: string, token: stri
     `SELECT id, provider, status, amount, failure FROM payments WHERE checkout_id=$1 AND provider<>'gift_card' ORDER BY created_at DESC, id LIMIT 1`,
     [id],
   );
-  const order = await one(q, "SELECT id, number FROM orders WHERE store_id=$1 AND checkout_id=$2", [storeId, id]);
+  const order = await one(q, 'SELECT id, number, amount_due AS "amountDue" FROM orders WHERE store_id=$1 AND checkout_id=$2', [
+    storeId,
+    id,
+  ]);
   return {
     ...row,
     lines: (row.lines as Line[]).map((l) => ({ ...l, kind: l.kind ?? "physical" })),

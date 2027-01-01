@@ -106,7 +106,7 @@ describe("reports", () => {
   it("come as CSV that a spreadsheet can add up and that runs no formulas", async () => {
     const csv = await env.admin.reports.csv("sales", range);
     expect(csv.startsWith("Date,Orders,Goods (USD),")).toBe(true);
-    expect(csv).toContain(`${today},3,60.00,2.00,6.00,5.80,69.80,38.00,31.80\r\n`);
+    expect(csv).toContain(`${today},3,60.00,2.00,6.00,5.80,69.80,38.00,0.00,31.80\r\n`);
     expect(await env.admin.reports.csv("inventory")).toContain(`"'=HYPERLINK(""http://evil"")"`);
     expect(["=1+1", "+1", "-1", "@x", "a,b", 'say "hi"', "plain", -5, null].map(csvCell)).toEqual([
       "'=1+1",

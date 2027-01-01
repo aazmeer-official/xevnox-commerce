@@ -33,7 +33,7 @@ On a live server, people who can move money or hand out rights then set up two-s
 | Edit products and stock | | yes | yes | `catalog:write` |
 | Discounts | | yes | yes | `discounts:write` |
 | Cancel orders and send refunds | | yes | yes | `orders:cancel`, `refunds:write` |
-| Confirm bank transfers, run the comparison with the provider | | yes | yes | `payments:write` |
+| Confirm bank transfers, book cash on delivery, run the comparison with the provider | | yes | yes | `payments:write` |
 | Create and change gift cards | | yes | yes | `gift_cards:write` |
 | Change, block and delete customers | | yes | yes | `customers:write` |
 | Numbers and reports | | yes | yes | `analytics:read` |

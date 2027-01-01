@@ -35,6 +35,7 @@ Measured on 1 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Lin
 | --- | --- |
 | `unit.test.ts` | Prices, discounts, taxes, allowed state changes |
 | `integration.test.ts` | A whole purchase through the SDK, overselling, duplicate webhooks, isolation of stores |
+| `cash.test.ts` | Cash on delivery: limits, collecting, refused parcels, the numbers |
 | `payments.test.ts` | Webhooks, recovery, refunds, bank transfers, reconciliation |
 | `audit.test.ts` | The findings of the second review: starting one payment many times at once, files and orders of others, lost and incomplete answers |
 | `staff-mfa.test.ts` | Two-step sign-in, recovery codes, confirming sensitive changes, a lost phone |

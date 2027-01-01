@@ -26,7 +26,8 @@ The token opens this one order. Invoice, downloads and returns work with it too.
 | Field | Values |
 | --- | --- |
 | `status` | `confirmed`, `processing`, `cancelling`, `cancelled` |
-| `paymentStatus` | `paid`, `partially_refunded`, `refunded` |
+| `paymentStatus` | `paid`, `partially_refunded`, `refunded`. With cash on delivery also `pending`, and `cancelled` when the cash never came |
+| `amountDue` | What the courier still has to collect, else 0 |
 | `fulfillmentStatus` | `unfulfilled`, `shipped`, `delivered` |
 
 `cancelling` means the refund is running and nothing can ship. `refunded` is the amount that has gone back, `refundPending` what is on its way. `payments` lists everything the order was paid with.

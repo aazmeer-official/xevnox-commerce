@@ -11,6 +11,7 @@ const NAMES: Record<string, string> = {
   easypaisa: "Easypaisa account",
   "easypaisa-shop": "Cash at an Easypaisa shop",
   bank_transfer: "Bank transfer",
+  cash_on_delivery: "Cash on delivery",
   gift_card: "Gift card",
 };
 export const paymentName = (provider: string) => NAMES[provider] ?? provider;
@@ -91,11 +92,14 @@ export function OrderPage() {
       </>
     );
   const money = (v: number) => formatMoney(v, checkout.currency);
+  // Ordered, and not paid: the courier collects it.
+  const due = checkout.order.amountDue;
   return (
     <>
       <h1>Order #{checkout.order.number} is confirmed</h1>
       <p>
-        A receipt is on its way to {checkout.email}. {checkout.shippingLabel && `${checkout.shippingLabel}.`}
+        {due ? "We have sent the details" : "We have sent a receipt"} to {checkout.email}.{" "}
+        {checkout.shippingLabel && `${checkout.shippingLabel}.`}
       </p>
       <table className="specs">
         <caption>What you ordered</caption>
@@ -115,8 +119,8 @@ export function OrderPage() {
             </tr>
           ))}
           <tr className="sum">
-            <th scope="row">Paid</th>
-            <td>{money(checkout.total)}</td>
+            <th scope="row">{due ? "To pay in cash when it arrives" : "Paid"}</th>
+            <td>{money(due || checkout.total)}</td>
           </tr>
         </tbody>
       </table>

@@ -12,6 +12,7 @@ How money moves through the engine, which providers exist, and what has and has 
 | Easypaisa account | `easypaisa` | PKR | Confirms in the app | By staff | The same |
 | Easypaisa shop | `easypaisa-shop` | PKR | Pays cash with a token | By staff | The same |
 | Bank transfer | `bank_transfer` | Any | Transfers, with a reference | By staff | Complete. No outside service is involved |
+| [Cash on delivery](#cash-on-delivery) | `cash_on_delivery` | Any | Gives a phone number, pays the courier | By staff | Complete. No outside service is involved |
 | Gift cards | not a provider | The store's | Enters a code | Back to the card | Complete. See [Gift cards](GIFT_CARDS.md) |
 | Simulated | `mock` | Any | Presses a button | By API | Development only. The server refuses to start with it in production |
 
@@ -77,6 +78,7 @@ If no webhook ever comes, the worker asks the provider by itself: after a minute
 | Easypaisa | `transactionStatus` is `PAID`, and the answer has our order number, our store number and the amount. Without one of them nothing is confirmed |
 | JazzCash | An answer signed by JazzCash, state `Completed`, payment code `000` or `121`. Its documented inquiry has no amount, which is the one exception: the amount was part of the request that we signed. If the answer does state amount, currency, reference or merchant, they must be ours |
 | Bank transfer | A member of staff types the amount and the bank's reference |
+| Cash on delivery | A member of staff types the amount that the courier handed over. The order exists before that, and is not called paid |
 
 What of this was checked against what, on 1 January 2027:
 
@@ -86,10 +88,43 @@ What of this was checked against what, on 1 January 2027:
 | JazzCash | In part: field names, the signature with its worked example, payment codes. Its public pages do **not** state the addresses of the interface, and the pages on the inquiry could not be opened again on that day | No | Yes | Merchant ID, password, integrity salt, and the addresses from the merchant portal |
 | Easypaisa | No official public page exists. Excerpts of the Merchant Integration Guide 4.1.2 list three calls (app, shop, inquiry) and **none for refunds** | No | Yes | Store ID, account number, username, password and the current guide |
 | Bank transfer | Not needed | Not needed | Yes | Nothing |
+| Cash on delivery | Not needed | Not needed | Yes | Nothing |
 
 **Late money.** A payment can succeed after its checkout has ended. If the goods, the gift cards and a discount code with a limit are still free, the order is created. If the customer had begun again with the same cart, the new checkout gives back what it held, and its payment is called off. If something is gone, or the customer has deleted the account since, the money goes back automatically. Bank transfers that come late are found under **Bank transfers**, by reference or email, and booked there.
 
 **Paid twice.** One payment becomes the order. The other is refunded automatically. That is also true when a customer started to pay, began again with the same cart, and then completed both payments: one cart becomes one order.
+
+## Cash on delivery
+
+This is the one method that needs no contract with anybody. It is also the one where the order comes **before** the money, so it has rules of its own.
+
+Switch it on in the dashboard under **Settings**, or with a program:
+
+```ts
+await admin.settings.update({ cashOnDelivery: { maxAmount: 1_000_000, countries: ["PK"], maxOpenOrders: 3 } });
+```
+
+The shop then offers it like every other method, with a field for the phone number:
+
+```ts
+await commerce.payments.create({ checkoutId, provider: "cash_on_delivery", details: { phone: "0300 1234567" } });
+const { order } = await commerce.payments.verify(checkoutId);
+if (order?.amountDue) console.log("Please have the cash ready");
+```
+
+| Step | The order says | What staff do |
+| --- | --- | --- |
+| Ordered | `paymentStatus: "pending"`, `amountDue: 150000` | Call the customer if you like, then **Mark shipped** |
+| The courier brings the money | `paid`, and the event `order.paid` is sent now, not earlier | **Cash received**, with the exact amount and the courier's receipt. `admin.orders.collectCash()` does the same for a program |
+| The parcel is refused | `cancelled`, and nothing is refunded | **Mark returned**, then **Cancel order**. The items go back into stock |
+
+- It is refused when something in the cart is a file or a gift card, above your maximum, outside your countries, or without a phone number.
+- One email address or phone number can have only so many unpaid orders at a time, three unless you change it. `0300 1234567` and `+92 300 1234567` count as the same phone. This slows down people who order for fun. It does not stop somebody who uses many numbers, so call before you send something expensive.
+- A gift card can pay a part, and the courier collects the rest.
+- An order that was paid in cash and comes back later is refunded by hand: send the money, then confirm it under **Refunds**.
+- There is no fee for it. Add what the courier charges to the price of shipping.
+- In the numbers, `due` is what couriers still have to bring, and `uncollected` what never came. Net revenue leaves out the second.
+- A program that waits for `order.paid` before it packs a parcel has to listen for `order.created` instead, because such an order is paid last.
 
 ## States
 
@@ -98,6 +133,7 @@ payment    pending -> succeeded                 the end: money that goes back is
            pending -> failed, cancelled -> succeeded     the provider's word wins, even late
 refund     pending -> succeeded -> failed       a bank can return a refund later
            pending -> failed                    never back to pending
+cash       pending (the order exists) -> succeeded by staff, or cancelled with the order
 order      confirmed -> processing              cancelling -> cancelled, or back if the refund fails
 ```
 
@@ -168,6 +204,7 @@ Put the values into `.env`, see [Environment setup](ENVIRONMENT_SETUP.md). With 
 | Stripe | Secret key, webhook signing secret, and the publishable key in the shop | Stripe dashboard. Test keys are free |
 | JazzCash | Merchant ID, password, integrity salt | JazzCash merchant portal, after approval. There is a sandbox |
 | Easypaisa | Store ID, account number, username, password | Easypaisa, after approval |
+| Cash on delivery | The most a courier may collect, the countries, unpaid orders per person | Dashboard, Settings |
 | Bank transfer | Account title and IBAN | Dashboard, Settings. Only a signed-in person can change them, and the store is told by email |
 
 The pages of the packages say what was confirmed in the providers' documentation and what was not: [Stripe](packages/commerce-stripe/README.md), [JazzCash](packages/commerce-jazzcash/README.md), [Easypaisa](packages/commerce-easypaisa/README.md).

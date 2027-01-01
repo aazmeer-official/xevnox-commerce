@@ -7,8 +7,20 @@ import { fail, isCode, reasonOf } from "./errors.js";
 import { emit } from "./events.js";
 import { blockOrderCards, credit, holdAgain, isCardProblem } from "./gift-cards.js";
 import { reserve } from "./inventory.js";
-import { finishCancel, getOrder, lockOrder, placeOrder } from "./orders.js";
-import { BankTransferProvider, guarded, neverSent, type PaymentProvider, type ProviderEvent, type RefundStatus } from "./providers.js";
+import { formatAmount } from "./money.js";
+import { finishCancel, getOrder, lockOrder, placeOrder, updatePaymentStatus } from "./orders.js";
+import {
+  BankTransferProvider,
+  CashOnDeliveryProvider,
+  type CashRules,
+  guarded,
+  type IntentStatus,
+  isPhone,
+  neverSent,
+  type PaymentProvider,
+  type ProviderEvent,
+  type RefundStatus,
+} from "./providers.js";
 import { settleReturn } from "./returns.js";
 import { assertTransition, canTransition, orderTransitions, paymentTransitions, refundTransitions } from "./states.js";
 
@@ -44,6 +56,11 @@ export interface RefundRequest {
 export const MAX_EVENT_ATTEMPTS = 12;
 /** Longer than any provider call may take, so a request that is still running is never mistaken for a lost one. */
 const UNANSWERED_AFTER_MS = 2 * 60_000;
+/** Another payment for a cart that is ordered now. Its provider is asked to forget it. */
+interface Pointless {
+  provider: string;
+  ref: string;
+}
 type Outcome =
   | { state: "open" }
   /** `pointless`: other open requests for the same cart. Their providers are told after the commit. */
@@ -67,6 +84,7 @@ export class Payments {
   /** Gateways where a customer can still confirm a request that we have given up. */
   private uncancellable: string[];
   readonly bank: BankTransferProvider;
+  private cash: CashOnDeliveryProvider;
   private log: (message: string) => void;
   constructor(
     private pool: Pool,
@@ -74,7 +92,8 @@ export class Payments {
     private options: PaymentsOptions = {},
   ) {
     this.bank = new BankTransferProvider(pool);
-    this.providers = new Map([...providers.map(guarded), this.bank].map((p) => [p.name, p]));
+    this.cash = new CashOnDeliveryProvider(pool);
+    this.providers = new Map([...providers.map(guarded), this.bank, this.cash].map((p) => [p.name, p]));
     this.uncancellable = providers.filter((p) => p.cancellable === false).map((p) => p.name);
     this.log = options.log ?? console.error;
   }
@@ -83,10 +102,14 @@ export class Payments {
   }
   /** What a storefront may offer for this store and currency. */
   async offered(storeId: string): Promise<PaymentProvider[]> {
-    const store = await one(this.pool, "SELECT currency, bank_transfer FROM stores WHERE id=$1", [storeId]);
+    const store = await one(this.pool, "SELECT currency, bank_transfer, cash_on_delivery FROM stores WHERE id=$1", [storeId]);
     const off = (await this.options.disabled?.(storeId)) ?? new Set<string>();
     return [...this.providers.values()].filter(
-      (p) => !off.has(p.name) && (!p.currencies || p.currencies.includes(store.currency)) && (p !== this.bank || store.bank_transfer),
+      (p) =>
+        !off.has(p.name) &&
+        (!p.currencies || p.currencies.includes(store.currency)) &&
+        (p !== this.bank || store.bank_transfer) &&
+        (p !== this.cash || store.cash_on_delivery),
     );
   }
   /** Every configured provider, also the ones a store switched off. Used by settings and reconciliation. */
@@ -97,12 +120,12 @@ export class Payments {
   // ---- Taking a payment ----
   async start(storeId: string, checkoutId: string, token: string, requested: string, details: Record<string, string> = {}) {
     const offered = new Set((await this.offered(storeId)).map((p) => p.name));
-    let step = await this.begin(storeId, checkoutId, token, requested, offered);
+    let step = await this.begin(storeId, checkoutId, token, requested, offered, details);
     // Pressed again long after a request that nobody ever answered: a new payment with a new reference, and the old one is still watched.
     const unanswered = step.payment && Object.keys(details).length > 0 && this.unanswered(step.payment) ? step.payment : null;
     if (step.inTheWay || unanswered) {
       await this.giveUp(step.inTheWay ?? unanswered);
-      step = await this.begin(storeId, checkoutId, token, requested, offered);
+      step = await this.begin(storeId, checkoutId, token, requested, offered, details);
       if (step.inTheWay) fail("CONFLICT", "Another payment for this checkout was started at the same moment");
     }
     const { co, payment } = step;
@@ -119,6 +142,21 @@ export class Payments {
         action: null,
         failure: null,
       };
+    // The order exists and its money does not. "pending" is the whole truth until staff have the cash.
+    if (payment.provider === this.cash.name) {
+      await this.callOff(step.pointless ?? []);
+      return {
+        id: payment.id as string,
+        provider: this.cash.name,
+        providerRef: payment.provider_ref as string,
+        clientSecret: "",
+        status: payment.status as IntentStatus,
+        amount: payment.amount as number,
+        currency: payment.currency as string,
+        action: null,
+        failure: null,
+      };
+    }
     const provider = this.provider(payment.provider);
     const store = (await one(this.pool, "SELECT payment_return_url, timezone FROM stores WHERE id=$1", [storeId]))!;
     const create = async () => {
@@ -216,7 +254,8 @@ export class Payments {
     token: string,
     requested: string,
     offered: ReadonlySet<string>,
-  ): Promise<{ co: any; payment?: any; inTheWay?: any }> {
+    details: Record<string, string>,
+  ): Promise<{ co: any; payment?: any; inTheWay?: any; pointless?: Pointless[] }> {
     return tx(this.pool, async (c) => {
       const found =
         (await one(c, "SELECT cart_id FROM checkouts WHERE store_id=$1 AND id=$2 AND token_hash=$3", [
@@ -228,6 +267,14 @@ export class Payments {
       const co = await one(c, "SELECT * FROM checkouts WHERE id=$1 FOR UPDATE", [checkoutId]);
       if (ordered && co.status !== "completed")
         fail("CONFLICT", "An earlier payment for this cart has gone through, so it is ordered already. The confirmation is in your inbox.");
+      if (co.status === "completed" && requested === this.cash.name) {
+        // The answer to the first request was lost on its way. The same question gets the same answer, and no second order.
+        const placed = await one(c, "SELECT * FROM payments WHERE checkout_id=$1 AND provider=$2 AND order_id IS NOT NULL", [
+          checkoutId,
+          requested,
+        ]);
+        if (placed) return { co, payment: placed };
+      }
       if (co.expires_at <= new Date() || co.status === "expired") fail("CHECKOUT_EXPIRED", "Checkout has expired");
       if (!["pending", "awaiting_payment"].includes(co.status)) fail("INVALID_STATE_TRANSITION", `Checkout is ${co.status}`);
       const due = await amountDue(c, co);
@@ -241,6 +288,7 @@ export class Payments {
       const open = await one(c, "SELECT * FROM payments WHERE checkout_id=$1 AND status='pending' FOR UPDATE", [co.id]);
       if (open) return open.provider === requested ? { co, payment: open } : { co, inTheWay: open };
       const provider = this.provider(requested);
+      if (provider === this.cash) await this.assertCash(c, co, due, details.phone);
       const id = newId("pay");
       const payment = await one(
         c,
@@ -266,8 +314,58 @@ export class Payments {
         { payment: { id, provider: requested, amount: due, currency: co.currency, checkoutId: co.id } },
         `payment.created:${id}`,
       );
+      if (provider === this.cash) {
+        const pointless = await this.abandonOthers(c, co.cart_id, id);
+        await placeOrder(c, co, id, this.options.publicUrl, due);
+        return { co, payment, pointless };
+      }
       return { co, payment };
     });
+  }
+
+  /**
+   * Whether the courier may collect this order. A refused parcel costs the store the way there and back, so the store sets limits, and one
+   * person cannot order without end. The phone number is completed in the checkout, because the courier calls it.
+   */
+  private async assertCash(c: pg.PoolClient, co: any, due: number, typed: string | undefined): Promise<void> {
+    const rules: CashRules =
+      (await one(c, "SELECT cash_on_delivery FROM stores WHERE id=$1", [co.store_id])).cash_on_delivery ??
+      fail("VALIDATION_ERROR", "This store does not accept cash on delivery");
+    const lines = co.lines as Line[];
+    if (physical(lines).length !== lines.length)
+      fail(
+        "VALIDATION_ERROR",
+        "Cash on delivery is only possible when everything in the order is sent as a parcel. Choose another payment.",
+      );
+    if (rules.countries && !rules.countries.includes(co.shipping_address.country))
+      fail("VALIDATION_ERROR", "Cash on delivery is not possible in this country. Choose another payment.");
+    if (rules.maxAmount !== undefined && due > rules.maxAmount)
+      fail(
+        "VALIDATION_ERROR",
+        `Cash on delivery is possible up to ${formatAmount(rules.maxAmount, co.currency)}. Choose another payment.`,
+        {
+          maxAmount: rules.maxAmount,
+        },
+      );
+    const phone = (typed?.trim() || co.shipping_address.phone) as string | undefined;
+    if (!isPhone(phone)) fail("VALIDATION_ERROR", "Enter a phone number, so that the courier can reach you", { field: "phone" });
+    // The same person ordering twice at once has to wait here, or both orders would count as the last one allowed.
+    const digits = phone.replace(/\D/g, "").slice(-10);
+    for (const key of [`email:${co.email.toLowerCase()}`, `phone:${digits}`])
+      await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 14))", [`cash:${co.store_id}:${key}`]);
+    const { n } = (await one(
+      c,
+      `SELECT count(*)::int AS n FROM orders WHERE store_id=$1 AND amount_due > 0 AND status<>'cancelled'
+      AND (lower(email)=lower($2) OR right(regexp_replace(shipping_address->>'phone','\\D','','g'),10)=$3)`,
+      [co.store_id, co.email, digits],
+    ))!;
+    if (n >= rules.maxOpenOrders)
+      fail(
+        "CONFLICT",
+        "You have orders on their way that are not paid yet. Choose another payment, or order again once they have arrived.",
+      );
+    co.shipping_address = { ...co.shipping_address, phone };
+    await c.query("UPDATE checkouts SET shipping_address=$2 WHERE id=$1", [co.id, co.shipping_address]);
   }
 
   /** The customer chose another method. Should the first payment arrive after all, it is surplus money and goes back. */
@@ -303,17 +401,30 @@ export class Payments {
   async sync(providerName: string, ref: string): Promise<void> {
     const intent = await this.provider(providerName).retrieveIntent(ref);
     const result = await tx(this.pool, (c) => this.apply(c, providerName, ref, intent));
-    if (result.state === "done")
-      for (const other of result.pointless ?? [])
-        try {
-          // Paid in the same moment? Then it is found here and goes back.
-          if ((await this.provider(other.provider).cancelIntent(other.ref)) === "succeeded") await this.sync(other.provider, other.ref);
-        } catch (e) {
-          this.log(`${other.provider} payment ${other.ref} could not be called off: ${reasonOf(e)}`);
-        }
+    if (result.state === "done") await this.callOff(result.pointless ?? []);
     if (result.state === "surplus") await this.returnSurplus(result.paymentId);
     if (result.state === "mismatch")
       fail("PAYMENT_FAILED", "The provider reports different payment details, so nothing was confirmed", { problem: result.problem });
+  }
+  private async callOff(pointless: Pointless[]): Promise<void> {
+    for (const other of pointless)
+      try {
+        // Paid in the same moment? Then it is found here and goes back.
+        if ((await this.provider(other.provider).cancelIntent(other.ref)) === "succeeded") await this.sync(other.provider, other.ref);
+      } catch (e) {
+        this.log(`${other.provider} payment ${other.ref} could not be called off: ${reasonOf(e)}`);
+      }
+  }
+  /** The cart is ordered, so nobody needs to wait for its other payments. Answers with those that the provider has to be told about. */
+  private async abandonOthers(c: Q, cartId: string, paymentId: string): Promise<Pointless[]> {
+    const others = await many<{ id: string; provider: string; ref: string | null }>(
+      c,
+      `SELECT p.id, p.provider, p.provider_ref AS ref FROM payments p JOIN checkouts k ON k.id=p.checkout_id
+      WHERE k.cart_id=$1 AND p.id<>$2 AND p.status='pending'`,
+      [cartId, paymentId],
+    );
+    for (const p of others) await this.abandon(c, "id", p.id);
+    return others.flatMap(({ provider, ref }) => (ref ? [{ provider, ref }] : []));
   }
   private async apply(
     c: pg.PoolClient,
@@ -414,15 +525,9 @@ export class Payments {
       }
     }
     if ((await amountDue(c, co)) !== pay.amount) throw new Error(`Payment ${pay.id} does not match what is left to pay`);
-    const pointless = await many<{ id: string; provider: string; ref: string | null }>(
-      c,
-      `SELECT p.id, p.provider, p.provider_ref AS ref FROM payments p JOIN checkouts k ON k.id=p.checkout_id
-      WHERE k.cart_id=$1 AND p.id<>$2 AND p.status='pending'`,
-      [co.cart_id, pay.id],
-    );
-    for (const p of pointless) await this.abandon(c, "id", p.id);
+    const pointless = await this.abandonOthers(c, co.cart_id, pay.id);
     await placeOrder(c, co, pay.id, this.options.publicUrl);
-    return { state: "done", pointless: pointless.flatMap(({ provider, ref }) => (ref ? [{ provider, ref }] : [])) };
+    return { state: "done", pointless };
   }
   /** Something about the money is not as agreed. Nothing is confirmed, and a person has to look at it. */
   private async refuse(c: Q, pay: any, problem: string, data: object) {
@@ -750,7 +855,7 @@ export class Payments {
   async cancelOrder(storeId: string, orderId: string, actor = "system", reason?: string) {
     const groups = await tx(this.pool, async (c) => {
       const o = await lockOrder(c, storeId, orderId);
-      if (o.fulfillment_status !== "unfulfilled") fail("INVALID_STATE_TRANSITION", "A shipped order cannot be cancelled");
+      if (o.fulfillment_status !== "unfulfilled") await this.assertRefused(c, o);
       if (o.status !== "cancelling") {
         assertTransition(orderTransitions, o.status, "cancelling");
         await blockOrderCards(c, storeId, orderId);
@@ -779,6 +884,13 @@ export class Payments {
     if ((await finishCancel(this.pool, storeId, orderId, actor)) === "reverted")
       fail("REFUND_FAILED", "The refund was declined, so the order was not cancelled");
     return getOrder(this.pool, storeId, orderId, null);
+  }
+
+  /** A parcel that was sent can only be cancelled when the customer did not take it, so that no cash can come in any more. */
+  private async assertRefused(c: Q, o: any) {
+    if (o.amount_due === 0) fail("INVALID_STATE_TRANSITION", "A shipped order cannot be cancelled");
+    const back = await one(c, "SELECT 1 FROM shipments WHERE store_id=$1 AND order_id=$2 AND status='returned'", [o.store_id, o.id]);
+    if (!back) fail("INVALID_STATE_TRANSITION", "The parcel is still on its way. Mark it as returned first, and cancel the order then.");
   }
 
   // ---- Messages from providers ----
@@ -931,6 +1043,40 @@ export class Payments {
   }
 
   // ---- Money that people confirm ----
+  /** Staff or the courier received the cash of an order. Until then it counts as unpaid everywhere. Repeating it changes nothing. */
+  async collectCash(storeId: string, orderId: string, input: { amount: number; reference?: string; note?: string }, actor: string) {
+    return tx(this.pool, async (c) => {
+      const o = await lockOrder(c, storeId, orderId);
+      const pay =
+        (await one(c, "SELECT * FROM payments WHERE store_id=$1 AND order_id=$2 AND provider=$3 FOR UPDATE", [
+          storeId,
+          orderId,
+          this.cash.name,
+        ])) ?? fail("NOT_FOUND", "This order is not paid in cash on delivery");
+      if (pay.amount !== input.amount)
+        fail(
+          "VALIDATION_ERROR",
+          "The cash you received is not what this order costs. Sort it out with the courier or the customer first.",
+          {
+            expected: pay.amount,
+          },
+        );
+      if (pay.status === "succeeded") return getOrder(c, storeId, orderId, null);
+      if (o.status === "cancelled" || o.status === "cancelling") fail("INVALID_STATE_TRANSITION", "Order is cancelled");
+      await c.query("UPDATE payments SET status='succeeded', data=data || $2, updated_at=now() WHERE id=$1", [
+        pay.id,
+        { collectedBy: actor, collectedAt: new Date().toISOString(), ...(input.reference && { reference: input.reference }) },
+      ]);
+      await c.query("UPDATE orders SET amount_due=0 WHERE id=$1", [orderId]);
+      await updatePaymentStatus(c, orderId);
+      await audit(c, storeId, actor, "cash.collected", pay.id, input);
+      const order = await getOrder(c, storeId, orderId, null);
+      const payment = { id: pay.id, provider: pay.provider, amount: pay.amount, currency: pay.currency, checkoutId: pay.checkout_id };
+      await emit(c, storeId, "payment.succeeded", { payment }, `payment.succeeded:${pay.id}`);
+      await emit(c, storeId, "order.paid", { order }, `order.paid:${orderId}`);
+      return order;
+    });
+  }
   /** Staff saw the customer's transfer on the bank statement. The amount must match, and one bank reference confirms one payment only. */
   async confirmTransfer(
     storeId: string,
@@ -1019,12 +1165,13 @@ export class Payments {
   }
   private async checkPayments() {
     // Ask less and less often: every minute at first, then after a third of the payment's age. Somebody is waiting for an open payment,
-    // perhaps for the cash paid at a shop hours later, so those are never left alone for more than ten minutes.
+    // perhaps for the cash paid at a shop hours later, so those are never left alone for more than ten minutes. An open payment that has an
+    // order already is cash on delivery: nobody can be asked about that.
     const due = await many(
       this.pool,
       `UPDATE payments p SET next_check_at=due.again, watch_until=CASE WHEN p.watch_until > due.again THEN p.watch_until END
       FROM (SELECT id, now() + LEAST(GREATEST(interval '1 minute', (now() - created_at) / 3), CASE WHEN status='pending' THEN interval '10 minutes' END) AS again FROM payments
-        WHERE (status='pending' OR watch_until IS NOT NULL) AND next_check_at <= now() ORDER BY next_check_at LIMIT 50 FOR UPDATE SKIP LOCKED) due
+        WHERE (status='pending' OR watch_until IS NOT NULL) AND order_id IS NULL AND next_check_at <= now() ORDER BY next_check_at LIMIT 50 FOR UPDATE SKIP LOCKED) due
       WHERE p.id=due.id RETURNING p.*`,
     );
     await this.each(due, async (p) => {
@@ -1085,15 +1232,6 @@ export class Payments {
       finishCancel(this.pool, o.store_id, o.id),
     );
   }
-}
-
-/** The order's payment status always follows from the refunds that really went through. */
-async function updatePaymentStatus(c: Q, orderId: string) {
-  await c.query(
-    `UPDATE orders o SET payment_status = CASE WHEN r.n = 0 THEN 'paid' WHEN r.n >= o.total THEN 'refunded' ELSE 'partially_refunded' END
-    FROM (SELECT COALESCE(sum(r.amount),0) AS n FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE p.order_id=$1 AND r.status='succeeded') r WHERE o.id=$1`,
-    [orderId],
-  );
 }
 
 // ---- For staff ----

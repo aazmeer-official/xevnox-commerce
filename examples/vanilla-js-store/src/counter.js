@@ -27,6 +27,7 @@ const NAMES = {
   easypaisa: "Easypaisa account",
   "easypaisa-shop": "Cash at an Easypaisa shop",
   bank_transfer: "Bank transfer",
+  cash_on_delivery: "Cash on delivery",
   gift_card: "Voucher",
 };
 export const paymentName = (provider) => NAMES[provider] ?? provider;
@@ -247,9 +248,9 @@ export async function thanks() {
       { className: "receipt" },
       c.lines.map((l) => line(`${l.quantity} x ${l.title}`, l.unitPrice * l.quantity)),
       c.giftCards.map((g) => line(`Of this with voucher ${g.hint}`, g.amount)),
-      line("Paid", c.total, "sum"),
+      c.order.amountDue ? line("To pay in cash at your door", c.order.amountDue, "sum") : line("Paid", c.total, "sum"),
     ),
-    h("p", {}, `The receipt goes to ${c.email}. The link in it opens this order at any time.`),
+    h("p", {}, `${c.order.amountDue ? "An email" : "The receipt"} goes to ${c.email}. The link in it opens this order at any time.`),
     !commerce.auth.isSignedIn() &&
       h("p", {}, h("a", { href: "#/orders" }, "Open an account"), " before you order next time, and your orders are kept in one list."),
   ];

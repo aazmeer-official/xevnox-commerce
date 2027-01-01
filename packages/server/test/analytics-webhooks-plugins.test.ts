@@ -69,8 +69,8 @@ describe("analytics", () => {
     expect(r.range).toEqual({ from: "2026-03-10", to: "2026-03-11", timezone: "Asia/Karachi" });
     expect(r.totals).toMatchObject({ orders: 2, gross: 5000, refunded: 500, net: 4500, averageOrderValue: 2500 });
     expect(r.series).toEqual([
-      { date: "2026-03-10", orders: 2, gross: 5000, refunded: 0, net: 5000 },
-      { date: "2026-03-11", orders: 0, gross: 0, refunded: 500, net: -500 },
+      { date: "2026-03-10", orders: 2, gross: 5000, refunded: 0, uncollected: 0, net: 5000 },
+      { date: "2026-03-11", orders: 0, gross: 0, refunded: 500, uncollected: 0, net: -500 },
     ]);
     const utc = await env.admin.analytics.get({ from: "2026-03-09", to: "2026-03-09", timezone: "UTC" });
     expect(utc.totals.gross).toBe(3000);

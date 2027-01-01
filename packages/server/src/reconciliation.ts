@@ -301,7 +301,7 @@ export class Reconciliation {
       });
     for (const o of await many(
       this.pool,
-      `SELECT o.id, o.number, o.total, COALESCE(sum(p.amount),0)::bigint AS paid FROM orders o LEFT JOIN payments p ON p.order_id=o.id AND p.status='succeeded' WHERE o.store_id=$1 AND o.created_at >= $2 AND o.created_at < $3 GROUP BY o.id HAVING o.total <> COALESCE(sum(p.amount),0)`,
+      `SELECT o.id, o.number, o.total, COALESCE(sum(p.amount),0)::bigint AS paid FROM orders o LEFT JOIN payments p ON p.order_id=o.id AND p.status='succeeded' WHERE o.store_id=$1 AND o.created_at >= $2 AND o.created_at < $3 GROUP BY o.id HAVING o.total - o.amount_due - o.uncollected <> COALESCE(sum(p.amount),0)`,
       [storeId, range.from, range.to],
     ))
       found.push({ kind: "order_total_mismatch", status: "open", ours: { orderId: o.id, number: o.number, total: o.total, paid: o.paid } });

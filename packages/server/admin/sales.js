@@ -39,6 +39,12 @@ const address = (a) =>
 async function todo() {
   const jobs = [
     ["payments:read", "/transfers?direction=in&status=pending&limit=100", "transfers", "bank transfers to check"],
+    [
+      "orders:read",
+      "/orders?payment=pending&fulfillment=delivered&limit=100",
+      "orders?payment=pending&fulfillment=delivered",
+      "delivered orders whose cash has to come in",
+    ],
     ["payments:read", "/refunds?status=pending&limit=100", "refunds?status=pending", "refunds to pay out by hand", (r) => r.needsPayout],
     ["payments:read", "/reconciliation-issues?status=open&limit=100", "reconciliation", "differences with a payment provider"],
     ["payments:read", "/payment-events?status=failed&limit=100", "payments?view=events", "messages from a payment provider that failed"],
@@ -80,6 +86,8 @@ const overview = {
         tile("Gross revenue", money(t.gross)),
         tile("Refunded", money(t.refunded)),
         tile("Net revenue", money(t.net)),
+        (t.due > 0 || t.uncollected > 0) &&
+          tile("Cash still to collect", money(t.due), t.uncollected ? `${money(t.uncollected)} never came` : "part of net revenue"),
         tile("Orders", t.orders, t.cancelledOrders ? `${t.cancelledOrders} cancelled` : ""),
         tile("Average order", money(t.averageOrderValue)),
         tile("New customers", t.newCustomers),
@@ -196,6 +204,14 @@ const orders = {
           { options: [["", "any"], "confirmed", "processing", "cancelling", "cancelled"], value: query.get("status") ?? "" },
         ],
         [
+          "payment",
+          "Payment",
+          {
+            options: [["", "any"], ["pending", "cash still due"], "paid", "partially_refunded", "refunded", ["cancelled", "never paid"]],
+            value: query.get("payment") ?? "",
+          },
+        ],
+        [
           "fulfillment",
           "Fulfilment",
           { options: [["", "any"], "unfulfilled", "shipped", "delivered"], value: query.get("fulfillment") ?? "" },
@@ -209,7 +225,7 @@ const orders = {
           when(o.createdAt),
           o.email,
           num(money(o.total)),
-          state(o.paymentStatus),
+          payment(o),
           state(o.status),
           state(o.fulfillmentStatus),
         ]),
@@ -219,6 +235,14 @@ const orders = {
     ];
   },
 };
+
+/** "pending" and "cancelled" alone would leave open what is meant. */
+const payment = (o) =>
+  o.amountDue
+    ? el("span", { className: "state wait" }, "cash due")
+    : o.paymentStatus === "cancelled"
+      ? el("span", { className: "state bad" }, "never paid")
+      : state(o.paymentStatus);
 
 const NEXT = {
   shipped: ["in_transit", "delivered", "returned"],
@@ -236,7 +260,9 @@ const shown = (data) =>
 async function orderPage(id) {
   const [o, timeline, returns] = await Promise.all([api(`/orders/${id}`), api(`/orders/${id}/timeline`), api(`/returns?orderId=${id}`)]);
   const open = o.status !== "cancelled" && o.status !== "cancelling";
-  const left = o.total - o.refunded - o.refundPending;
+  const paid = o.payments.filter((p) => p.status === "succeeded");
+  const left = paid.reduce((n, p) => n + p.amount, 0) - o.refunded - o.refundPending;
+  const refused = o.amountDue > 0 && o.shipment?.status === "returned";
   const patch = (body) => async () => {
     await api(`/orders/${id}`, "PATCH", body);
     await reload();
@@ -253,7 +279,7 @@ async function orderPage(id) {
           ["Placed", when(o.createdAt)],
           ["Email", o.customerId && can("customers:read") ? link(`customers/${o.customerId}`, o.email) : o.email],
           ["Status", state(o.status)],
-          ["Payment", state(o.paymentStatus)],
+          ["Payment", payment(o)],
           ["Fulfilment", state(o.fulfillmentStatus)],
           ["Ship to", o.requiresShipping ? (address(o.shippingAddress) ?? "removed with the account") : "nothing to ship"],
           ["Bill to", address(o.billingAddress) === address(o.shippingAddress) ? null : address(o.billingAddress)],
@@ -268,6 +294,7 @@ async function orderPage(id) {
           [`Shipping${o.shippingLabel ? ` (${o.shippingLabel})` : ""}`, money(o.shipping)],
           ...(o.taxLines.length ? o.taxLines.map((l) => [l.name || "Tax", money(l.amount)]) : [["Tax", money(o.tax)]]),
           ["Total", el("strong", {}, money(o.total))],
+          ["Cash to collect", o.amountDue ? el("strong", {}, money(o.amountDue)) : null],
           ["Refunded", o.refunded ? money(o.refunded) : null],
           ["Refund on its way", o.refundPending ? money(o.refundPending) : null],
         ]),
@@ -307,13 +334,32 @@ async function orderPage(id) {
       button("Invoice", async () => printable(await text(`/orders/${id}/invoice`), `Invoice for order ${o.number}`)),
       can("orders:cancel") &&
         o.status !== "cancelled" &&
-        o.fulfillmentStatus === "unfulfilled" &&
+        (o.fulfillmentStatus === "unfulfilled" || refused) &&
         button(
-          o.status === "cancelling" ? "Continue cancelling" : "Cancel and refund",
-          ask(`Refund ${money(left)} and put the items back in stock?`, patch({ status: "cancelled" })),
+          o.status === "cancelling" ? "Continue cancelling" : left > 0 ? "Cancel and refund" : "Cancel order",
+          ask(`${left > 0 ? `Refund ${money(left)} and put` : "Put"} the items back in stock?`, patch({ status: "cancelled" })),
           "danger",
         ),
     ),
+    o.amountDue > 0 &&
+      open &&
+      can("payments:write") && [
+        el("h2", {}, "Cash on delivery"),
+        refused
+          ? panel("The parcel came back, so there is no cash to expect. Cancel the order to put the items back in stock.")
+          : form(
+              [
+                ["amount", `Amount received (${money(o.amountDue)} is due)`, { type: "money" }],
+                ["reference", "Courier's receipt or payout number", { required: false }],
+              ],
+              "Cash received",
+              async (f) => {
+                await api(`/orders/${id}/cash`, "POST", { amount: f.amount, ...(f.reference && { reference: f.reference }) });
+                await reload();
+              },
+              "The order is paid",
+            ),
+      ],
     physical.length > 0 && el("h2", {}, "Shipment"),
     physical.length > 0 &&
       (o.shipment
@@ -356,7 +402,7 @@ async function orderPage(id) {
               {
                 options: [
                   ["", "the payment first, then gift cards"],
-                  ...o.payments.map((p) => [p.id, p.giftCardHint ? `gift card ending in ${p.giftCardHint}` : words(p.provider)]),
+                  ...paid.map((p) => [p.id, p.giftCardHint ? `gift card ending in ${p.giftCardHint}` : words(p.provider)]),
                 ],
               },
             ],
@@ -380,6 +426,7 @@ async function orderPage(id) {
     can("returns:write") &&
       o.fulfillmentStatus !== "unfulfilled" &&
       open &&
+      !o.amountDue &&
       details(
         "Register a return for the customer",
         form(

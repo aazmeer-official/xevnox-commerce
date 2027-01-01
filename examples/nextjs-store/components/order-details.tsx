@@ -180,12 +180,15 @@ function Details({ source, cancelReturn, signedIn = false }: { source: Source; c
             {o.taxLines.map((t) => row(t.name, t.amount, `tax-${t.name}-${t.rateBps}`))}
             {row("Total", o.total)}
           </dl>
-          {o.payments.map((p) => (
-            <p key={p.id}>
-              {money(p.amount)} paid with{" "}
-              {p.giftCardHint ? `the gift card ending in ${p.giftCardHint}` : paymentName(p.provider).toLowerCase()}
-            </p>
-          ))}
+          {o.payments
+            .filter((p) => p.status === "succeeded")
+            .map((p) => (
+              <p key={p.id}>
+                {money(p.amount)} paid with{" "}
+                {p.giftCardHint ? `the gift card ending in ${p.giftCardHint}` : paymentName(p.provider).toLowerCase()}
+              </p>
+            ))}
+          {o.amountDue > 0 && <p>{money(o.amountDue)} to pay in cash when it arrives</p>}
           {o.refunded > 0 && <p>{money(o.refunded)} refunded</p>}
           {o.refundPending > 0 && <p>{money(o.refundPending)} is on its way back to you</p>}
           {o.shippingAddress && (

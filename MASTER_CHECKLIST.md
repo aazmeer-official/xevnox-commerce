@@ -573,7 +573,7 @@ The original prompt never had numbers for its requirements. Here every bullet of
 | P9.6 | Order items | implemented | `types.ts`: "interface OrderItem" |
 | P9.7 | Order number generation | tested | `commerce.test.ts`: "numbers orders per store without gaps under load" |
 | P9.8 | Order status management | tested | `states.ts`: "orderTransitions", `unit.test.ts`: "blocks invalid transitions" |
-| P9.9 | Payment status | implemented | `payments.ts`: "updatePaymentStatus", `integrity.ts`: "payment status of orders follows the refunds" |
+| P9.9 | Payment status | implemented | `payments.ts`: "updatePaymentStatus", `integrity.ts`: "payment status of orders follows the money" |
 | P9.10 | Fulfillment status | implemented | `states.ts`: "fulfillmentTransitions" |
 | P9.11 | Shipping details | implemented | `orders.ts`: "createShipment" |
 | P9.12 | Tracking number | tested | `orders.ts`: "trackingNumber", `commerce.test.ts`: "follows the allowed steps" |
@@ -591,7 +591,7 @@ The original prompt never had numbers for its requirements. Here every bullet of
 | P9.24 | Shipped | implemented | `states.ts`: "shipped" |
 | P9.25 | Delivered | implemented | `states.ts`: "delivered" |
 | P9.26 | Cancelled | implemented | `states.ts`: "cancelled" |
-| P9.27 | Refunded | implemented | `payments.ts`: "partially_refunded", `docs/storefront/orders.md`: "Three separate states" |
+| P9.27 | Refunded | implemented | `orders.ts`: "partially_refunded", `docs/storefront/orders.md`: "Three separate states" |
 
 ### 10. Inventory engine
 

@@ -76,6 +76,11 @@ export function OrderView() {
         {checkout.giftCards.map((c) => `, ${money(c.amount)} of it with the gift card ending in ${c.hint}`)}
         {checkout.shippingAddress && `, sent by ${checkout.shippingLabel} to ${checkout.shippingAddress.city}`}.
       </p>
+      {checkout.order.amountDue > 0 && (
+        <p>
+          <strong>Please have {money(checkout.order.amountDue)} ready in cash when it arrives.</strong>
+        </p>
+      )}
       {checkout.lines.some((l) => l.kind === "digital") && (
         <p>
           Your files are ready. Open them from <Link href="/account">your account</Link> or from the email.

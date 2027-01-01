@@ -65,7 +65,7 @@ The full list with evidence is in the [master checklist](MASTER_CHECKLIST.md). T
 
 **Named in the original prompt for later, and not built:** PayPal, other international gateways, subscription plans for products. A hosted version has a [foundation](docs/operate/hosted.md) and cannot collect money. Each gateway would be a plugin like the one for Stripe.
 
-**Left out, and in no list of requirements:** cash on delivery and wishlist (an order here exists only when its money is confirmed), several shipments for one order, several currencies or customer groups per store.
+**Left out, and in no list of requirements:** wishlist, several shipments for one order, several currencies or customer groups per store.
 
 ## If Campus Eats should use this engine
 

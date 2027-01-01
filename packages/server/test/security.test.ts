@@ -215,6 +215,7 @@ describe("ids of somebody else", () => {
       "PATCH reviews": { status: "approved" },
       "POST orders/notes": { body: "Stolen" },
       "PATCH orders": { status: "cancelled" },
+      "POST orders/cash": { amount: 1 },
       "POST orders/shipment": {},
       "PATCH orders/shipment": { status: "returned" },
       "POST orders/returns": { items: [{ orderItemId: order.items[0]!.id, quantity: 1 }], reason: "Stolen" },

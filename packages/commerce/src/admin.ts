@@ -339,12 +339,17 @@ export interface WebhookDelivery {
 export interface Analytics {
   range: { from: string; to: string; timezone: string };
   currency: string;
-  /** gross counts orders placed in the range, refunded counts refunds made in the range, net is the difference. */
+  /**
+   * gross counts orders placed in the range, refunded counts refunds made in the range, uncollected is cash on delivery that never came.
+   * net is gross without the other two. due is the part of it that couriers still have to collect.
+   */
   totals: {
     orders: number;
     gross: number;
     refunded: number;
+    uncollected: number;
     net: number;
+    due: number;
     averageOrderValue: number;
     discounts: number;
     tax: number;
@@ -355,7 +360,7 @@ export interface Analytics {
   /** Checkouts that were started in the range. What happens before a checkout is not measured. */
   conversion: { started: number; reachedPayment: number; completed: number; percent: number | null };
   buyers: { total: number; returning: number; returningPercent: number | null };
-  series: { date: string; orders: number; gross: number; refunded: number; net: number }[];
+  series: { date: string; orders: number; gross: number; refunded: number; uncollected: number; net: number }[];
   orderStatus: {
     status: Order["status"];
     paymentStatus: Order["paymentStatus"];
@@ -442,6 +447,14 @@ export interface BankDetails {
   instructions?: string;
   /** How long the goods stay reserved while the store waits for the money. */
   holdHours?: number;
+}
+export interface CashRules {
+  /** The most that a courier should collect for one order, in minor units. */
+  maxAmount?: number;
+  /** Only parcels to these countries. Without it, everywhere the store ships to. */
+  countries?: string[];
+  /** Unpaid orders that one email address or phone number may have at a time. 3 when left out. */
+  maxOpenOrders?: number;
 }
 export interface StoreSettings {
   name: string;
@@ -606,10 +619,16 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
         patch<AdminReview>(`${admin}/reviews/${id(reviewId)}`, body),
     },
     orders: {
-      list: (query: Paging & { status?: Order["status"]; fulfillment?: Order["fulfillmentStatus"]; search?: string } = {}) =>
-        http<Order[]>(`${admin}/orders`, { query }),
+      list: (
+        query: Paging & {
+          status?: Order["status"];
+          fulfillment?: Order["fulfillmentStatus"];
+          payment?: Order["paymentStatus"];
+          search?: string;
+        } = {},
+      ) => http<Order[]>(`${admin}/orders`, { query }),
       get: (orderId: string) => http<Order>(`${admin}/orders/${id(orderId)}`),
-      /** Status "cancelled" refunds whatever is left. The order stays "cancelling" until the refund is confirmed, then its stock is returned. */
+      /** Status "cancelled" refunds whatever was paid. A cash on delivery parcel that was refused can be cancelled once it is marked as returned. The order stays "cancelling" until the refund is confirmed, then its stock is returned. */
       update: (
         orderId: string,
         body: {
@@ -628,6 +647,9 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
       /** Gives back part or all of an order. The provider payment is used first and gift cards after it, unless you name a payment. */
       refund: (orderId: string, body: { amount: number; reason?: string; paymentId?: string }, idempotencyKey: string) =>
         post<RefundResult>(`${admin}/orders/${id(orderId)}/refunds`, body, idempotencyKey),
+      /** The cash of a cash on delivery order has arrived. `amount` must be what was due. Repeating it changes nothing. */
+      collectCash: (orderId: string, body: { amount: number; reference?: string; note?: string }) =>
+        post<Order>(`${admin}/orders/${id(orderId)}/cash`, body),
       addNote: (orderId: string, body: string) =>
         post<{ id: string; author: string; body: string; createdAt: string }>(`${admin}/orders/${id(orderId)}/notes`, { body }),
       timeline: (orderId: string) =>
@@ -749,14 +771,21 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
     settings: {
       get: () =>
         http<{
-          store: StoreSettings & { currency: string; status: string; taxInclusive: boolean; bankTransfer: BankDetails | null };
+          store: StoreSettings & {
+            currency: string;
+            status: string;
+            taxInclusive: boolean;
+            bankTransfer: BankDetails | null;
+            cashOnDelivery: CashRules | null;
+          };
           shippingZones: ShippingZone[];
           shippingMethods: ShippingMethod[];
           taxRates: Required<TaxRate>[];
           plugins: InstalledPlugin[];
           paymentProviders: string[];
         }>(`${admin}/settings`),
-      update: (body: Partial<StoreSettings>) => patch<Ok>(`${admin}/settings`, body),
+      /** Bank details are missing here on purpose: only a signed-in member of staff can change them. */
+      update: (body: Partial<StoreSettings> & { cashOnDelivery?: CashRules | null }) => patch<Ok>(`${admin}/settings`, body),
     },
     shipping: {
       /** The customer pays price plus pricePerKg for every started kilogram. Give a zone, or one country ("*" for everywhere). */

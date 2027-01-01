@@ -13,9 +13,11 @@ Without dates you get the last 30 days. Without a timezone, the store's own is u
 
 | Number | Definition |
 | --- | --- |
-| `totals.gross` | Totals of orders placed in the range, with tax and shipping. Cancelled orders are included, because they were paid |
+| `totals.gross` | Totals of orders placed in the range, with tax and shipping. Cancelled orders are included; what was refunded for them is taken off below |
 | `totals.refunded` | Refunds made in the range, even when the order is older |
-| `totals.net` | `gross` minus `refunded`. A day with refunds and no sales is negative |
+| `totals.uncollected` | [Cash on delivery](../../PAYMENTS.md#cash-on-delivery) that never came, because the parcel was refused or the order cancelled. It counts on the day of the order |
+| `totals.due` | Cash that couriers still have to bring. Part of `net`, and not yet yours |
+| `totals.net` | `gross` minus `refunded` minus `uncollected`. A day with refunds and no sales is negative |
 | `totals.averageOrderValue` | `gross` divided by the number of orders |
 | `conversion` | Checkouts started in the range, how many reached the payment, how many became orders. What happens before a checkout is not measured |
 | `buyers` | People who ordered, and how many had ordered before |

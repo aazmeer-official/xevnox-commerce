@@ -19,7 +19,7 @@ Yes. Each store has its own keys, products, customers, orders and staff. All sto
 One per store, any three-letter code that your payment provider accepts. Currencies without decimals, such as JPY, are handled. Prices in several currencies for one product are not supported.
 
 **Which payment methods work in Pakistan?**
-JazzCash, Easypaisa and bank transfer, with a merchant account of your own. See [Payments](../../PAYMENTS.md#providers).
+Cash on delivery and bank transfer work at once and need no contract. JazzCash and Easypaisa need a merchant account of your own. See [Payments](../../PAYMENTS.md#providers).
 
 **Can customers check out without an account?**
 Yes. They follow, return and download with the link in their email.

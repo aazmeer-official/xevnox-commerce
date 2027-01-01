@@ -1,5 +1,21 @@
 # Release notes
 
+## Cash on delivery, 2 January 2027
+
+Not released yet.
+
+**New**
+
+- [Cash on delivery](PAYMENTS.md#cash-on-delivery), with limits per order, country and person. Staff book the cash when it arrives, and a refused parcel goes back into stock without a refund. Off until you switch it on.
+- `deploy/offsite.sh` copies the newest backup to another place and proves that the copy is whole.
+
+**What changes for you**
+
+- Orders have `amountDue`, and `paymentStatus` can also be `pending` or `cancelled`. Both only happen after you switch cash on delivery on. A program that treats every order as paid has to look at `paymentStatus` then.
+- `analytics` has `due` and `uncollected`. The reports for sales and orders have new columns.
+
+**Update:** back up, run `xevnox migrate` (`014`), then `xevnox doctor`. Existing orders stay as they are. Take the new `deploy/backup.sh` along with it: with `BACKUP_VERIFY=1` the old one stops at the first order that is not paid yet.
+
 ## The ecosystem, 1 January 2027
 
 Not released yet either.

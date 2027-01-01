@@ -256,7 +256,10 @@ function orderPage(o, calls) {
       o.requiresShipping && line(o.shippingLabel ?? "Delivery", o.shipping),
       o.taxLines.map((t) => line(t.name, t.amount)),
       line("Together", o.total, "sum"),
-      o.payments.map((p) => line(p.giftCardHint ? `Voucher ${p.giftCardHint}` : paymentName(p.provider).split(":")[0], p.amount)),
+      o.payments
+        .filter((p) => p.status === "succeeded")
+        .map((p) => line(p.giftCardHint ? `Voucher ${p.giftCardHint}` : paymentName(p.provider).split(":")[0], p.amount)),
+      o.amountDue > 0 && line("To pay in cash at your door", o.amountDue),
       o.refunded > 0 && line("Given back", o.refunded),
       o.refundPending > 0 && line("On its way back to you", o.refundPending),
     ),

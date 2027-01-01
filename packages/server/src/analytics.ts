@@ -39,11 +39,13 @@ export const ORDER_REFUNDS = "refunds r JOIN payments p ON p.id=r.payment_id JOI
 
 /**
  * Definitions, used everywhere:
- *   gross    = totals of orders placed in the range, including tax and shipping. Orders only exist once paid, one per checkout,
+ *   gross    = totals of orders placed in the range, including tax and shipping. One order per checkout,
  *              so repeated payment events cannot be counted twice. Cancelled orders stay in gross; their refund cancels them out.
  *              An order paid with a gift card counts in full. Selling a gift card is an order too, and so counts when it is sold.
  *   refunded = refunds and lost disputes on orders that were booked in the range, whenever the order itself was placed.
- *   net      = gross - refunded.
+ *   uncollected = cash on delivery that never came, because the parcel was refused or the order cancelled. Booked on the day of the order.
+ *   due      = cash on delivery that is still to come. It is part of net, and shown on its own, because nobody has it yet.
+ *   net      = gross - refunded - uncollected.
  *   conversion = checkouts started in the range that became an order. What happens before a checkout is not measured.
  * Days are calendar days in the requested timezone (default: the store's own). Both ends of the range are included.
  */
@@ -55,7 +57,7 @@ export async function analytics(q: Q, storeId: string, f: z.infer<typeof analyti
   const sales = await one(
     q,
     `SELECT count(*)::int AS orders, COALESCE(sum(total),0)::bigint AS gross, COALESCE(sum(discount),0)::bigint AS discounts, COALESCE(sum(tax),0)::bigint AS tax,
-    COALESCE(sum(shipping),0)::bigint AS shipping, count(*) FILTER (WHERE status='cancelled')::int AS cancelled FROM orders WHERE store_id=$1 AND ${within("created_at")}`,
+    COALESCE(sum(shipping),0)::bigint AS shipping, COALESCE(sum(amount_due),0)::bigint AS due, COALESCE(sum(uncollected),0)::bigint AS uncollected, count(*) FILTER (WHERE status='cancelled')::int AS cancelled FROM orders WHERE store_id=$1 AND ${within("created_at")}`,
     p,
   );
   const refundRow = await one(
@@ -66,9 +68,9 @@ export async function analytics(q: Q, storeId: string, f: z.infer<typeof analyti
   );
   const series = await many(
     q,
-    `SELECT to_char(d,'YYYY-MM-DD') AS date, COALESCE(o.orders,0)::int AS orders, COALESCE(o.gross,0)::bigint AS gross, COALESCE(r.amount,0)::bigint AS refunded
+    `SELECT to_char(d,'YYYY-MM-DD') AS date, COALESCE(o.orders,0)::int AS orders, COALESCE(o.gross,0)::bigint AS gross, COALESCE(r.amount,0)::bigint AS refunded, COALESCE(o.uncollected,0)::bigint AS uncollected
     FROM generate_series($2::date::timestamp, $3::date::timestamp, interval '1 day') d
-    LEFT JOIN (SELECT (created_at AT TIME ZONE $4)::date AS day, count(*) AS orders, sum(total) AS gross FROM orders WHERE store_id=$1 AND ${within("created_at")} GROUP BY 1) o ON o.day=d::date
+    LEFT JOIN (SELECT (created_at AT TIME ZONE $4)::date AS day, count(*) AS orders, sum(total) AS gross, sum(uncollected) AS uncollected FROM orders WHERE store_id=$1 AND ${within("created_at")} GROUP BY 1) o ON o.day=d::date
     LEFT JOIN (SELECT (created_at AT TIME ZONE $4)::date AS day, sum(amount) AS amount FROM (${refunds}) x WHERE status='succeeded' GROUP BY 1) r ON r.day=d::date ORDER BY d`,
     p,
   );
@@ -140,7 +142,9 @@ export async function analytics(q: Q, storeId: string, f: z.infer<typeof analyti
       orders: sales.orders,
       gross: sales.gross,
       refunded: refundRow.amount,
-      net: sales.gross - refundRow.amount,
+      uncollected: sales.uncollected,
+      net: sales.gross - refundRow.amount - sales.uncollected,
+      due: sales.due,
       averageOrderValue: sales.orders ? Math.round(sales.gross / sales.orders) : 0,
       discounts: sales.discounts,
       tax: sales.tax,
@@ -150,7 +154,7 @@ export async function analytics(q: Q, storeId: string, f: z.infer<typeof analyti
     },
     conversion: { ...funnel, percent: rate(funnel.completed, funnel.started) },
     buyers: { total: buyers.buyers, returning: buyers.returning, returningPercent: rate(buyers.returning, buyers.buyers) },
-    series: series.map((s) => ({ ...s, net: s.gross - s.refunded })),
+    series: series.map((s) => ({ ...s, net: s.gross - s.refunded - s.uncollected })),
     orderStatus: statuses,
     bestSellers: products,
     categories,

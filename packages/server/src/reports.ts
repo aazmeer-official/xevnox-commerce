@@ -42,11 +42,12 @@ const REPORTS = {
       money("tax", "Tax"),
       money("gross", "Gross"),
       money("refunded", "Refunded"),
+      money("uncollected", "Cash that never came"),
       money("net", "Net"),
     ],
     sql: `SELECT to_char(d,'YYYY-MM-DD') AS date, COALESCE(o.orders,0)::int AS orders, COALESCE(o.goods,0)::bigint AS goods, COALESCE(o.discount,0)::bigint AS discount, COALESCE(o.shipping,0)::bigint AS shipping, COALESCE(o.tax,0)::bigint AS tax,
-        COALESCE(o.gross,0)::bigint AS gross, COALESCE(r.amount,0)::bigint AS refunded, (COALESCE(o.gross,0) - COALESCE(r.amount,0))::bigint AS net FROM generate_series($2::date::timestamp, $3::date::timestamp, interval '1 day') d
-      LEFT JOIN (SELECT (created_at AT TIME ZONE $4)::date AS day, count(*) AS orders, sum(subtotal) AS goods, sum(discount) AS discount, sum(shipping) AS shipping, sum(tax) AS tax, sum(total) AS gross FROM orders WHERE store_id=$1 AND ${range("created_at")} GROUP BY 1) o ON o.day=d::date
+        COALESCE(o.gross,0)::bigint AS gross, COALESCE(r.amount,0)::bigint AS refunded, COALESCE(o.uncollected,0)::bigint AS uncollected, (COALESCE(o.gross,0) - COALESCE(r.amount,0) - COALESCE(o.uncollected,0))::bigint AS net FROM generate_series($2::date::timestamp, $3::date::timestamp, interval '1 day') d
+      LEFT JOIN (SELECT (created_at AT TIME ZONE $4)::date AS day, count(*) AS orders, sum(subtotal) AS goods, sum(discount) AS discount, sum(shipping) AS shipping, sum(tax) AS tax, sum(total) AS gross, sum(uncollected) AS uncollected FROM orders WHERE store_id=$1 AND ${range("created_at")} GROUP BY 1) o ON o.day=d::date
       LEFT JOIN (SELECT (r.created_at AT TIME ZONE $4)::date AS day, sum(r.amount) AS amount FROM ${ORDER_REFUNDS} WHERE r.store_id=$1 AND r.status='succeeded' AND ${range("r.created_at")} GROUP BY 1) r ON r.day=d::date ORDER BY d`,
   },
   orders: {
@@ -67,10 +68,12 @@ const REPORTS = {
       money("shipping", "Shipping"),
       money("tax", "Tax"),
       money("total", "Total"),
+      money("due", "Cash still due"),
+      money("uncollected", "Cash that never came"),
       money("refunded", "Refunded"),
     ],
     sql: `SELECT o.number, to_char(o.created_at AT TIME ZONE $4,'YYYY-MM-DD HH24:MI') AS placed, o.email, o.status, o.payment_status AS payment, o.fulfillment_status AS fulfilment, (SELECT string_agg(DISTINCT p.provider, ' + ') FROM payments p WHERE p.order_id=o.id) AS methods,
-        COALESCE(o.shipping_address->>'country', o.billing_address->>'country') AS country, o.subtotal, o.discount, o.shipping, o.tax, o.total, (SELECT COALESCE(sum(r.amount),0)::bigint FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE p.order_id=o.id AND r.status='succeeded') AS refunded
+        COALESCE(o.shipping_address->>'country', o.billing_address->>'country') AS country, o.subtotal, o.discount, o.shipping, o.tax, o.total, o.amount_due AS due, o.uncollected, (SELECT COALESCE(sum(r.amount),0)::bigint FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE p.order_id=o.id AND r.status='succeeded') AS refunded
       FROM orders o WHERE o.store_id=$1 AND ${range("o.created_at")} ORDER BY o.number`,
   },
   "product-sales": {
@@ -125,7 +128,7 @@ const REPORTS = {
       text("first", "First order"),
       text("last", "Last order"),
     ],
-    sql: `SELECT o.email, CASE WHEN bool_or(o.customer_id IS NOT NULL) THEN 'yes' ELSE 'no' END AS account, count(*)::int AS orders, sum(o.total)::bigint AS spent, sum(r.n)::bigint AS refunded, (sum(o.total) - sum(r.n))::bigint AS net,
+    sql: `SELECT o.email, CASE WHEN bool_or(o.customer_id IS NOT NULL) THEN 'yes' ELSE 'no' END AS account, count(*)::int AS orders, sum(o.total - o.amount_due - o.uncollected)::bigint AS spent, sum(r.n)::bigint AS refunded, (sum(o.total - o.amount_due - o.uncollected) - sum(r.n))::bigint AS net,
         to_char(min(o.created_at) AT TIME ZONE $4,'YYYY-MM-DD') AS first, to_char(max(o.created_at) AT TIME ZONE $4,'YYYY-MM-DD') AS last
       FROM orders o CROSS JOIN LATERAL (SELECT COALESCE(sum(r.amount),0) AS n FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE p.order_id=o.id AND r.status='succeeded') r WHERE o.store_id=$1 AND ${range("o.created_at")} GROUP BY o.email ORDER BY net DESC, o.email`,
   },

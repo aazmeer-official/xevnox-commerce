@@ -57,7 +57,12 @@ const templates = {
   order_confirmed: (d: any): Content => ({
     subject: `Order #${d.number} confirmed`,
     lines: [
-      `We received your payment of ${money(d.total, d.currency)}.`,
+      ...(d.due
+        ? [
+            d.due < d.total && `We received ${money(d.total - d.due, d.currency)}.`,
+            `Please have ${money(d.due, d.currency)} ready in cash when your parcel arrives.`,
+          ]
+        : [`We received your payment of ${money(d.total, d.currency)}.`]),
       ...(d.items ?? []),
       ...(d.downloads ?? []).map((f: any) => `Download ${f.filename}: ${f.url}`),
     ],
@@ -83,6 +88,7 @@ const templates = {
     subject: `Order #${d.number} has shipped`,
     lines: [
       "Your order is on the way.",
+      d.due && `Please have ${money(d.due, d.currency)} ready in cash for the courier.`,
       d.carrier && `Carrier: ${d.carrier}`,
       d.tracking && `Tracking number: ${d.tracking}`,
       d.trackingUrl,
@@ -96,7 +102,9 @@ const templates = {
   }),
   order_cancelled: (d: any): Content => ({
     subject: `Order #${d.number} was cancelled`,
-    lines: ["Anything you paid is returned to you. We confirm each refund separately."],
+    lines: [
+      d.nothingPaid ? "You have not paid anything for it." : "Anything you paid is returned to you. We confirm each refund separately.",
+    ],
   }),
   refund: (d: any): Content => ({
     subject: "Your refund was processed",

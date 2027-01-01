@@ -133,7 +133,12 @@ async function cart(): Promise<Content> {
 // ---- Checkout: where to, then shipping, total and payment. The server works out every amount. ----
 const COUNTRIES = ["__COUNTRY__", "US", "GB", "DE", "PK", "AE", "IN", "CA", "AU"].filter((c, i, all) => all.indexOf(c) === i);
 const countryName = (code: string) => new Intl.DisplayNames("en", { type: "region" }).of(code) ?? code;
-const METHODS: Record<string, string> = { mock: "Simulated payment, for trying out", stripe: "Card", bank_transfer: "Bank transfer" };
+const METHODS: Record<string, string> = {
+  mock: "Simulated payment, for trying out",
+  stripe: "Card",
+  bank_transfer: "Bank transfer",
+  cash_on_delivery: "Cash on delivery",
+};
 const methodFields = () =>
   h(
     "fieldset",
@@ -254,10 +259,10 @@ async function order(): Promise<Content> {
     return [h("h1", {}, `This checkout is ${c.status}`), h("p", {}, "Nothing was ordered. ", link("/cart", "Back to the cart"))];
   return [
     h("h1", {}, `Order ${c.order.number} is confirmed`),
-    h("p", {}, `We have sent a receipt to ${c.email}.`),
+    h("p", {}, `We have sent ${c.order.amountDue ? "the details" : "a receipt"} to ${c.email}.`),
     sums(
       c.lines.map((l) => [`${l.quantity} x ${l.title}`, money(l.unitPrice * l.quantity)]),
-      ["Paid with shipping and tax", money(c.total)],
+      c.order.amountDue ? ["To pay in cash on delivery", money(c.order.amountDue)] : ["Paid with shipping and tax", money(c.total)],
     ),
   ];
 }
@@ -374,6 +379,7 @@ const sheet = (o: TrackedOrder): Content => [
     o.items.map((i) => [`${i.quantity} x ${i.title}`, money(i.unitPrice * i.quantity)]),
     ["Total with shipping and tax", money(o.total)],
   ),
+  o.amountDue > 0 && h("p", {}, `${money(o.amountDue)} to pay in cash on delivery.`),
 ];
 /** Both are opened from an email. They wait for a click, because some mail programs open every link by themselves. */
 const resetPassword = (token: string): Content => [

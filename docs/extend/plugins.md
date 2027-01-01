@@ -127,7 +127,7 @@ export const provider: PaymentProvider = {
 };
 ```
 
-Register it with `context.addPaymentProvider(provider)`. Whatever it says, the server compares amount, currency and reference before it makes an order. The names `mock`, `free`, `gift_card` and `bank_transfer` are taken. The three providers in `packages/` are good examples.
+Register it with `context.addPaymentProvider(provider)`. Whatever it says, the server compares amount, currency and reference before it makes an order. The names `mock`, `free`, `gift_card`, `bank_transfer` and `cash_on_delivery` are taken. The three providers in `packages/` are good examples.
 
 ### Tax, search, email and storage
 

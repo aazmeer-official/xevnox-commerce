@@ -10,6 +10,7 @@ What could go wrong with money, what stops it, and which test shows that it does
 | The page after the payment | No. It only makes the server look |
 | A webhook with a valid signature | Only as a reason to look. Amount, currency and reference in it must match, and then the provider is asked again |
 | The provider's answer to our own question | Yes, if amount, currency and our payment id match our record |
+| A member of staff who has the cash of a delivery | Yes, with the exact amount, once. Until then the order exists and says `pending` |
 | A member of staff who confirms a bank transfer | Yes, with the exact amount and a bank reference that was never used before. It is written to the activity log |
 
 ## Attacks and accidents
@@ -77,6 +78,7 @@ Card numbers are typed into the provider's form or page. They never reach this s
 
 - **No payment was ever made with a real account** of Stripe, JazzCash or Easypaisa. Endpoint addresses and some answers of the two Pakistani gateways come from open source integrations and not from an official page, see their package pages.
 - JazzCash's card page needs the merchant password as a hidden form field. That is JazzCash's design. The wallet does not have this weakness and is the default.
+- Cash on delivery trusts the customer until the parcel is accepted. The limits per order and per person make abuse smaller, not impossible. Booking the cash is only as reliable as the person who does it, like a bank transfer.
 - A bank transfer is only as reliable as the person who confirms it. Give `payments:write` to few people.
 - Providers are trusted to tell the truth about their own payments.
 - The payment code was reviewed by its author, with tests and deliberate sabotage, and by nobody else. Let somebody independent look at it before large sums depend on it.

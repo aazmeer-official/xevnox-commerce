@@ -20,7 +20,7 @@ export function adminSettingsRoutes({ app, pool, payments, plugins, allowPrivate
     const store = await one(
       pool,
       `SELECT name, currency, timezone, status, tax_inclusive AS "taxInclusive", storefront_url AS "storefrontUrl", low_stock_threshold AS "lowStockThreshold", low_stock_alerts AS "lowStockAlerts", alert_email AS "alertEmail",
-      payment_return_url AS "paymentReturnUrl", invoice_details AS "invoiceDetails", return_window_days AS "returnWindowDays", reviews_need_approval AS "reviewsNeedApproval", gift_card_valid_days AS "giftCardValidDays", bank_transfer AS "bankTransfer" FROM stores WHERE id=$1`,
+      payment_return_url AS "paymentReturnUrl", invoice_details AS "invoiceDetails", return_window_days AS "returnWindowDays", reviews_need_approval AS "reviewsNeedApproval", gift_card_valid_days AS "giftCardValidDays", bank_transfer AS "bankTransfer", cash_on_delivery AS "cashOnDelivery" FROM stores WHERE id=$1`,
       [s],
     );
     const shippingZones = await many(
@@ -48,6 +48,17 @@ export function adminSettingsRoutes({ app, pool, payments, plugins, allowPrivate
       paymentProviders: (await payments.offered(s)).map((p) => p.name),
     };
   });
+  const cash = z
+    .object({
+      maxAmount: z.number().int().positive().optional(),
+      countries: z
+        .array(z.string().regex(/^[A-Z]{2}$/))
+        .min(1)
+        .max(250)
+        .optional(),
+      maxOpenOrders: z.number().int().min(1).max(1000).default(3),
+    })
+    .strict();
   const bank = z
     .object({
       bankName: z.string().trim().min(2).max(100),
@@ -74,12 +85,14 @@ export function adminSettingsRoutes({ app, pool, payments, plugins, allowPrivate
         reviewsNeedApproval: z.boolean(),
         giftCardValidDays: z.number().int().min(30).max(3650).nullable(),
         bankTransfer: bank.nullable(),
+        cashOnDelivery: cash.nullable(),
       })
       .partial()
       .strict()
       .parse(req.body);
     // These decide where money, customers and warnings go.
-    if (["storefrontUrl", "alertEmail", "paymentReturnUrl", "bankTransfer"].some((f) => f in b)) staff.assertConfirmed(who);
+    if (["storefrontUrl", "alertEmail", "paymentReturnUrl", "bankTransfer", "cashOnDelivery"].some((f) => f in b))
+      staff.assertConfirmed(who);
     // Whoever changes the account number receives the customers' money, so a server key is not enough and the store is told.
     if (b.bankTransfer !== undefined && !person) fail("FORBIDDEN", "Bank details can only be changed by a signed-in member of staff");
     // Password reset links point to this address. A leaked server key must not be able to redirect them.
@@ -100,6 +113,7 @@ export function adminSettingsRoutes({ app, pool, payments, plugins, allowPrivate
       reviewsNeedApproval: "reviews_need_approval",
       giftCardValidDays: "gift_card_valid_days",
       bankTransfer: "bank_transfer",
+      cashOnDelivery: "cash_on_delivery",
     };
     const fields = Object.keys(b) as (keyof typeof b)[];
     await tx(pool, async (c) => {

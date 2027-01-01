@@ -14,6 +14,8 @@ import * as returns from "./returns.js";
 import { page, param, type RouteContext, sendHtml } from "./routes.js";
 
 export function adminOrderRoutes({ app, pool, payments, reconciliation }: RouteContext, authorize: Authorize) {
+  const note = z.string().trim().max(1000).optional();
+
   // ---- Orders and shipments ----
   app.get("/v1/admin/orders", async (req) => {
     const { s } = await authorize(req, "orders:read");
@@ -21,7 +23,12 @@ export function adminOrderRoutes({ app, pool, payments, reconciliation }: RouteC
       pool,
       s,
       page
-        .extend({ status: z.string().optional(), fulfillment: z.string().optional(), search: z.string().max(200).optional() })
+        .extend({
+          status: z.string().optional(),
+          fulfillment: z.string().optional(),
+          payment: z.string().optional(),
+          search: z.string().max(200).optional(),
+        })
         .parse(req.query),
     );
   });
@@ -69,6 +76,18 @@ export function adminOrderRoutes({ app, pool, payments, reconciliation }: RouteC
     if (b.fulfillmentStatus === "shipped") return orders.createShipment(pool, s, id, { trackingNumber: b.trackingNumber }, actor);
     return orders.updateShipment(pool, s, id, { status: "delivered", trackingNumber: b.trackingNumber }, actor);
   });
+  app.post("/v1/admin/orders/:id/cash", async (req) => {
+    const { s, actor } = await authorize(req, "payments:write");
+    return payments.collectCash(
+      s,
+      param(req, "id"),
+      z
+        .object({ amount: z.number().int().positive(), reference: z.string().trim().min(1).max(100).optional(), note })
+        .strict()
+        .parse(req.body),
+      actor,
+    );
+  });
   app.post("/v1/admin/orders/:id/shipment", async (req) => {
     const { s, actor } = await authorize(req, "orders:fulfil");
     return orders.createShipment(pool, s, param(req, "id"), orders.shipmentInput.parse(req.body ?? {}), actor);
@@ -79,7 +98,6 @@ export function adminOrderRoutes({ app, pool, payments, reconciliation }: RouteC
   });
 
   // ---- Returns ----
-  const note = z.string().trim().max(1000).optional();
   app.get("/v1/admin/returns", async (req) => {
     const { s } = await authorize(req, "orders:read");
     return returns.listReturns(pool, s, page.extend({ status: z.string().optional(), orderId: z.string().optional() }).parse(req.query));

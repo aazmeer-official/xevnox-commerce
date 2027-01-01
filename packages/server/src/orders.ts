@@ -14,7 +14,7 @@ import { assertTransition, checkoutTransitions, fulfillmentTransitions, orderTra
 const REFUNDED = (kind: string) =>
   `(SELECT COALESCE(sum(r.amount),0)::bigint FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE p.store_id=o.store_id AND p.order_id=o.id AND r.status='${kind}')`;
 const SELECT = `SELECT o.id, o.number, o.email, o.currency, o.subtotal, o.discount, o.discount_label AS "discountLabel", o.discounts, o.shipping, o.shipping_label AS "shippingLabel", o.tax, o.tax_lines AS "taxLines", o.total, o.status,
-  o.payment_status AS "paymentStatus", o.fulfillment_status AS "fulfillmentStatus", o.requires_shipping AS "requiresShipping", s.tracking_number AS "trackingNumber", o.note, o.metadata,
+  o.payment_status AS "paymentStatus", o.amount_due AS "amountDue", o.fulfillment_status AS "fulfillmentStatus", o.requires_shipping AS "requiresShipping", s.tracking_number AS "trackingNumber", o.note, o.metadata,
   o.customer_id AS "customerId", NULLIF(o.shipping_address,'{}') AS "shippingAddress", CASE WHEN o.billing_address ? 'name' THEN o.billing_address END AS "billingAddress", o.created_at AS "createdAt",
   ${REFUNDED("succeeded")} AS refunded, ${REFUNDED("pending")} AS "refundPending",
   CASE WHEN s.id IS NOT NULL THEN json_build_object('id',s.id,'status',s.status,'carrier',s.carrier,'trackingNumber',s.tracking_number,'trackingUrl',s.tracking_url,'createdAt',s.created_at,'updatedAt',s.updated_at) END AS shipment,
@@ -29,6 +29,7 @@ export interface OrderFilter {
   customerId?: string | null;
   status?: string;
   fulfillment?: string;
+  payment?: string;
   search?: string;
   limit: number;
   offset: number;
@@ -39,6 +40,7 @@ export async function listOrders(q: Q, storeId: string, f: OrderFilter) {
   if (f.customerId) where += ` AND o.customer_id=$${params.push(f.customerId)}`;
   if (f.status) where += ` AND o.status=$${params.push(f.status)}`;
   if (f.fulfillment) where += ` AND o.fulfillment_status=$${params.push(f.fulfillment)}`;
+  if (f.payment) where += ` AND o.payment_status=$${params.push(f.payment)}`;
   const search = f.search?.trim();
   if (search) {
     const number = Number(search.match(/^#?(\d{1,15})$/)?.[1] ?? -1);
@@ -70,8 +72,9 @@ export async function lockOrder(q: Q, storeId: string, id: string) {
 /**
  * Turns a paid checkout into an order. Everything happens in the caller's transaction: stock leaves the shelf, gift cards are
  * charged, and emails and events are queued, or none of it happens. orders.checkout_id is unique, so there is never a second order.
+ * `due` is what the customer pays in cash on delivery. Such an order is not paid yet, and nothing here says that it is.
  */
-export async function placeOrder(c: pg.PoolClient, co: any, paymentId: string | null, publicUrl?: string): Promise<string> {
+export async function placeOrder(c: pg.PoolClient, co: any, paymentId: string | null, publicUrl?: string, due = 0): Promise<string> {
   assertTransition(checkoutTransitions, co.status, "completed");
   const storeId = co.store_id as string;
   const orderId = newId("ord");
@@ -89,8 +92,8 @@ export async function placeOrder(c: pg.PoolClient, co: any, paymentId: string | 
   for (const l of byVariant(goods)) places.set(l.id, await takeReserved(c, storeId, l, orderId));
 
   await c.query(
-    `INSERT INTO orders (id,store_id,number,checkout_id,customer_id,email,shipping_address,billing_address,currency,subtotal,discount,shipping,tax,total,discount_label,shipping_label,discounts,tax_lines,note,metadata,requires_shipping,fulfillment_status)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+    `INSERT INTO orders (id,store_id,number,checkout_id,customer_id,email,shipping_address,billing_address,currency,subtotal,discount,shipping,tax,total,discount_label,shipping_label,discounts,tax_lines,note,metadata,requires_shipping,fulfillment_status,amount_due,payment_status)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
     [
       orderId,
       storeId,
@@ -114,6 +117,8 @@ export async function placeOrder(c: pg.PoolClient, co: any, paymentId: string | 
       co.metadata,
       goods.length > 0,
       goods.length ? "unfulfilled" : "delivered",
+      due,
+      due ? "pending" : "paid",
     ],
   );
   for (const l of lines) {
@@ -182,6 +187,7 @@ export async function placeOrder(c: pg.PoolClient, co: any, paymentId: string | 
       items: lines.map((l) => `${l.quantity} x ${l.title}`),
       downloads,
       token,
+      due,
     },
     `order:${orderId}`,
   );
@@ -189,7 +195,7 @@ export async function placeOrder(c: pg.PoolClient, co: any, paymentId: string | 
   await emitAll(c, storeId, [
     { type: "checkout.completed", data: { checkoutId: co.id, orderId }, dedupeKey: `checkout.completed:${co.id}` },
     { type: "order.created", data: { order }, dedupeKey: `order.created:${orderId}` },
-    { type: "order.paid", data: { order }, dedupeKey: `order.paid:${orderId}` },
+    ...(due ? [] : [{ type: "order.paid" as const, data: { order }, dedupeKey: `order.paid:${orderId}` }]),
   ]);
   return orderId;
 }
@@ -294,6 +300,8 @@ export async function createShipment(pool: Pool, storeId: string, orderId: strin
         carrier: input.carrier,
         tracking: input.trackingNumber,
         trackingUrl: input.trackingUrl,
+        due: o.amount_due,
+        currency: o.currency,
         token: await orderLink(c, storeId, orderId),
       },
       `shipped:${orderId}`,
@@ -346,6 +354,18 @@ export async function markProcessing(pool: Pool, storeId: string, orderId: strin
   });
 }
 
+/** What an order's payment status must be. Also one of the integrity checks, so both always mean the same. `o` is the order, `n` what was refunded. */
+export const PAYMENT_STATUS = `CASE WHEN o.amount_due > 0 THEN 'pending' WHEN n = 0 THEN CASE WHEN o.uncollected > 0 THEN 'cancelled' ELSE 'paid' END
+  WHEN n >= o.total - o.uncollected THEN 'refunded' ELSE 'partially_refunded' END`;
+/** The order's payment status always follows from the cash still due and the refunds that really went through. */
+export async function updatePaymentStatus(c: Q, orderId: string) {
+  await c.query(
+    `UPDATE orders o SET payment_status = ${PAYMENT_STATUS}
+    FROM (SELECT COALESCE(sum(r.amount),0) AS n FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE p.order_id=$1 AND r.status='succeeded') r WHERE o.id=$1`,
+    [orderId],
+  );
+}
+
 // ---- Cancelling ----
 /**
  * Finishes an order that is being cancelled, once every refund has a final result. Called after each refund and by the worker,
@@ -363,7 +383,7 @@ export async function finishCancel(
     if (o.status !== "cancelling") return "reverted";
     const money = (await one(
       c,
-      `SELECT (SELECT COALESCE(sum(amount),0)::bigint FROM payments WHERE store_id=$1 AND order_id=$2) AS paid,
+      `SELECT (SELECT COALESCE(sum(amount),0)::bigint FROM payments WHERE store_id=$1 AND order_id=$2 AND status='succeeded') AS paid,
       COALESCE(sum(r.amount) FILTER (WHERE r.status='succeeded'),0)::bigint AS returned, COALESCE(sum(r.amount) FILTER (WHERE r.status='pending'),0)::bigint AS pending
       FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE p.store_id=$1 AND p.order_id=$2`,
       [storeId, orderId],
@@ -385,8 +405,21 @@ export async function finishCancel(
     );
     for (const s of stock) await putBack(c, storeId, s.variantId, [s], "cancel", orderId);
     await settleOrderCards(c, storeId, orderId, "cancelled", actor);
-    await c.query("UPDATE orders SET status='cancelled', cancel_from=NULL WHERE id=$1", [orderId]);
-    await enqueue(c, storeId, o.email, "order_cancelled", { number: o.number }, `cancelled:${orderId}`);
+    // Cash that was never handed over is not a refund. It is written down as what did not come.
+    await c.query("UPDATE payments SET status='cancelled', updated_at=now() WHERE store_id=$1 AND order_id=$2 AND status='pending'", [
+      storeId,
+      orderId,
+    ]);
+    await c.query("UPDATE orders SET status='cancelled', cancel_from=NULL, uncollected=amount_due, amount_due=0 WHERE id=$1", [orderId]);
+    await updatePaymentStatus(c, orderId);
+    await enqueue(
+      c,
+      storeId,
+      o.email,
+      "order_cancelled",
+      { number: o.number, nothingPaid: money.paid === 0 && o.total > 0 },
+      `cancelled:${orderId}`,
+    );
     await audit(c, storeId, actor, "order.cancelled", orderId);
     await emit(c, storeId, "order.cancelled", { order: await getOrder(c, storeId, orderId, null) }, `order.cancelled:${orderId}`);
     return "cancelled";

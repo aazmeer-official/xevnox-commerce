@@ -103,7 +103,7 @@ export async function erase(pool: Pool, storeId: string, customerId: string, act
     if (
       await one(
         c,
-        "SELECT 1 FROM orders WHERE store_id=$1 AND customer_id=$2 AND status<>'cancelled' AND fulfillment_status='unfulfilled'",
+        "SELECT 1 FROM orders WHERE store_id=$1 AND customer_id=$2 AND status<>'cancelled' AND (fulfillment_status='unfulfilled' OR amount_due > 0)",
         mine,
       )
     )
@@ -242,7 +242,7 @@ export async function getCustomer(q: Q, storeId: string, id: string) {
     q,
     `SELECT c.id, c.email, c.name, c.email_verified_at IS NOT NULL AS "emailVerified", c.disabled_at IS NOT NULL AS disabled, c.tax_exempt AS "taxExempt", c.metadata, c.created_at AS "createdAt",
       (SELECT count(*)::int FROM orders o WHERE o.store_id=c.store_id AND o.customer_id=c.id) AS orders,
-      (SELECT COALESCE(sum(o.total),0)::bigint FROM orders o WHERE o.store_id=c.store_id AND o.customer_id=c.id) - (SELECT COALESCE(sum(r.amount),0)::bigint FROM refunds r JOIN payments p ON p.id=r.payment_id JOIN orders o ON o.id=p.order_id
+      (SELECT COALESCE(sum(o.total - o.amount_due - o.uncollected),0)::bigint FROM orders o WHERE o.store_id=c.store_id AND o.customer_id=c.id) - (SELECT COALESCE(sum(r.amount),0)::bigint FROM refunds r JOIN payments p ON p.id=r.payment_id JOIN orders o ON o.id=p.order_id
         WHERE o.store_id=c.store_id AND o.customer_id=c.id AND r.status='succeeded') AS "totalSpent" FROM customers c WHERE c.store_id=$1 AND c.id=$2`,
     [storeId, id],
   );

@@ -137,6 +137,7 @@ function OrderSheet({ order, isLoading, message }: { order: TrackedOrder | undef
           </tr>
         </tbody>
       </table>
+      {order.amountDue > 0 && <p>{money(order.amountDue)} to pay in cash on delivery.</p>}
     </>
   );
 }

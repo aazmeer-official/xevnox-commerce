@@ -155,7 +155,7 @@ export const guarded = (provider: PaymentProvider): PaymentProvider =>
     },
   });
 /** Used by the engine itself, so no plugin may claim them. */
-export const RESERVED_PROVIDERS = ["mock", "free", "gift_card", "bank_transfer"];
+export const RESERVED_PROVIDERS = ["mock", "free", "gift_card", "bank_transfer", "cash_on_delivery"];
 
 const shortHash = (value: string, length: number) => {
   // Without 0, 1, I and O, because people type these references by hand.
@@ -284,6 +284,46 @@ export class BankTransferProvider implements PaymentProvider {
   }
   async cancelIntent(ref: string): Promise<IntentStatus> {
     await this.pool.query("UPDATE manual_transfers SET status='cancelled' WHERE ref=$1 AND status='pending'", [ref]);
+    return (await this.retrieveIntent(ref)).status;
+  }
+}
+
+/** Stored in stores.cash_on_delivery. */
+export interface CashRules {
+  /** The most that a courier should collect for one order, in minor units. */
+  maxAmount?: number;
+  /** Only parcels to these countries. Undefined means everywhere the store ships to. */
+  countries?: string[];
+  /** How many unpaid orders one email address or phone number may have at a time. */
+  maxOpenOrders: number;
+}
+/** +92 300 1234567 and 0300-1234567 are the same phone. */
+const PHONE = "^[+]?[0-9][0-9 \\(\\)\\-]{6,24}$";
+export const isPhone = (value: string | undefined): value is string => !!value && new RegExp(PHONE).test(value.trim());
+
+/**
+ * The customer pays when the parcel arrives. This is the only method where the order comes before the money, so it never goes through
+ * the usual way from "paid" to "ordered": Payments.start places the order, and Payments.collectCash books the money that staff received.
+ * Without a refund function, because cash goes back by hand: staff send it and confirm that in the dashboard.
+ */
+export class CashOnDeliveryProvider implements PaymentProvider {
+  readonly name = "cash_on_delivery";
+  readonly fields = [{ name: "phone", label: "Phone number for the courier", pattern: PHONE.slice(1, -1) }];
+  constructor(private pool: Pool) {}
+  reference(idempotencyKey: string) {
+    return `COD-${shortHash(idempotencyKey, 10)}`;
+  }
+  async createIntent(i: CreateIntentInput): Promise<Intent> {
+    return this.retrieveIntent(this.reference(i.idempotencyKey));
+  }
+  /** Our own record is the only one there is. */
+  async retrieveIntent(ref: string): Promise<Intent> {
+    const row =
+      (await one(this.pool, "SELECT status, amount, currency FROM payments WHERE provider=$1 AND provider_ref=$2", [this.name, ref])) ??
+      fail("PAYMENT_FAILED", "Unknown cash payment");
+    return { ref, clientSecret: "", status: row.status, amount: row.amount, currency: row.currency };
+  }
+  async cancelIntent(ref: string): Promise<IntentStatus> {
     return (await this.retrieveIntent(ref)).status;
   }
 }

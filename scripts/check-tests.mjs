@@ -361,6 +361,19 @@ const CHANGES = [
     "(r) => r",
     ["features"],
   ],
+  ["cash on delivery counts as paid at once", "orders.js", 'due ? "pending" : "paid"', '"paid"', ["cash"]],
+  ["any amount of cash settles an order", "payments.js", "if (pay.amount !== input.amount)", "if (false)", ["cash"]],
+  ["one person can order without end for cash", "payments.js", "if (n >= rules.maxOpenOrders)", "if (false)", ["cash"]],
+  [
+    "orders for cash that arrive together are not counted one after the other",
+    "payments.js",
+    'await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 14))"',
+    'await c.query("SELECT length($1)"',
+    ["cash"],
+  ],
+  ["a parcel can be cancelled while the courier still collects its cash", "payments.js", "if (!back)", "if (false)", ["cash"]],
+  ["files are sold for cash on delivery", "payments.js", "if (physical(lines).length !== lines.length)", "if (false)", ["cash"]],
+  ["unpaid cash is given back when an order is cancelled", "orders.js", " AND status='succeeded') AS paid", ") AS paid", ["cash"]],
 ];
 
 const only = process.argv.slice(2);

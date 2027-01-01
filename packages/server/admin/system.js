@@ -48,6 +48,7 @@ const settings = {
     const s = await api("/settings");
     const t = s.store;
     const bank = t.bankTransfer;
+    const cash = t.cashOnDelivery;
     const save = async (body) => {
       await api("/settings", "PATCH", body);
       await loadMe();
@@ -131,6 +132,49 @@ const settings = {
               ask("Payments that are already on their way can still be confirmed. Stop?", () => save({ bankTransfer: null })),
               "danger",
               "Customers can no longer choose bank transfer",
+            ),
+          ),
+      ),
+      section(
+        "Cash on delivery",
+        panel(
+          cash
+            ? `Customers can pay in cash when the parcel arrives${cash.maxAmount ? `, up to ${money(cash.maxAmount)}` : ""}${cash.countries ? `, in ${cash.countries.join(", ")}` : ""}. One person can have ${cash.maxOpenOrders} unpaid orders at a time.`
+            : "Customers cannot pay in cash when the parcel arrives yet.",
+        ),
+        form(
+          [
+            ["maxAmount", "The most a courier may collect for one order", { type: "money", value: cash?.maxAmount, required: false }],
+            [
+              "countries",
+              "Only in these countries, such as PK (empty means everywhere)",
+              { value: cash?.countries?.join(", "), required: false },
+            ],
+            ["maxOpenOrders", "Unpaid orders per person", { type: "number", min: 1, value: cash?.maxOpenOrders ?? 3 }],
+          ],
+          cash ? "Change cash on delivery" : "Accept cash on delivery",
+          ({ maxAmount, countries, maxOpenOrders }) =>
+            save({
+              cashOnDelivery: {
+                maxOpenOrders,
+                ...(maxAmount && { maxAmount }),
+                ...(countries.trim() && {
+                  countries: countries
+                    .toUpperCase()
+                    .split(/[\s,]+/)
+                    .filter(Boolean),
+                }),
+              },
+            }),
+          "Cash on delivery saved",
+        ),
+        cash &&
+          row(
+            button(
+              "Stop accepting cash on delivery",
+              ask("Orders that are already on their way can still be paid in cash. Stop?", () => save({ cashOnDelivery: null })),
+              "danger",
+              "Customers can no longer choose cash on delivery",
             ),
           ),
       ),

@@ -38,7 +38,9 @@ export function OrderView() {
   return (
     <>
       <h1>Order {checkout.order.number} is confirmed</h1>
-      <p>We have sent a receipt to {checkout.email}.</p>
+      <p>
+        We have sent {checkout.order.amountDue ? "the details" : "a receipt"} to {checkout.email}.
+      </p>
       <table>
         <tbody>
           {checkout.lines.map((l) => (
@@ -50,8 +52,8 @@ export function OrderView() {
             </tr>
           ))}
           <tr className="total">
-            <th scope="row">Paid with shipping and tax</th>
-            <td>{money(checkout.total)}</td>
+            <th scope="row">{checkout.order.amountDue ? "To pay in cash on delivery" : "Paid with shipping and tax"}</th>
+            <td>{money(checkout.order.amountDue || checkout.total)}</td>
           </tr>
         </tbody>
       </table>

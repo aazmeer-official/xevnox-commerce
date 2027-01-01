@@ -3537,6 +3537,20 @@
       }
      },
      {
+      "name": "payment",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "refunded",
+        "pending",
+        "cancelled",
+        "paid",
+        "partially_refunded"
+       ]
+      }
+     },
+     {
       "name": "search",
       "in": "query",
       "required": false,
@@ -3658,6 +3672,73 @@
           "type": "string"
          }
         }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Order"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/v1/admin/orders/{id}/cash": {
+   "post": {
+    "operationId": "postAdminOrdersIdCash",
+    "tags": [
+     "admin"
+    ],
+    "summary": "The cash of a [cash on delivery](PAYMENTS.md#cash-on-delivery) order has arrived: amount, reference, note",
+    "x-permission": "payments:write",
+    "security": [
+     {
+      "secretKey": []
+     },
+     {
+      "staffSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "amount": {
+          "type": "number"
+         },
+         "reference": {
+          "type": "string"
+         },
+         "note": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "amount"
+        ]
        }
       }
      }
@@ -6623,6 +6704,16 @@
                "$ref": "#/components/schemas/BankDetails"
               }
              ]
+            },
+            "cashOnDelivery": {
+             "anyOf": [
+              {
+               "type": "null"
+              },
+              {
+               "$ref": "#/components/schemas/CashRules"
+              }
+             ]
             }
            },
            "required": [
@@ -6640,7 +6731,8 @@
             "currency",
             "status",
             "taxInclusive",
-            "bankTransfer"
+            "bankTransfer",
+            "cashOnDelivery"
            ]
           },
           "shippingZones": {
@@ -6802,6 +6894,16 @@
            },
            {
             "type": "number"
+           }
+          ]
+         },
+         "cashOnDelivery": {
+          "anyOf": [
+           {
+            "type": "null"
+           },
+           {
+            "$ref": "#/components/schemas/CashRules"
            }
           ]
          }
@@ -14204,7 +14306,13 @@
        "refunded": {
         "type": "number"
        },
+       "uncollected": {
+        "type": "number"
+       },
        "net": {
+        "type": "number"
+       },
+       "due": {
         "type": "number"
        },
        "averageOrderValue": {
@@ -14230,7 +14338,9 @@
        "orders",
        "gross",
        "refunded",
+       "uncollected",
        "net",
+       "due",
        "averageOrderValue",
        "discounts",
        "tax",
@@ -14238,7 +14348,7 @@
        "cancelledOrders",
        "newCustomers"
       ],
-      "description": "gross counts orders placed in the range, refunded counts refunds made in the range, net is the difference."
+      "description": "gross counts orders placed in the range, refunded counts refunds made in the range, uncollected is cash on delivery that never came. net is gross without the other two. due is the part of it that couriers still have to collect."
      },
      "conversion": {
       "type": "object",
@@ -14314,6 +14424,9 @@
         "refunded": {
          "type": "number"
         },
+        "uncollected": {
+         "type": "number"
+        },
         "net": {
          "type": "number"
         }
@@ -14323,6 +14436,7 @@
         "orders",
         "gross",
         "refunded",
+        "uncollected",
         "net"
        ]
       }
@@ -14343,6 +14457,8 @@
         "paymentStatus": {
          "enum": [
           "refunded",
+          "pending",
+          "cancelled",
           "paid",
           "partially_refunded"
          ]
@@ -14751,6 +14867,26 @@
      "purchasable"
     ]
    },
+   "CashRules": {
+    "type": "object",
+    "properties": {
+     "maxAmount": {
+      "type": "number",
+      "description": "The most that a courier should collect for one order, in minor units."
+     },
+     "countries": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Only parcels to these countries. Without it, everywhere the store ships to."
+     },
+     "maxOpenOrders": {
+      "type": "number",
+      "description": "Unpaid orders that one email address or phone number may have at a time. 3 when left out."
+     }
+    }
+   },
    "Category": {
     "type": "object",
     "properties": {
@@ -15026,14 +15162,19 @@
          },
          "number": {
           "type": "number"
+         },
+         "amountDue": {
+          "type": "number"
          }
         },
         "required": [
          "id",
-         "number"
+         "number",
+         "amountDue"
         ]
        }
-      ]
+      ],
+      "description": "amountDue is the cash that the courier collects. 0 when the order is paid."
      }
     },
     "required": [
@@ -16304,9 +16445,16 @@
      "paymentStatus": {
       "enum": [
        "refunded",
+       "pending",
+       "cancelled",
        "paid",
        "partially_refunded"
-      ]
+      ],
+      "description": "\"pending\" is cash on delivery that nobody has received yet, \"cancelled\" cash that never came."
+     },
+     "amountDue": {
+      "type": "number",
+      "description": "What is still to pay in cash when the parcel arrives. 0 for orders that were paid at once."
      },
      "fulfillmentStatus": {
       "enum": [
@@ -16429,6 +16577,7 @@
      "refundPending",
      "status",
      "paymentStatus",
+     "amountDue",
      "fulfillmentStatus",
      "requiresShipping",
      "trackingNumber",
@@ -16559,9 +16708,16 @@
      "paymentStatus": {
       "enum": [
        "refunded",
+       "pending",
+       "cancelled",
        "paid",
        "partially_refunded"
-      ]
+      ],
+      "description": "\"pending\" is cash on delivery that nobody has received yet, \"cancelled\" cash that never came."
+     },
+     "amountDue": {
+      "type": "number",
+      "description": "What is still to pay in cash when the parcel arrives. 0 for orders that were paid at once."
      },
      "fulfillmentStatus": {
       "enum": [
@@ -16686,6 +16842,7 @@
      "refundPending",
      "status",
      "paymentStatus",
+     "amountDue",
      "fulfillmentStatus",
      "requiresShipping",
      "trackingNumber",
@@ -16903,7 +17060,8 @@
        "failed",
        "pending",
        "cancelled"
-      ]
+      ],
+      "description": "\"pending\" with the provider \"cash_on_delivery\" means: the order is placed, and the courier collects the money."
      },
      "amount": {
       "type": "number"
@@ -19232,9 +19390,16 @@
      "paymentStatus": {
       "enum": [
        "refunded",
+       "pending",
+       "cancelled",
        "paid",
        "partially_refunded"
-      ]
+      ],
+      "description": "\"pending\" is cash on delivery that nobody has received yet, \"cancelled\" cash that never came."
+     },
+     "amountDue": {
+      "type": "number",
+      "description": "What is still to pay in cash when the parcel arrives. 0 for orders that were paid at once."
      },
      "fulfillmentStatus": {
       "enum": [
@@ -19305,6 +19470,7 @@
      "refundPending",
      "status",
      "paymentStatus",
+     "amountDue",
      "fulfillmentStatus",
      "requiresShipping",
      "trackingNumber",

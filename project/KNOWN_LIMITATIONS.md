@@ -9,7 +9,7 @@ What the software cannot do, or not fully. What only needs somebody's account or
 - Discount codes can be limited in number per customer, but not to certain customers.
 - Tags cannot be renamed everywhere at once.
 - Abandoned carts are listed. No reminder is sent.
-- No cash on delivery: an order exists only when its money is confirmed.
+- [Cash on delivery](../PAYMENTS.md#cash-on-delivery) has no fee of its own, and the cash is booked order by order: no courier's payout list can be read in.
 - No PayPal and no subscriptions for products.
 - Emails, dashboard and invoices are in English. The invoice is a page to print, not an electronic invoice for a tax office.
 - Carriers have no ready adapters. They report through the admin API.

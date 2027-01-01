@@ -241,7 +241,8 @@ export interface Checkout {
   note: string | null;
   metadata: Record<string, string>;
   expiresAt: string;
-  order: { id: string; number: number } | null;
+  /** amountDue is the cash that the courier collects. 0 when the order is paid. */
+  order: { id: string; number: number; amountDue: number } | null;
 }
 export interface CheckoutInput {
   email: string;
@@ -285,6 +286,7 @@ export interface Payment {
   provider: string;
   providerRef: string;
   clientSecret: string;
+  /** "pending" with the provider "cash_on_delivery" means: the order is placed, and the courier collects the money. */
   status: "pending" | "succeeded" | "cancelled" | "failed";
   amount: number;
   currency: string;
@@ -367,7 +369,10 @@ export interface Order {
   refundPending: number;
   /** "cancelling" means the refund is running. The order is cancelled once the money is on its way back. */
   status: "confirmed" | "processing" | "cancelling" | "cancelled";
-  paymentStatus: "paid" | "partially_refunded" | "refunded";
+  /** "pending" is cash on delivery that nobody has received yet, "cancelled" cash that never came. */
+  paymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "cancelled";
+  /** What is still to pay in cash when the parcel arrives. 0 for orders that were paid at once. */
+  amountDue: number;
   fulfillmentStatus: "unfulfilled" | "shipped" | "delivered";
   requiresShipping: boolean;
   trackingNumber: string | null;

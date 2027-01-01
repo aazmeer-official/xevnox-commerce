@@ -13,6 +13,7 @@ const NAMES: Record<string, string> = {
   easypaisa: "Easypaisa account",
   "easypaisa-shop": "Cash at an Easypaisa shop",
   bank_transfer: "Bank transfer",
+  cash_on_delivery: "Cash on delivery",
   gift_card: "Gift card",
   free: "Nothing to pay",
 };

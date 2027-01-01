@@ -51,7 +51,7 @@ Your own shop: [Environment setup](ENVIRONMENT_SETUP.md#your-own-shop). With con
 
 ## What is in it
 
-Catalogue with variants, collections, search and reviews. Guest and customer carts. Checkout with zones, regional taxes, coupons and promotions. Stripe, JazzCash, Easypaisa, bank transfer and gift cards, several of them for one order. Refunds, returns, tracking, invoices, files for sale. Stock in several places. A dashboard with roles, reports and an activity log. Webhooks, plugins, emails.
+Catalogue with variants, collections, search and reviews. Guest and customer carts. Checkout with zones, regional taxes, coupons and promotions. Cash on delivery, bank transfer, Stripe, JazzCash, Easypaisa and gift cards, several of them for one order. Refunds, returns, tracking, invoices, files for sale. Stock in several places. A dashboard with roles, reports and an activity log. Webhooks, plugins, emails.
 
 ## Documentation
 

@@ -134,6 +134,7 @@ export const stores = [
       instructions: "This is a demo. Do not send any money.",
       holdHours: 48,
     },
+    cashOnDelivery: { maxAmount: 2_500_000, countries: ["PK"], maxOpenOrders: 3 },
     sampleCard: 500000,
     sales: [
       {
@@ -376,6 +377,7 @@ export const stores = [
       instructions: "This is a demo. Do not send any money.",
       holdHours: 24,
     },
+    cashOnDelivery: { maxAmount: 1_000_000, countries: ["PK"], maxOpenOrders: 3 },
     sampleCard: 100000,
     sales: [
       {
