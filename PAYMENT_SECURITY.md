@@ -18,7 +18,8 @@ What could go wrong with money, what stops it, and which test shows that it does
 | --- | --- | --- |
 | Five identical webhooks at the same moment | `payment_events` has the primary key (provider, event id). One insert wins, four find the row and answer 200 | "handles five identical webhooks at the same moment once" |
 | The same event after a restart or deployment | The row is in the database and is never deleted | "ignores a duplicate that arrives after the server was restarted" |
-| Two different events about one payment at once | A row lock on the checkout, and `orders.checkout_id` is unique | "waits for another change to the same checkout, and then works with the new state instead of the old one" |
+| Different messages, the returning customer and the worker all at once | A row lock on the checkout, and `orders.checkout_id` is unique | "creates one order when different messages, the returning customer and the worker all come at once" |
+| Another request changes the checkout in the same moment | The same lock. Whoever waited works with the new state | "waits for another change to the same checkout, and then works with the new state instead of the old one" |
 | Forged, missing or foreign signature | Checked over the exact bytes before anything is stored | "refuses a missing, wrong or foreign signature and stores nothing" |
 | A recorded message is sent again later | Stripe's timestamp may be five minutes old at most. A known event id does nothing at any age | "refuses a replay that is older than five minutes, and ignores a fresh copy of an old event" |
 | A test event is sent to a live server | `livemode` must fit the key | "refuses live events on a test server" |

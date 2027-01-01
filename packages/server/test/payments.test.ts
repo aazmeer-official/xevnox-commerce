@@ -117,6 +117,24 @@ describe("incoming webhooks", () => {
     expect(types.sort()).toEqual(["order.created", "order.paid", "payment.succeeded"]);
     hook.close();
   });
+  it("creates one order when different messages, the returning customer and the worker all come at once", async () => {
+    const o = await open(3);
+    stripe.pay(o.pay.providerRef);
+    stripe.state.delayMs = 15; // Everybody has asked Stripe before the first one is finished.
+    await pool.query("UPDATE payments SET next_check_at=now() WHERE id=$1", [o.pay.id]);
+    const messages = [1, 2, 3, 4, 5].map((n) => stripe.send(env.url, succeeded(o, `evt_different_${n}`)));
+    const visits = [1, 2, 3, 4, 5].map(() => o.c.payments.verify(o.checkout.id));
+    const [answers, seen] = await Promise.all([Promise.all(messages), Promise.all(visits), env.payments.work(), env.payments.work()]);
+    expect(answers.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+    const order = (await rows("SELECT id FROM orders WHERE checkout_id=$1", [o.checkout.id])).map((r) => r.id);
+    expect(order).toHaveLength(1);
+    expect(seen.map((c) => c.order?.id)).toEqual(Array(5).fill(order[0]));
+    expect(await count("payment_events WHERE event_id LIKE 'evt_different_%' AND status='processed'")).toBe(5);
+    expect(await env.stock(o.product.id)).toEqual({ on_hand: 2, reserved: 0 });
+    expect(await count("emails WHERE dedupe_key=$1", [`order:${order[0]}`])).toBe(1);
+    expect(await count("events WHERE type='order.created' AND payload->'order'->>'id'=$1", [order[0]])).toBe(1);
+    expect([...stripe.refunds.values()].filter((r) => r.payment_intent === o.pay.providerRef)).toEqual([]);
+  });
   it("ignores a duplicate that arrives after the server was restarted", async () => {
     const o = await open();
     stripe.pay(o.pay.providerRef);
