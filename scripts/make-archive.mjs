@@ -35,7 +35,7 @@ const NEEDED = [
 ];
 const missing = NEEDED.filter((f) => !files.includes(f));
 const unwanted = files.filter(
-  (f) => /(^|\/)(node_modules|dist|\.next|\.demo|\.media|test-results)\//.test(f) || /(^|\/)\.env(?!\.example$)/.test(f),
+  (f) => /(^|\/)(node_modules|dist|\.next|\.demo|\.load|\.media|\.vitest|test-results)\//.test(f) || /(^|\/)\.env(?!\.example$)/.test(f),
 );
 if (missing.length || unwanted.length) {
   console.error({ missing, unwanted });

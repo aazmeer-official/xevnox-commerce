@@ -1,0 +1,157 @@
+# Payments
+
+How money moves through the engine, which providers exist, and what has and has not been tried with a real account. How each step is protected is in [Payment security](PAYMENT_SECURITY.md).
+
+## Providers
+
+| Provider | Name in the API | Currency | Customer does | Refunds | Tested with |
+| --- | --- | --- | --- | --- | --- |
+| Stripe | `stripe` | What your account allows | Pays in Stripe's form | By API | Stripe's own request checker `stripe-mock`, and a stand-in for lost answers and events. **No real account** |
+| JazzCash wallet | `jazzcash` | PKR | Confirms in the app | By staff in the portal | A local gateway built from the documentation. **No real account** |
+| JazzCash page | `jazzcash-page` | PKR | Pays on JazzCash's page, also by card | By staff in the portal | The same |
+| Easypaisa account | `easypaisa` | PKR | Confirms in the app | By staff | The same |
+| Easypaisa shop | `easypaisa-shop` | PKR | Pays cash with a token | By staff | The same |
+| Bank transfer | `bank_transfer` | Any | Transfers, with a reference | By staff | Complete. No outside service is involved |
+| Gift cards | not a provider | The store's | Enters a code | Back to the card | Complete. See [Gift cards](GIFT_CARDS.md) |
+| Simulated | `mock` | Any | Presses a button | By API | Development only. The server refuses to start with it in production |
+
+A provider whose currency is not the store's is not offered. Stripe does not include JazzCash, Easypaisa or Pakistani bank transfers, and it does not open accounts for businesses in every country: look at [stripe.com/global](https://stripe.com/global) first.
+
+## Use it in a shop
+
+```ts
+const info = await commerce.store.get();
+console.log(info.paymentMethods); // [{ name: "jazzcash", fields: [{ name, label, pattern }] }, ...]
+
+const payment = await commerce.payments.create({
+  checkoutId,
+  provider: "jazzcash",
+  details: { mobileNumber: "03001234567", cnicLast6: "345678" }, // The fields the method asked for
+});
+
+if (payment.action?.type === "instructions") console.log(payment.action.details); // Show the bank details
+else commerce.payments.follow(payment.action); // Opens the provider's page, if there is one
+
+const checkout = await commerce.payments.verify(checkoutId);
+if (checkout.order) console.log(`Order ${checkout.order.number}`);
+else if (checkout.payment?.status === "failed") console.log(checkout.payment.failure);
+```
+
+`verify` claims nothing. It asks the server to ask the provider. Call it when the customer returns from a payment page, and again every few seconds while you wait. If the customer closes the page, the order is created all the same.
+
+Calling `create` again with the same provider continues the same payment. With another provider, the first payment is called off.
+
+Stripe's form is described in [Stripe](docs/payments/stripe.md).
+
+## The life of a payment
+
+| # | Step | Where | What can go wrong, and what happens |
+| --- | --- | --- | --- |
+| 1 | Cart is checked | `cart.ts` | Items that are gone or too few are refused |
+| 2 | Checkout is created | `checkout.ts` | Stock and gift card money are set aside. A double click gives one checkout |
+| 3 | Amount is worked out | `pricing.ts` | Only from the database. `expectedTotal` protects the customer from a price that changed |
+| 4 | Payment row is saved | `payments.ts` `begin` | Committed **before** the provider is called. Its id is the idempotency key |
+| 5 | Provider is asked | the plugin | Crash or lost answer: the worker asks again with the same key, so there is no second charge |
+| 6 | Provider answers | `start` | The reference is saved. If that was lost, the provider's message contains our id and joins the two |
+| 7 | Customer pays | the provider | Card data never reaches this server |
+| 8 | Customer returns | `/payments/:provider/return` | Checked like a webhook. The shop only learns where to send the customer |
+| 9 | Webhook arrives | `/webhooks/:provider` | Exact bytes are kept |
+| 10 | Signature is checked | the plugin | Wrong or missing: 401, and nothing is stored |
+| 11 | Message is stored, then used | `receive` | Repeats stop here. A crash afterwards: the worker continues |
+| 12 | Provider is asked for the truth | `sync` | Amount, currency and our reference must match, otherwise nothing is confirmed and the store is told |
+| 13 | Order is created | `placeOrder` | One transaction behind a lock on the checkout. `orders.checkout_id` is unique |
+| 14 | Stock is sold, gift cards are spent | same transaction | All or nothing |
+| 15 | Customer is told | queue in the same transaction | Sent afterwards. A fixed key stops duplicates |
+| 16 | Refund | `refundOrder`, `settle` | See below |
+| 17 | Reconciliation | `reconciliation.ts` | See below |
+
+If no webhook ever comes, the worker asks the provider by itself: after a minute, then less and less often.
+
+**Late money.** A payment can succeed after its checkout has ended. If goods and gift cards are still there, the order is created. If not, the money goes back automatically.
+
+**Paid twice.** One payment becomes the order. The other is refunded automatically.
+
+## States
+
+```
+payment    pending -> succeeded                 the end: money that goes back is a refund of its own
+           pending -> failed, cancelled -> succeeded     the provider's word wins, even late
+refund     pending -> succeeded -> failed       a bank can return a refund later
+           pending -> failed                    never back to pending
+order      confirmed -> processing              cancelling -> cancelled, or back if the refund fails
+```
+
+## Refunds
+
+```ts
+const order = await admin.orders.get(orderId);
+const refund = await admin.orders.refund(order.id, { amount: 50000, reason: "Scratched" }, "ticket-1234");
+console.log(refund.status); // "succeeded", "pending" or "failed"
+```
+
+- The last argument is an idempotency key. Sending the same one again returns the same refund.
+- The refund is saved first and sent afterwards. `pending` means it is on its way; the worker finishes it, also after a crash or a lost answer. You do not have to try again.
+- An order paid in several ways gives back the provider's money first and gift cards last. `paymentId` picks one payment.
+- Refunds can never add up to more than was paid, however many requests arrive at once.
+- An order counts as refunded only when the provider says so. Pressing the button changes nothing by itself.
+- A refund made in the provider's own dashboard is recorded too.
+- Every step is in the payment's history with the person who did it.
+
+**Providers without a refund API.** The refund waits as a payout on the Payments page. Staff send the money, enter the bank reference, and only then it counts.
+
+**Cancelling an order** refunds what is left and then returns the stock. Until the refund is confirmed the order is `cancelling` and cannot ship. If the refund is declined, the order goes back to what it was and nothing is restocked.
+
+**Disputes.** A lost card dispute is recorded as a chargeback, so the order is shown as refunded. The store gets an email when a dispute opens.
+
+## Reconciliation
+
+Webhooks tell the server about single payments. Reconciliation looks at a whole period and finds what no message ever said. It runs once a day for the last three days, and by hand:
+
+```ts
+const run = await admin.reconciliation.run({ provider: "stripe", from: "2027-01-01T00:00:00Z", to: "2027-01-08T00:00:00Z" });
+for (const issue of run.issues) console.log(issue.kind, issue.status, issue.message);
+await admin.reconciliation.resolve(run.issues[0].id, { note: "Refunded in the portal" });
+```
+
+| Finds | And then |
+| --- | --- |
+| `missing_confirmation`: the provider has the money, we had not confirmed it | Repaired: the order is created, or the money goes back |
+| `refund_not_recorded`, `refund_state` | Repaired: our record follows the provider |
+| `duplicate_payment`, already returned | Noted |
+| `duplicate_payment` not returned, `payment_without_order` | Open |
+| `unknown_payment`, `missing_at_provider`, `reversed` | Open |
+| `amount_mismatch`, `refund_amount_mismatch`, `refund_missing_at_provider` | Open |
+| `order_total_mismatch`: our own records disagree | Open |
+
+It repairs only what a normal webhook would have done. Everything else waits for a person, and the store gets an email. The report `reconciliation` has it as CSV.
+
+Stripe and the simulated provider can list all their payments. JazzCash and Easypaisa have no such list, so there every payment we know is looked up one by one, and a payment they have and we never heard of cannot be found this way. Compare their monthly statement for that.
+
+## Names: settle, reconcile, sync
+
+The first version had `settle(provider, ref)`. Phase 3 renamed it to `reconcile`, because *settlement* means the bank paying out the merchant. That was still not exact: it looked at one payment, while reconciliation in accounting compares a whole period. Now there is one word for each thing:
+
+| Function | Responsibility |
+| --- | --- |
+| `Payments.sync(provider, ref)` | Brings **one payment** in line with the provider. The only way from money to an order |
+| `Payments.settle(...)`, private | Moves **one refund** to its final state. The only place where that happens |
+| `Reconciliation.run(...)` | Compares **a period** with the provider and reports differences |
+
+Payouts from the provider to your bank account are not tracked.
+
+## Set up a provider
+
+Put the values into `.env`, see [Environment setup](ENVIRONMENT_SETUP.md). With only some of the values the server does not start, and says which are missing.
+
+| Provider | You need | From |
+| --- | --- | --- |
+| Stripe | Secret key, webhook signing secret, and the publishable key in the shop | Stripe dashboard. Test keys are free |
+| JazzCash | Merchant ID, password, integrity salt | JazzCash merchant portal, after approval. There is a sandbox |
+| Easypaisa | Store ID, account number, username, password | Easypaisa, after approval |
+| Bank transfer | Account title and IBAN | Dashboard, Settings. Only a signed-in person can change them, and the store is told by email |
+
+The pages of the packages say what was confirmed in the providers' documentation and what was not: [Stripe](packages/commerce-stripe/README.md), [JazzCash](packages/commerce-jazzcash/README.md), [Easypaisa](packages/commerce-easypaisa/README.md).
+
+**Before you take real money:** make a payment, a declined payment, a partial and a full refund with the provider's test account, and run a reconciliation afterwards. Nobody has done that yet.
+
+To add another provider, write a [plugin](docs/extend/plugins.md).

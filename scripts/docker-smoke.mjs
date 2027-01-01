@@ -188,6 +188,10 @@ async function main() {
       "plain HTTP only leads to HTTPS",
       /^HTTP\/1.1 30[18][\s\S]*location: https:/i.test(curl("-I", `http://localhost:${env.HTTP_PORT}/health/ready`)),
     );
+    secure("/v1/downloads/token-in-a-link?a=token-in-a-query", "-H", "x-admin-token: token-in-a-header", "-o", "/dev/null");
+    await until("Caddy has written its log", () => compose("logs", "caddy").includes("/v1/downloads/"), 10);
+    const log = compose("logs", "caddy");
+    check("the proxy's log holds no session, no link and no query", !log.includes("token-in-a"));
     check("the numbers for monitoring are not public", secure("/metrics", "-o", "/dev/null", "-w", "%{http_code}") === "404");
     // Behind the proxy every visitor still has a limit of their own. A made-up address in the request does not give a new one.
     const codes = Array.from(

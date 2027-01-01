@@ -1,5 +1,21 @@
+# An access log without secrets. Caddy would otherwise write down the headers that carry sessions and keys, and the links
+# from emails that reset a password or download a file.
+(access_log) {
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				resp_headers delete
+				request>uri regexp "(/v1/downloads/)[^/?]+.*|\?.*" "$1"
+			}
+		}
+	}
+}
+
 # HTTPS in front of the API. Caddy gets and renews the certificate by itself when API_DOMAIN points to this machine.
 {$API_DOMAIN} {
+	import access_log
 	encode zstd gzip
 	request_body {
 		max_size 60MB
@@ -18,11 +34,11 @@
 		# During an update the API is away for a few seconds. Requests wait for it instead of failing.
 		lb_try_duration 20s
 	}
-	log
 }
 
 # A shop that is a folder of files, such as examples/react-store/dist. Mount the folder and remove the comment signs.
 # {$SHOP_DOMAIN} {
+#	import access_log
 #	root * /srv/shop
 #	encode zstd gzip
 #	header {
