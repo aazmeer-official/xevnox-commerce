@@ -3,6 +3,7 @@
 **/dist
 **/.next
 **/.env*
+deploy/images.env
 **/*.log
 .git
 .github

@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions: { contents: read, security-events: write }
+    # Without this, a proposed change is only searched in the lines that it touches.
+    env: { CODEQL_ACTION_DIFF_INFORMED_QUERIES: "false" }
     strategy:
       fail-fast: false
       matrix: { language: [javascript-typescript, actions] }

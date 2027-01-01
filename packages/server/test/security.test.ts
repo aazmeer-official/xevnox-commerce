@@ -121,6 +121,15 @@ async function fingerprint(storeId: string) {
   return all;
 }
 
+describe("the dashboard's page", () => {
+  it("tells the browser to keep other sites out", async () => {
+    const { headers } = await fetch(`${env.url}/admin`);
+    expect(headers.get("cross-origin-opener-policy")).toBe("same-origin");
+    expect(headers.get("content-security-policy")).toContain("frame-ancestors");
+    expect(headers.get("x-content-type-options")).toBe("nosniff");
+  });
+});
+
 describe("ids of somebody else", () => {
   it("lead nowhere on any admin route, and change nothing in the other store", async () => {
     const { admin } = env;
