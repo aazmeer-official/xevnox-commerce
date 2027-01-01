@@ -18,6 +18,8 @@ export interface RouteContext {
   log: (message: string) => void;
   /** Resolves the store from a public or secret API key. */
   auth(req: FastifyRequest): Promise<string>;
+  /** Notes that a key is still in use. */
+  keyUsed(id: string): void;
   strict: { config: { rateLimit: { max: number; timeWindow: string } } };
   allowPrivateWebhooks: boolean;
   /** Staff with far-reaching rights cannot do anything before they have set up two-step sign-in. */

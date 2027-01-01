@@ -9,7 +9,7 @@ const pages = { ...sales, ...moneyPages, ...catalogPages, ...systemPages };
 const GROUPS = [
   ["Sell", ["overview", "orders", "returns", "customers"]],
   ["Money", ["payments", "refunds", "transfers", "reconciliation", "gift-cards", "reports"]],
-  ["Catalogue", ["products", "collections", "stock", "discounts", "reviews"]],
+  ["Catalogue", ["products", "categories", "collections", "stock", "discounts", "reviews"]],
   ["Store", ["settings", "staff", "plugins", "webhooks", "keys", "audit"]],
 ];
 /** Until two-step sign-in is set up, the server refuses everything else, so nothing else is offered. */

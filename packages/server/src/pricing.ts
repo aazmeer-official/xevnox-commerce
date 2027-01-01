@@ -24,6 +24,8 @@ export interface PriceLine {
   quantity: number;
   productId?: string;
   category?: string | null;
+  /** The category and everything above it. A discount for "Clothing" then also counts for "Shirts" below it. */
+  categories?: string[] | null;
   tags?: string[];
   /** Gift cards: never discounted and never taxed. */
   plain?: boolean;
@@ -84,7 +86,7 @@ export function allocate(amount: number, weights: number[]): number[] {
 
 const matches = (p: Promotion, l: PriceLine) =>
   !l.plain &&
-  (!p.category || l.category === p.category) &&
+  (!p.category || l.category === p.category || !!l.categories?.includes(p.category)) &&
   (!p.tag || !!l.tags?.includes(p.tag)) &&
   (!p.productIds?.length || p.productIds.includes(l.productId ?? ""));
 const ORDER = { percent: 0, fixed: 1, free_shipping: 2 } as const;

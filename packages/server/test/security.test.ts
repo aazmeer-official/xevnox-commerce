@@ -49,6 +49,13 @@ describe("nobody gets further than their role", () => {
     expect((await create(clerk, "public")).status).toBe(200);
     expect(await create(clerk, "secret")).toMatchObject({ status: 403, body: { error: { code: "FORBIDDEN" } } });
     expect((await create(owner, "secret")).status).toBe(200);
+    const limited = (permissions: string[], extra: object = {}) =>
+      env.raw("POST", "/v1/admin/api-keys", clerk, { kind: "secret", name: "limited", permissions, ...extra });
+    expect((await limited(["catalog:read"])).status).toBe(200); // No more than the clerk may do.
+    expect((await limited(["catalog:read", "orders:read"])).status).toBe(403);
+    expect((await limited(["keys:write"])).status).toBe(400);
+    expect((await limited(["catalog:read"], { expiresAt: "2020-01-01T00:00:00Z" })).status).toBe(400);
+    expect((await limited(["catalog:read"], { kind: "public" })).status).toBe(400);
   });
   it("a webhook sends out only what the person who sets it up may read", async () => {
     const clerk = await staff(["webhooks:write", "catalog:read"]);
@@ -128,6 +135,7 @@ describe("ids of somebody else", () => {
     });
     const added = await admin.products.addFile(file.variants[0]!.id, "a.pdf", new Blob(["pdf"]));
     const collection = await admin.collections.create({ title: "Ours", slug: "ours" });
+    const category = await admin.categories.create({ name: "Ours" });
     const location = (await env.raw("POST", "/v1/admin/locations", owner, { name: "Second" })).body;
     const coupon = await admin.discounts.create({ code: "OURS", type: "percent", value: 5 });
     const zone = await admin.shipping.createZone({ name: "Ours", countries: ["DE"] });
@@ -170,6 +178,7 @@ describe("ids of somebody else", () => {
       variants: variant,
       files: added.id,
       collections: collection.id,
+      categories: category.id,
       inventory: variant,
       locations: location.id,
       coupons: coupon.id,
@@ -198,6 +207,7 @@ describe("ids of somebody else", () => {
       "PATCH variants": { price: 1 },
       "POST variants/files": "FILE",
       "PATCH collections": { title: "Stolen" },
+      "PATCH categories": { name: "Stolen" },
       "PUT collections/products": { productIds: [] },
       "POST inventory": { delta: 1, reason: "Stolen" },
       "PATCH locations": { name: "Stolen" },
@@ -264,6 +274,7 @@ describe("ids of somebody else", () => {
       ["PUT", `/collections/${mine.id}/products`, { productIds: [p.id] }],
       ["POST", "/shipping-methods", { name: "X", zoneId: zone.id, price: 0 }],
       ["POST", "/inventory-transfers", { variantId: variant, from: location.id, to: location.id, quantity: 1 }],
+      ["POST", "/categories", { name: "X", parentId: category.id }],
       ["POST", "/gift-cards", { amount: 1, customerId: me.id }],
     ] as const)
       expect([path, (await env.raw(method, `/v1/admin${path}`, thief, body)).status]).toEqual([

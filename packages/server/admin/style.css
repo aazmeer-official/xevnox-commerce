@@ -478,3 +478,16 @@ dialog::backdrop {
   display: block;
   background: #fff;
 }
+
+.level-1 {
+  padding-left: 1.5rem;
+}
+.level-2 {
+  padding-left: 3rem;
+}
+.level-3 {
+  padding-left: 4.5rem;
+}
+.level-4 {
+  padding-left: 6rem;
+}

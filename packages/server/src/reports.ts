@@ -27,7 +27,7 @@ const text = (key: string, label: string): Column => ({ key, label });
 const range = (column: string) => within(column);
 const MAX_ROWS = 50_000;
 /** $5 is a product's id or slug, $6 a category. Both may be empty. */
-const CHOSEN = "($5::text IS NULL OR pr.id=$5 OR pr.slug=$5) AND ($6::text IS NULL OR pr.category=$6)";
+const CHOSEN = "($5::text IS NULL OR pr.id=$5 OR pr.slug=$5) AND ($6::text IS NULL OR pr.category IN (SELECT category_tree($1,$6)))";
 
 const REPORTS = {
   sales: {

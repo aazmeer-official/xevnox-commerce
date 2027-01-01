@@ -113,7 +113,7 @@ export async function listProducts(q: Q, storeId: string, f: z.infer<typeof list
   let where = " WHERE p.store_id=$1";
   if (!admin) where += " AND p.status='active'";
   else if (f.status) where += ` AND p.status=$${params.push(f.status)}`;
-  if (f.category) where += ` AND p.category=$${params.push(f.category)}`;
+  if (f.category) where += ` AND p.category IN (SELECT category_tree($1, $${params.push(f.category)}))`;
   if (f.kind) where += ` AND p.kind=$${params.push(f.kind)}`;
   if (f.featured) where += ` AND p.featured=${f.featured === "true"}`;
   if (f.tag) where += ` AND p.tags @> ARRAY[$${params.push(f.tag)}]::text[]`;
@@ -180,12 +180,120 @@ export async function relatedProducts(q: Q, storeId: string, id: string, limit: 
     found.map((r) => r.id),
   );
 }
-export const categories = (q: Q, storeId: string) =>
-  many(
+/**
+ * products counts those directly in the category, totalProducts also those below it. Shoppers see only categories in which there is something to buy.
+ */
+export async function categories(q: Q, storeId: string, admin = false) {
+  const all = await many<{ id: string; name: string; parentId: string | null; products: number; totalProducts: number }>(
     q,
-    "SELECT category AS name, count(*)::int AS products FROM products WHERE store_id=$1 AND status='active' AND category IS NOT NULL GROUP BY 1 ORDER BY 1",
+    `WITH own AS (SELECT category, count(*)::int AS n FROM products WHERE store_id=$1 AND category IS NOT NULL ${admin ? "" : "AND status='active'"} GROUP BY 1)
+    SELECT c.id, c.name, c.parent_id AS "parentId", c.description, c.image, c.position, COALESCE(own.n,0) AS products, 0 AS "totalProducts"
+    FROM categories c LEFT JOIN own ON own.category=c.name WHERE c.store_id=$1 ORDER BY c.position, c.name`,
     [storeId],
   );
+  const byId = new Map(all.map((c) => [c.id, c]));
+  for (const c of all) for (let up: typeof c | undefined = c; up; up = byId.get(up.parentId ?? "")) up.totalProducts += c.products;
+  return admin ? all : all.filter((c) => c.totalProducts > 0);
+}
+export const categoryInput = z
+  .object({
+    name: z.string().trim().min(1).max(100),
+    parentId: z.string().nullable().default(null),
+    description: z.string().max(5000).default(""),
+    image: z
+      .url({ protocol: /^https?$/ })
+      .nullable()
+      .default(null),
+    position: z.number().int().min(0).max(100_000).default(0),
+  })
+  .strict();
+export const categoryPatch = z
+  .object({
+    name: categoryInput.shape.name,
+    parentId: z.string().nullable(),
+    description: z.string().max(5000),
+    image: z.url({ protocol: /^https?$/ }).nullable(),
+    position: z.number().int().min(0).max(100_000),
+  })
+  .partial()
+  .strict();
+const CATEGORY_DEPTH = 5;
+/** Two people who move categories at the same moment could otherwise build a circle together. */
+const lockCategories = (c: Q, storeId: string) => c.query("SELECT 1 FROM stores WHERE id=$1 FOR NO KEY UPDATE", [storeId]);
+/** The tree after the change: no circles, and not deeper than a menu can show. */
+async function assertTree(c: Q, storeId: string) {
+  const all = await many<{ id: string; parentId: string | null }>(
+    c,
+    `SELECT id, parent_id AS "parentId" FROM categories WHERE store_id=$1`,
+    [storeId],
+  );
+  const parent = new Map(all.map((x) => [x.id, x.parentId]));
+  for (const { id } of all) {
+    let depth = 0;
+    for (let at: string | null | undefined = id; at; at = parent.get(at))
+      if (++depth > CATEGORY_DEPTH)
+        fail("VALIDATION_ERROR", `A category cannot be below itself, and there are at most ${CATEGORY_DEPTH} levels`);
+  }
+}
+async function assertParent(c: Q, storeId: string, parentId: string | null | undefined) {
+  if (parentId && !(await one(c, "SELECT 1 FROM categories WHERE store_id=$1 AND id=$2", [storeId, parentId])))
+    fail("NOT_FOUND", "The category above does not exist");
+}
+export async function createCategory(pool: Pool, storeId: string, b: z.infer<typeof categoryInput>, actor: string) {
+  const id = newId("cat");
+  await tx(pool, async (c) => {
+    await lockCategories(c, storeId);
+    await assertParent(c, storeId, b.parentId);
+    await c.query("INSERT INTO categories (id,store_id,name,parent_id,description,image,position) VALUES ($1,$2,$3,$4,$5,$6,$7)", [
+      id,
+      storeId,
+      b.name,
+      b.parentId,
+      b.description,
+      b.image,
+      b.position,
+    ]);
+    await assertTree(c, storeId);
+    await audit(c, storeId, actor, "category.created", id, { name: b.name });
+  });
+  return { id };
+}
+const CATEGORY_COLUMN = { name: "name", parentId: "parent_id", description: "description", image: "image", position: "position" } as const;
+/** A new name is carried over to the products and discounts of the category by the database. */
+export async function updateCategory(pool: Pool, storeId: string, id: string, patch: z.infer<typeof categoryPatch>, actor: string) {
+  const entries = Object.entries(patch).filter(([, v]) => v !== undefined) as [keyof typeof CATEGORY_COLUMN, unknown][];
+  await tx(pool, async (c) => {
+    await lockCategories(c, storeId);
+    const before = await one(c, "SELECT name FROM categories WHERE store_id=$1 AND id=$2", [storeId, id]);
+    if (!before) fail("NOT_FOUND", "Category not found");
+    await assertParent(c, storeId, patch.parentId);
+    if (patch.parentId === id) fail("VALIDATION_ERROR", "A category cannot be below itself");
+    if (!entries.length) return;
+    await c.query(
+      `UPDATE categories SET ${entries.map(([k], i) => `${CATEGORY_COLUMN[k]}=$${i + 3}`).join(",")} WHERE store_id=$1 AND id=$2`,
+      [storeId, id, ...entries.map(([, v]) => v)],
+    );
+    if (patch.parentId) await assertTree(c, storeId);
+    await audit(c, storeId, actor, "category.updated", id, { ...patch, before: before.name });
+  });
+}
+export async function deleteCategory(pool: Pool, storeId: string, id: string, actor: string) {
+  await tx(pool, async (c) => {
+    await lockCategories(c, storeId);
+    const row = await one(c, "SELECT name FROM categories WHERE store_id=$1 AND id=$2 FOR UPDATE", [storeId, id]);
+    if (!row) fail("NOT_FOUND", "Category not found");
+    const used = (await one(
+      c,
+      `SELECT (SELECT count(*)::int FROM products WHERE store_id=$1 AND category=$2) AS products, (SELECT count(*)::int FROM coupons WHERE store_id=$1 AND category=$2) AS discounts,
+      (SELECT count(*)::int FROM categories WHERE store_id=$1 AND parent_id=$3) AS categories`,
+      [storeId, row.name, id],
+    ))!;
+    if (used.products || used.discounts || used.categories)
+      fail("CONFLICT", "This category is still used. Move its products, discounts and the categories below it first", used);
+    await c.query("DELETE FROM categories WHERE store_id=$1 AND id=$2", [storeId, id]);
+    await audit(c, storeId, actor, "category.deleted", id, { name: row.name });
+  });
+}
 
 async function insertVariant(c: Q, storeId: string, productId: string, kind: string, v: z.infer<typeof variantInput>, position: number) {
   const id = newId("var");

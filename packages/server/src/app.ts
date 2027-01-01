@@ -5,7 +5,7 @@ import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyError } from "fastify";
 import { ZodError } from "zod";
 import { adminRoutes } from "./admin-routes.js";
-import { one, type Pool, pendingMigrations, sha256 } from "./db.js";
+import { KEY_WORKS, one, type Pool, pendingMigrations, sha256 } from "./db.js";
 import type { EmailProvider } from "./email.js";
 import { CommerceError, fail, reasonOf } from "./errors.js";
 import { clientKey } from "./limits.js";
@@ -104,6 +104,8 @@ export async function buildApp(o: AppOptions) {
 
   // Counted in memory and written once a minute, so counting costs no query per request.
   const usage = new Map<string, number>();
+  const usedKeys = new Set<string>();
+  const keyUsed = (id: string) => void usedKeys.add(id);
   const flushUsage = async () => {
     for (const [storeId, n] of [...usage]) {
       usage.delete(storeId);
@@ -113,12 +115,25 @@ export async function buildApp(o: AppOptions) {
       );
     }
   };
+  const flushKeys = async () => {
+    if (!usedKeys.size) return;
+    const ids = [...usedKeys];
+    usedKeys.clear();
+    // Old keys that nobody needs any more can be found this way. Some minutes more or less do not matter.
+    await pool.query(
+      "UPDATE api_keys SET last_used_at=now() WHERE id = ANY($1) AND (last_used_at IS NULL OR last_used_at < now() - interval '5 minutes')",
+      [ids],
+    );
+  };
   const worker = createWorker({
     pool,
     payments,
     reconciliation,
     plugins,
-    flushUsage,
+    flushUsage: async () => {
+      await flushUsage();
+      await flushKeys();
+    },
     operatorEmail: o.operatorEmail,
     webhooks: { allowPrivate: o.allowPrivateWebhooks },
     log: (e) => {
@@ -193,6 +208,7 @@ export async function buildApp(o: AppOptions) {
         error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
       );
     else if (code === "23505") e = new CommerceError("CONFLICT", "A record with these values already exists");
+    else if (code === "23503") e = new CommerceError("CONFLICT", "Something this belongs to was removed at the same moment");
     else if (code === "22021" || code === "22P05")
       e = new CommerceError("VALIDATION_ERROR", "The text contains characters that cannot be stored");
     else if (code === "40P01" || code === "40001")
@@ -265,17 +281,19 @@ export async function buildApp(o: AppOptions) {
     mock,
     log,
     allowPrivateWebhooks: o.allowPrivateWebhooks ?? false,
+    keyUsed,
     strict: {
       config: { rateLimit: { max: Math.min(o.strictRateLimitMax ?? 20, o.rateLimitMax ?? 300), timeWindow: "1 minute" } },
     },
     async auth(req) {
       const row = await one(
         pool,
-        "SELECT k.store_id, s.status FROM api_keys k JOIN stores s ON s.id=k.store_id WHERE k.key_hash=$1 AND k.revoked_at IS NULL",
+        `SELECT k.id, k.store_id, s.status FROM api_keys k JOIN stores s ON s.id=k.store_id WHERE k.key_hash=$1 AND ${KEY_WORKS}`,
         [sha256(header(req, "x-api-key"))],
       );
       if (!row) fail("UNAUTHORIZED", "Invalid API key");
       if (row.status === "suspended") fail("STORE_SUSPENDED", "This store is not available at the moment");
+      keyUsed(row.id);
       usage.set(row.store_id, (usage.get(row.store_id) ?? 0) + 1);
       return row.store_id;
     },

@@ -37,6 +37,7 @@ export interface Page<T> {
   offset: number;
 }
 export interface ProductQuery {
+  /** Name of a category. Products of the categories below it are found too. */
   category?: string;
   /** Slug or id of a collection. */
   collection?: string;
@@ -53,8 +54,18 @@ export interface ProductQuery {
   offset?: number;
 }
 export interface Category {
+  id: string;
+  /** What products and discounts name, and what the filter "category" takes. */
   name: string;
+  /** The category above this one. */
+  parentId: string | null;
+  description: string;
+  image: string | null;
+  position: number;
+  /** Products directly in this category. */
   products: number;
+  /** These and everything in the categories below. This is how many useProducts({ category }) finds. */
+  totalProducts: number;
 }
 export interface Collection {
   id: string;

@@ -136,17 +136,26 @@ export async function createStore(pool: Pool, name: string, options: StoreOption
   });
 }
 
+/** Which rows of api_keys still open something. Every place that looks up a key uses this. */
+export const KEY_WORKS = "revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())";
+export interface ApiKeyLimits {
+  /** Without this, a secret key may do everything a server key can. */
+  permissions?: readonly string[] | null;
+  expiresAt?: string | Date | null;
+}
 /** The full key is returned once. Only its hash and last four characters are stored. */
-export async function createApiKey(q: Q, storeId: string, kind: "public" | "secret", name = "default") {
+export async function createApiKey(q: Q, storeId: string, kind: "public" | "secret", name = "default", limits: ApiKeyLimits = {}) {
   const key = `${kind === "public" ? "pk" : "sk"}_${newToken()}`;
   const id = newId("key");
-  await q.query("INSERT INTO api_keys (id,key_hash,store_id,kind,name,hint) VALUES ($1,$2,$3,$4,$5,$6)", [
+  await q.query("INSERT INTO api_keys (id,key_hash,store_id,kind,name,hint,permissions,expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)", [
     id,
     sha256(key),
     storeId,
     kind,
     name,
     key.slice(-4),
+    limits.permissions ?? null,
+    limits.expiresAt ?? null,
   ]);
   return { id, key, kind, name };
 }

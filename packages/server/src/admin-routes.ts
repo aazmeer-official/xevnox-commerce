@@ -3,7 +3,7 @@ import { z } from "zod";
 import { adminOrderRoutes } from "./admin-orders-routes.js";
 import { adminSettingsRoutes } from "./admin-settings-routes.js";
 import * as catalog from "./catalog.js";
-import { audit, many, newId, one, sha256, tx } from "./db.js";
+import { audit, KEY_WORKS, many, newId, one, sha256, tx } from "./db.js";
 import { fail, isCode } from "./errors.js";
 import * as events from "./events.js";
 import * as inventory from "./inventory.js";
@@ -52,12 +52,15 @@ export async function adminRoutes(context: RouteContext) {
         confirmed: session.confirmed,
       };
     } else {
-      const key = await one(pool, "SELECT id, store_id, kind FROM api_keys WHERE key_hash=$1 AND revoked_at IS NULL", [
+      const key = await one(pool, `SELECT id, store_id, kind, permissions FROM api_keys WHERE key_hash=$1 AND ${KEY_WORKS}`, [
         sha256(header(req, "x-api-key")),
       ]);
       if (!key) fail("UNAUTHORIZED", "Sign in or provide a secret API key");
       if (key.kind !== "secret") fail("FORBIDDEN", "A secret key is required");
-      who = { s: key.store_id, actor: key.id, permissions: staff.PERMISSIONS.secret_key, person: false, confirmed: true };
+      context.keyUsed(key.id);
+      const all = staff.PERMISSIONS.secret_key;
+      const permissions = key.permissions ? all.filter((p) => key.permissions.includes(p)) : all;
+      who = { s: key.store_id, actor: key.id, permissions, person: false, confirmed: true };
     }
     if (!who.permissions.includes(permission)) fail("FORBIDDEN", `This action needs the ${permission} permission`);
     if (req.method !== "GET" && mfa.SENSITIVE.includes(permission)) staff.assertConfirmed(who);
@@ -208,6 +211,21 @@ export async function adminRoutes(context: RouteContext) {
   app.post("/v1/admin/media", upload(5), async (req) => {
     await authorize(req, "catalog:write");
     return storeImage(plugins.storage, req.body);
+  });
+  app.get("/v1/admin/categories", async (req) => catalog.categories(pool, (await authorize(req, "catalog:read")).s, true));
+  app.post("/v1/admin/categories", async (req) => {
+    const { s, actor } = await authorize(req, "catalog:write");
+    return catalog.createCategory(pool, s, catalog.categoryInput.parse(req.body), actor);
+  });
+  app.patch("/v1/admin/categories/:id", async (req) => {
+    const { s, actor } = await authorize(req, "catalog:write");
+    await catalog.updateCategory(pool, s, param(req, "id"), catalog.categoryPatch.parse(req.body), actor);
+    return { ok: true };
+  });
+  app.delete("/v1/admin/categories/:id", async (req) => {
+    const { s, actor } = await authorize(req, "catalog:write");
+    await catalog.deleteCategory(pool, s, param(req, "id"), actor);
+    return { ok: true };
   });
   app.get("/v1/admin/collections", async (req) => catalog.listCollections(pool, (await authorize(req, "catalog:read")).s, true));
   app.post("/v1/admin/collections", async (req) => {

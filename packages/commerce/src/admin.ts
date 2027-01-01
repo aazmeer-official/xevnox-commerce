@@ -1,5 +1,6 @@
 import { CommerceError, createHttp, type HttpOptions } from "./http.js";
 import type {
+  Category,
   Collection,
   Customer,
   Order,
@@ -62,6 +63,13 @@ export interface NewProduct {
   metadata?: Record<string, string>;
   status?: Product["status"];
   variants: NewVariant[];
+}
+export interface NewCategory {
+  name: string;
+  parentId?: string | null;
+  description?: string;
+  image?: string | null;
+  position?: number;
 }
 export interface NewCollection {
   title: string;
@@ -509,6 +517,15 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
     media: {
       /** Uploads a PNG, JPEG, GIF or WebP image (up to 5 MB) and returns its URL for product images. */
       upload: (image: Uint8Array | Blob) => upload<{ url: string }>(`${admin}/media`, image, "image/*"),
+    },
+    categories: {
+      /** All of them, also empty ones. The counts include drafts. */
+      list: () => http<Category[]>(`${admin}/categories`),
+      create: (body: NewCategory) => post<{ id: string }>(`${admin}/categories`, body),
+      /** A new name reaches the products and discounts of the category by itself. */
+      update: (categoryId: string, body: Partial<NewCategory>) => patch<Ok>(`${admin}/categories/${id(categoryId)}`, body),
+      /** Only when no product, discount or other category uses it. */
+      remove: (categoryId: string) => remove(`${admin}/categories/${id(categoryId)}`),
     },
     collections: {
       list: () => http<(Collection & { active: boolean; position: number; productIds: string[] })[]>(`${admin}/collections`),

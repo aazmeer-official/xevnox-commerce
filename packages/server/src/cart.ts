@@ -87,7 +87,7 @@ export async function cartLines(q: Q, storeId: string, cartId: string): Promise<
     q,
     `SELECT i.id, i.metadata, v.id AS "variantId", p.id AS "productId", p.slug, p.images->>0 AS image, v.sku, p.title, v.title AS "variantTitle", v.price AS "unitPrice",
       i.quantity, ${availableTo("i.cart_id")} AS available, CASE WHEN p.kind='physical' THEN v.weight_grams ELSE 0 END AS "weightGrams", v.length_mm AS "lengthMm", v.width_mm AS "widthMm", v.height_mm AS "heightMm",
-      p.category, p.tags, p.kind, p.kind='gift_card' AS plain, p.tax_class AS "taxClass", CASE WHEN v.active THEN p.status ELSE 'archived' END AS status
+      p.category, category_path(p.store_id, p.category) AS categories, p.tags, p.kind, p.kind='gift_card' AS plain, p.tax_class AS "taxClass", CASE WHEN v.active THEN p.status ELSE 'archived' END AS status
     FROM cart_items i JOIN variants v ON v.store_id=i.store_id AND v.id=i.variant_id JOIN products p ON p.store_id=v.store_id AND p.id=v.product_id
     WHERE i.store_id=$1 AND i.cart_id=$2 ORDER BY v.sku, i.id`,
     [storeId, cartId],

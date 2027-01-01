@@ -378,6 +378,89 @@ function stockOf(v, locations) {
   return node;
 }
 
+// ---- Categories ----
+/** In the order of a menu: every category is followed by those below it. */
+function asTree(all, parentId = null, level = 0) {
+  return all.filter((c) => c.parentId === parentId).flatMap((c) => [{ ...c, level }, ...asTree(all, c.id, level + 1)]);
+}
+const categoryFields = (all, c = {}) => [
+  ["name", "Name", { value: c.name }],
+  [
+    "parentId",
+    "Below",
+    {
+      options: [
+        ["", "no other category"],
+        ...asTree(all.filter((x) => x.id !== c.id)).map((x) => [x.id, `${"  ".repeat(x.level)}${x.name}`]),
+      ],
+      value: c.parentId ?? "",
+    },
+  ],
+  ["description", "Description", { type: "textarea", value: c.description, required: false, wide: true }],
+  ["position", "Place in the list", { type: "number", value: c.position ?? 0 }],
+];
+const categoryInput = (f) => ({ ...f, parentId: f.parentId || null, position: f.position ?? 0 });
+const categories = {
+  title: "Categories",
+  permission: "catalog:read",
+  async render(id) {
+    const all = await api("/categories");
+    const write = can("catalog:write");
+    if (id) {
+      const c = all.find((x) => x.id === id);
+      const back = el("p", {}, link("categories", "All categories"));
+      if (!c) return [back, panel("This category does not exist any more.")];
+      return [
+        back,
+        el("h2", {}, c.name),
+        el("p", {}, link(`products?category=${encodeURIComponent(c.name)}`, `${c.totalProducts} products`)),
+        write &&
+          form(
+            categoryFields(all, c),
+            "Save category",
+            async (f) => {
+              await api(`/categories/${id}`, "PATCH", categoryInput(f));
+              await reload();
+            },
+            "Category saved",
+          ),
+        write &&
+          row(
+            button(
+              "Delete category",
+              ask("Delete this category? It must be empty.", async () => {
+                await api(`/categories/${id}`, "DELETE");
+                location.hash = "categories";
+              }),
+              "danger",
+            ),
+          ),
+      ];
+    }
+    return [
+      el("p", {}, "Every product has at most one category. A category also shows the products of the categories below it."),
+      write &&
+        details(
+          "New category",
+          form(categoryFields(all), "Create category", async (f) => {
+            await api("/categories", "POST", categoryInput(f));
+            await reload();
+          }),
+        ),
+      table(
+        "Categories",
+        ["Category", num("Products here"), num("With those below")],
+        asTree(all).map((c) => [
+          el("span", { className: `level-${c.level}` }, link(`categories/${c.id}`, c.name)),
+          num(c.products),
+          num(c.totalProducts),
+        ]),
+        "No categories yet. A product can also name a new one.",
+      ),
+    ];
+  },
+};
+
 // ---- Collections ----
 const collectionFields = (c = {}) => [
   ["title", "Title", { value: c.title }],
@@ -712,4 +795,4 @@ async function discountPage(c) {
   ];
 }
 
-export const catalogPages = { products, collections, stock, reviews, discounts };
+export const catalogPages = { products, categories, collections, stock, reviews, discounts };

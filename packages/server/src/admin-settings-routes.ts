@@ -422,19 +422,27 @@ export function adminSettingsRoutes({ app, pool, payments, plugins, allowPrivate
     const { s } = await authorize(req, "keys:write");
     return many(
       pool,
-      `SELECT id, name, kind, hint, created_at AS "createdAt", revoked_at AS "revokedAt" FROM api_keys WHERE store_id=$1 ORDER BY created_at DESC, id`,
+      `SELECT id, name, kind, hint, permissions, expires_at AS "expiresAt", last_used_at AS "lastUsedAt", created_at AS "createdAt", revoked_at AS "revokedAt" FROM api_keys WHERE store_id=$1 ORDER BY created_at DESC, id`,
       [s],
     );
   });
   app.post("/v1/admin/api-keys", async (req) => {
     const { s, actor, permissions } = await authorize(req, "keys:write");
     const b = z
-      .object({ kind: z.enum(["public", "secret"]), name: z.string().min(1).max(100) })
+      .object({
+        kind: z.enum(["public", "secret"]),
+        name: z.string().min(1).max(100),
+        permissions: z.array(z.enum(staff.PERMISSION_LIST)).min(1).optional(),
+        expiresAt: z.iso.datetime({ offset: true }).nullable().optional(),
+      })
       .strict()
+      .refine((v) => v.kind === "secret" || !v.permissions, "A public key has no permissions")
+      .refine((v) => !v.permissions?.some((p) => !staff.can("secret_key", p)), "A key can never manage staff or keys")
+      .refine((v) => !v.expiresAt || Date.parse(v.expiresAt) > Date.now(), "The end must be in the future")
       .parse(req.body);
-    // A server key can do almost everything, so only somebody who can do the same may create one.
-    if (b.kind === "secret") staff.assertCovers(permissions, staff.PERMISSIONS.secret_key);
-    const key = await createApiKey(pool, s, b.kind, b.name);
+    // Nobody gets more out of a key than they may do themselves.
+    if (b.kind === "secret") staff.assertCovers(permissions, b.permissions ?? staff.PERMISSIONS.secret_key);
+    const key = await createApiKey(pool, s, b.kind, b.name, b);
     await audit(pool, s, actor, "api_key.created", key.id, b);
     return key;
   });

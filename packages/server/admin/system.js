@@ -530,22 +530,35 @@ const keys = {
               ],
             },
           ],
+          ["expiresAt", "Ends", { type: "datetime-local", required: false, hint: "Empty: it works until you revoke it." }],
+          [
+            "permissions",
+            "Rights of a secret key. None chosen: all that a server key can have",
+            { type: "checks", options: me.permissions.filter((p) => p !== "staff:write" && p !== "keys:write") },
+          ],
         ],
         "Create key",
         async (f) => {
-          const k = await api("/api-keys", "POST", f);
+          const { permissions, expiresAt, ...rest } = f;
+          const k = await api("/api-keys", "POST", {
+            ...rest,
+            ...(expiresAt && { expiresAt }),
+            ...(f.kind === "secret" && permissions.length && { permissions }),
+          });
           await reload();
           view.prepend(secretPanel(`${k.name}: copy this key now, it is shown only once:`, k.key));
         },
       ),
       table(
         "API keys",
-        ["Name", "Kind", "Ends in", "Created", ""],
+        ["Name", "Kind", "Last characters", "Rights", "Last used", "Ends", ""],
         all.map((k) => [
           k.name,
           k.kind,
           k.hint || "unknown",
-          when(k.createdAt),
+          k.kind === "public" ? "shop" : (k.permissions?.join(", ") ?? "all"),
+          when(k.lastUsedAt) || "never noticed",
+          when(k.expiresAt) || "no end",
           k.revokedAt
             ? `revoked ${when(k.revokedAt)}`
             : button(
