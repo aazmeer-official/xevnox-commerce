@@ -313,6 +313,7 @@ describe("giving the money back", () => {
     const old = await card(1200);
     const order = await buy(old);
     await pool.query("UPDATE gift_cards SET expires_at=now() - interval '1 day' WHERE id=$1", [old.id]);
+    expect(await env.admin.giftCards.get(old.id)).toMatchObject({ balance: 0, expired: true });
     await env.admin.orders.refund(order.id, { amount: 1200 }, "expired-card");
     const after = await env.admin.giftCards.get(old.id);
     expect(after).toMatchObject({ balance: 1200, expired: false });

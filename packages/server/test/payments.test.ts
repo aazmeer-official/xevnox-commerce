@@ -41,6 +41,54 @@ const succeeded = (o: { pay: { providerRef: string } }, id?: string) =>
 const event = async (id: string) => (await rows("SELECT * FROM payment_events WHERE event_id=$1", [id]))[0];
 const due = () => pool.query("UPDATE payment_events SET next_attempt_at=now() WHERE status='received'");
 
+it("payment journey: start, callback, order, duplicate, reconciliation, refund, reconciliation", async () => {
+  const period = {
+    provider: "stripe",
+    from: new Date(Date.now() - 3_600_000).toISOString(),
+    to: new Date(Date.now() + 60_000).toISOString(),
+  };
+  const differences = async (paymentId: string) =>
+    (await env.admin.reconciliation.run(period)).issues.filter((i) => i.paymentId === paymentId);
+  const o = await open(3, 2500);
+  expect(await o.c.checkout.get(o.checkout.id)).toMatchObject({ status: "awaiting_payment", total: 2700, order: null });
+  expect(await env.stock(o.product.id)).toEqual({ on_hand: 3, reserved: 1 });
+  // The browser comes back from the payment page and says "paid". Only Stripe's answer counts, and Stripe says "not yet".
+  expect((await o.c.payments.verify(o.checkout.id)).order).toBeNull();
+
+  stripe.pay(o.pay.providerRef);
+  const callback = succeeded(o, "evt_journey");
+  expect((await stripe.send(env.url, callback)).status).toBe(200);
+  const { order: placed, status } = await o.c.checkout.get(o.checkout.id);
+  expect(status).toBe("completed");
+  expect(await env.admin.orders.get(placed!.id)).toMatchObject({
+    total: 2700,
+    status: "confirmed",
+    paymentStatus: "paid",
+    payments: [{ provider: "stripe", amount: 2700, status: "succeeded" }],
+  });
+  expect(await env.stock(o.product.id)).toEqual({ on_hand: 2, reserved: 0 });
+
+  expect((await stripe.send(env.url, callback)).status).toBe(200);
+  expect(await count("orders WHERE checkout_id=$1", [o.checkout.id])).toBe(1);
+  expect(await count("emails WHERE dedupe_key=$1", [`order:${placed!.id}`])).toBe(1);
+  expect(await differences(o.pay.id)).toEqual([]);
+
+  expect(await env.admin.orders.refund(placed!.id, { amount: 1000, reason: "Scratched" }, "journey-1")).toMatchObject({
+    status: "succeeded",
+  });
+  expect(await env.admin.orders.get(placed!.id)).toMatchObject({ refunded: 1000, paymentStatus: "partially_refunded" });
+  expect(await env.admin.orders.refund(placed!.id, { amount: 1700 }, "journey-2")).toMatchObject({ status: "succeeded" });
+  expect(await env.admin.orders.get(placed!.id)).toMatchObject({ refunded: 2700, paymentStatus: "refunded" });
+  expect(await code(env.admin.orders.refund(placed!.id, { amount: 1 }, "journey-3"))).toBe("VALIDATION_ERROR");
+  expect([...stripe.refunds.values()].filter((r) => r.payment_intent === o.pay.providerRef).map((r) => r.amount)).toEqual([1000, 1700]);
+  expect(await differences(o.pay.id)).toEqual([]);
+  // The callback arrives once more, long after the money has gone back. Nothing wakes up again.
+  await stripe.send(env.url, callback);
+  expect((await env.admin.orders.get(placed!.id)).paymentStatus).toBe("refunded");
+  const history = (await env.admin.orders.timeline(placed!.id)).map((e) => e.kind);
+  expect(history).toEqual(["order.placed", "refund.requested", "refund.succeeded", "refund.requested", "refund.succeeded"]);
+});
+
 describe("incoming webhooks", () => {
   it("handles five identical webhooks at the same moment once", async () => {
     const hook = await receiver();
@@ -208,6 +256,23 @@ describe("incoming webhooks", () => {
 });
 
 describe("recovering from interruptions", () => {
+  it("waits for another change to the same checkout, and then works with the new state instead of the old one", async () => {
+    const o = await open(1);
+    stripe.pay(o.pay.providerRef);
+    const expiry = await pool.connect();
+    await expiry.query("BEGIN");
+    await expiry.query("UPDATE checkouts SET status='expired' WHERE id=$1", [o.checkout.id]);
+    await expiry.query("UPDATE variants SET reserved=reserved-1 WHERE product_id=$1", [o.product.id]);
+    const answer = stripe.send(env.url, succeeded(o, "evt_while_expiring"));
+    await expect.poll(() => count("pg_stat_activity WHERE wait_event_type='Lock' AND datname=current_database()")).toBeGreaterThan(0);
+    await expiry.query("COMMIT");
+    expiry.release();
+    expect((await answer).status).toBe(200);
+    // The goods had just been released. They are taken again, because nobody else has bought them in between.
+    expect(await event("evt_while_expiring")).toMatchObject({ status: "processed", attempts: 1 });
+    expect((await o.c.checkout.get(o.checkout.id)).status).toBe("completed");
+    expect(await env.stock(o.product.id)).toEqual({ on_hand: 0, reserved: 0 });
+  });
   it("rolls everything back when the database transaction fails, and finishes on the next attempt", async () => {
     const o = await open();
     stripe.pay(o.pay.providerRef);

@@ -22,7 +22,7 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "typecheck": "pnpm build && tsc -p tsconfig.test.json",
-    "check": "pnpm lint && pnpm typecheck && node scripts/check-docs.mjs && node scripts/check-packages.mjs && node scripts/check-boundaries.mjs",
+    "check": "pnpm lint && pnpm typecheck && node scripts/check-docs.mjs && node scripts/check-packages.mjs && node scripts/check-boundaries.mjs && node scripts/check-secrets.mjs",
     "changeset": "changeset",
     "release": "pnpm build && node scripts/check-packages.mjs && changeset publish"
   },

@@ -223,6 +223,26 @@ describe("database transactions", () => {
     ).rejects.toThrow("the real problem");
     expect(released[0]).toBeInstanceOf(Error);
   });
+  it("repeats a transaction that the database stopped because of a deadlock", async () => {
+    await pool.query("CREATE TABLE deadlock (id int PRIMARY KEY, n int); INSERT INTO deadlock VALUES (1,0),(2,0)");
+    let waiting = 2;
+    let meet!: () => void;
+    const both = new Promise<void>((r) => {
+      meet = r;
+    });
+    let runs = 0;
+    const change = (first: number, second: number) =>
+      tx(pool, async (c) => {
+        runs++;
+        await c.query("UPDATE deadlock SET n=n+1 WHERE id=$1", [first]);
+        if (--waiting === 0) meet();
+        await both; // Now each of them holds the row that the other one wants.
+        await c.query("UPDATE deadlock SET n=n+1 WHERE id=$1", [second]);
+      });
+    await Promise.all([change(1, 2), change(2, 1)]);
+    expect(runs).toBe(3);
+    expect((await pool.query("SELECT n FROM deadlock ORDER BY id")).rows).toEqual([{ n: 2 }, { n: 2 }]);
+  });
 });
 
 describe("staff permissions", () => {

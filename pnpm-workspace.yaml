@@ -5,3 +5,6 @@ packages:
   - deploy
 onlyBuiltDependencies:
   - esbuild
+# VitePress 1.6 asks for Vite 5, whose development server has known holes. It builds with Vite 6 as well.
+overrides:
+  vitepress>vite: ^6.4.6

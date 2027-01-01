@@ -1,0 +1,182 @@
+// Do the tests notice when a protection is missing? One protection after another is switched off in the built server,
+// and the tests that should catch it are run. A change that no test notices is reported as SURVIVED and fails this check.
+// Usage: pnpm build && node scripts/check-tests.mjs [part of a name]      It needs the same test database as `pnpm test`.
+import { spawnSync } from "node:child_process";
+import { readFile, writeFile } from "node:fs/promises";
+
+const root = new URL("..", import.meta.url).pathname;
+const SERVER = "packages/server/dist/";
+/** [what is switched off, file, text in that file, replacement, test files] */
+const CHANGES = [
+  ["a repeated webhook is acted on again", "payments.js", 'return "duplicate";', ";", ["payments"]],
+  [
+    "the amount in the provider's answer is not compared",
+    "payments.js",
+    "intent.amount !== null && intent.amount !== pay.amount",
+    "false",
+    ["payments"],
+  ],
+  ["a message about another payment is accepted", "payments.js", "if (wrong) {", "if (false) {", ["payments"]],
+  ["an unpaid payment counts as paid", "payments.js", 'if (intent.status !== "succeeded") {', "if (false) {", ["payments"]],
+  [
+    "the row lock on the checkout is missing",
+    "payments.js",
+    'const co = await one(c, "SELECT * FROM checkouts WHERE id=$1 FOR UPDATE", [found.checkout_id]);',
+    'const co = await one(c, "SELECT * FROM checkouts WHERE id=$1", [found.checkout_id]);',
+    ["payments", "integration", "gift-cards"],
+  ],
+  [
+    "more can be refunded than was paid",
+    "payments.js",
+    'if (left > 0)\n            fail("VALIDATION_ERROR"',
+    'if (false)\n            fail("VALIDATION_ERROR"',
+    ["payments"],
+  ],
+  ["the same refund request pays out twice", "payments.js", "if (!before.length)", "if (true)", ["payments", "gift-cards"]],
+  [
+    "a card is refunded although its gift cards were spent",
+    "payments.js",
+    "if (payments.length && refunded + asked > paid - n)",
+    "if (false)",
+    ["gift-cards"],
+  ],
+  [
+    "any signature is accepted",
+    "../../commerce-stripe/dist/index.js",
+    "const event = stripe.webhooks.constructEvent(rawBody, signature, secret);",
+    "const event = JSON.parse(rawBody.toString());",
+    ["payments"],
+  ],
+  ["live events reach a test server", "../../commerce-stripe/dist/index.js", "if (event.livemode !== live)", "if (false)", ["payments"]],
+  ["an order is restocked before its refund has arrived", "orders.js", "if (money.pending > 0)", "if (false)", ["payments", "hardening"]],
+  [
+    "an order is cancelled although its refund was declined",
+    "orders.js",
+    "if (money.returned < money.paid) {",
+    "if (false) {",
+    ["payments", "hardening"],
+  ],
+  ["stock is sold twice", "inventory.js", "AND on_hand-reserved >= $3", "AND $3::int IS NOT NULL", ["integration"]],
+  ["an expired gift card is spent", "gift-cards.js", "if (card.expires_at && card.expires_at <= new Date())", "if (false)", ["gift-cards"]],
+  ["an expired gift card looks fine to staff", "gift-cards.js", "g.expires_at <= now() AS expired", "false AS expired", ["gift-cards"]],
+  [
+    "wrong gift card codes are not counted",
+    "storefront-routes.js",
+    'await limitAttempts(pool, "gift-card", [storeId, clientKey(req.ip)], 20, 600)',
+    "{ undo: async () => undefined }",
+    ["gift-cards"],
+  ],
+  ["roles are not checked", "admin-routes.js", "if (!who.permissions.includes(permission))", "if (false)", ["hardening"]],
+  ["people give away rights they do not have", "staff.js", "if (missing.length)", "if (false)", ["security"]],
+  [
+    "orders of other customers can be opened",
+    "orders.js",
+    "AND ($3::text IS NULL OR o.customer_id=$3)`",
+    "AND ($3::text IS NULL OR true)`",
+    ["security"],
+  ],
+  [
+    "orders of other stores can be opened",
+    "orders.js",
+    "WHERE o.store_id=$1 AND o.id=$2",
+    "WHERE $1::text IS NOT NULL AND o.id=$2",
+    ["security", "integration"],
+  ],
+  [
+    "a cart opens without its token",
+    "cart.js",
+    "AND (token_hash=$3 OR customer_id=$4) AND status='active'",
+    "AND ($3::text IS NOT NULL OR customer_id=$4) AND status='active'",
+    ["security"],
+  ],
+  [
+    "a checkout opens without its token",
+    "checkout.js",
+    "FROM checkouts WHERE store_id=$1 AND id=$2 AND token_hash=$3`, [storeId, id, sha256(token)]",
+    "FROM checkouts WHERE store_id=$1 AND id=$2 AND $3::text IS NOT NULL`, [storeId, id, sha256(token)]",
+    ["security"],
+  ],
+  ["attempts are never limited", "limits.js", "if (row.count > max)", "if (false)", ["security"]],
+  [
+    "a changed price is charged without asking",
+    "checkout.js",
+    "if (d.expectedTotal !== undefined && d.expectedTotal !== t.total)",
+    "if (false)",
+    ["commerce"],
+  ],
+  ["sold files can be downloaded for ever", "orders.js", "AND d.remaining > 0", "AND true", ["features"]],
+  [
+    "webhooks reach private addresses",
+    "events.js",
+    "export const isPublicAddress = (ip) =>",
+    "export const isPublicAddress = (ip) => ip !== '' ||",
+    ["analytics-webhooks-plugins", "security"],
+  ],
+  ["plugins see personal data", "plugins.js", 'this.sees(name, "customer-data") ? row.payload', "true ? row.payload", ["features"]],
+  ["formulas reach the spreadsheet", "reports.js", "/^[=+\\-@\\t\\r]/.test(s)", "false", ["reports"]],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: this is the text of the file that is changed
+  ["markup in names reaches the invoice", "invoice.js", ".replace(/[&<>\"']/g, (ch) => `&#${ch.charCodeAt(0)};`)", "", ["features"]],
+  ["a deadlock is not repeated", "db.js", 'new Set(["40P01", "40001"])', "new Set()", ["gift-cards", "commerce", "hardening"]],
+  [
+    "the ledger of gift cards can be rewritten",
+    "../migrations/004_payment_ledger.sql",
+    "CREATE TRIGGER gift_card_entries_append_only BEFORE UPDATE OR DELETE ON gift_card_entries FOR EACH ROW EXECUTE FUNCTION refuse_change();",
+    "",
+    ["gift-cards"],
+  ],
+  [
+    "a balance can be changed without the ledger",
+    "../migrations/004_payment_ledger.sql",
+    "CREATE TRIGGER gift_card_balance_protected BEFORE UPDATE OF balance ON gift_cards FOR EACH ROW EXECUTE FUNCTION protect_gift_card_balance();",
+    "",
+    ["gift-cards"],
+  ],
+];
+
+const only = process.argv[2];
+const used = [...new Set(CHANGES.filter(([what]) => !only || what.includes(only)).flatMap(([, , , , tests]) => tests))];
+/** True when all tests pass. */
+const passes = (tests) =>
+  spawnSync("pnpm", ["exec", "vitest", "run", "--bail", "1", ...tests.map((t) => `packages/server/test/${t}.test.ts`)], {
+    cwd: root,
+    env: { ...process.env, NODE_ENV: "test" },
+    timeout: 300_000,
+  }).status === 0;
+// Without this, tests that fail for another reason would look like tests that notice everything.
+if (!passes(used)) {
+  console.error("The tests fail before anything was changed");
+  process.exit(1);
+}
+let survived = 0;
+let original;
+let path;
+const restore = () => original !== undefined && writeFile(path, original);
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => void Promise.resolve(restore()).then(() => process.exit(1)));
+for (const [what, file, find, replace, tests] of CHANGES) {
+  if (only && !what.includes(only)) continue;
+  path = new URL(SERVER + file, `file://${root}`).pathname;
+  original = await readFile(path, "utf8");
+  const count = original.split(find).length - 1;
+  if (count !== 1) {
+    original = undefined;
+    console.log(`BROKEN    ${what}: the text was found ${count} times in ${file}. Update this script.`);
+    survived++;
+    continue;
+  }
+  const started = Date.now();
+  let unnoticed;
+  try {
+    await writeFile(
+      path,
+      original.replace(find, () => replace),
+    );
+    unnoticed = passes(tests);
+  } finally {
+    await restore();
+    original = undefined;
+  }
+  if (unnoticed) survived++;
+  console.log(`${unnoticed ? "SURVIVED " : "noticed  "} ${what} (${Math.round((Date.now() - started) / 1000)} s)`);
+}
+console.log(survived ? `${survived} of the changes went unnoticed` : "Every change was noticed by a test");
+process.exit(survived ? 1 : 0);
