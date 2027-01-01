@@ -189,6 +189,7 @@ const CHANGES = [
     "for (const other of [])",
     ["payments"],
   ],
+  ["a return is paid back twice", "returns.js", "if (running.parts && !running.failed)", "if (false)", ["features"]],
   [
     "anybody can write messages in JazzCash's name",
     "../../commerce-jazzcash/dist/index.js",

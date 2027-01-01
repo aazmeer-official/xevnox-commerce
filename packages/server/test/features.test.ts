@@ -497,18 +497,23 @@ describe("returns", () => {
     expect(mails).toHaveLength(1);
     expect(mails[0]!.text).not.toContain("on its way");
   });
-  it("keeps the amount that was really paid when two people refund it at the same moment", async () => {
-    const c = await customer();
-    const order = await env.buy(c, (await env.product(3, 1000)).id, 2, { email: c.email });
-    await deliver(order.id);
-    const r = await env.admin.returns.create(order.id, { items: [{ orderItemId: order.items[0]!.id, quantity: 2 }], reason: "Too small" });
-    await env.admin.returns.decide(r.id, { decision: "approved" });
-    await env.admin.returns.receive(r.id);
-    await Promise.all([300, 400, 500].map((amount) => code(env.admin.returns.refund(r.id, { amount }))));
-    const after = await env.admin.returns.get(r.id);
-    expect(after.status).toBe("refunded");
-    expect([300, 400, 500]).toContain(after.refundAmount);
-    expect((await env.admin.orders.get(order.id)).refunded).toBe(after.refundAmount);
+  it("pays once when several people press the button at the same moment, with or without an amount", async () => {
+    for (const amounts of [[300, 400, 500], Array(6).fill(undefined), Array(6).fill(undefined), [undefined, 0, 700]]) {
+      const c = await customer();
+      const order = await env.buy(c, (await env.product(9, 1000)).id, 3, { email: c.email }); // 3000 + 200
+      await deliver(order.id);
+      const r = await env.admin.returns.create(order.id, {
+        items: [{ orderItemId: order.items[0]!.id, quantity: 1 }],
+        reason: "Too small",
+      });
+      await env.admin.returns.decide(r.id, { decision: "approved" });
+      await env.admin.returns.receive(r.id);
+      await Promise.all(amounts.map((amount) => code(env.admin.returns.refund(r.id, amount === undefined ? {} : { amount }))));
+      const after = await env.admin.returns.get(r.id);
+      expect(after.status).toBe("refunded");
+      expect(amounts.map((a) => a ?? 1000)).toContain(after.refundAmount);
+      expect((await env.admin.orders.get(order.id)).refunded).toBe(after.refundAmount);
+    }
   });
   it("keeps to the window for customers but not for staff, and belongs to one customer", async () => {
     const c = await customer();

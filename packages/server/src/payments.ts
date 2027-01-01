@@ -35,6 +35,12 @@ export interface RefundResult {
   status: RefundStatus;
   refunds: { id: string; paymentId: string; provider: string; amount: number; status: RefundStatus; failure: string | null }[];
 }
+export interface RefundRequest {
+  amount: number;
+  key: string;
+  reason?: string;
+  paymentId?: string;
+}
 export const MAX_EVENT_ATTEMPTS = 12;
 type Outcome =
   | { state: "open" }
@@ -463,15 +469,27 @@ export class Payments {
   }
 
   // ---- Refunds ----
-  /** Gives back part or all of an order. Without a paymentId the provider payment is used first and gift cards after it. */
+  /**
+   * Gives back part or all of an order. Without a paymentId the provider payment is used first and gift cards after it.
+   * A function decides inside the same transaction, while the order is locked, and may answer null when nothing is to be paid.
+   */
+  async refundOrder(storeId: string, orderId: string, request: RefundRequest, actor?: string): Promise<RefundResult>;
   async refundOrder(
     storeId: string,
     orderId: string,
-    input: { amount: number; key: string; reason?: string; paymentId?: string },
+    request: (c: pg.PoolClient) => Promise<RefundRequest | null>,
+    actor?: string,
+  ): Promise<RefundResult | null>;
+  async refundOrder(
+    storeId: string,
+    orderId: string,
+    request: RefundRequest | ((c: pg.PoolClient) => Promise<RefundRequest | null>),
     actor = "system",
-  ): Promise<RefundResult> {
-    await tx(this.pool, async (c) => {
+  ): Promise<RefundResult | null> {
+    const key = await tx(this.pool, async (c) => {
       const o = await lockOrder(c, storeId, orderId);
+      const input = typeof request === "function" ? await request(c) : request;
+      if (!input) return null;
       const payments = (await this.lockPayments(c, orderId)).filter((p) => !input.paymentId || p.id === input.paymentId);
       if (!payments.length) fail("NOT_FOUND", "This payment does not belong to the order");
       if (
@@ -483,13 +501,14 @@ export class Payments {
           payments.map((p) => p.id),
         )
       )
-        return;
+        return input.key;
       if (o.status === "cancelling") fail("CONFLICT", "This order is being cancelled and its refund is already running");
       const parts = await this.split(c, payments, input.amount);
       await this.assertCardsReturned(c, storeId, orderId, parts, payments);
       await this.record(c, storeId, parts, input.key, actor, input.reason);
+      return input.key;
     });
-    return this.run(storeId, input.key);
+    return key === null ? null : this.run(storeId, key);
   }
   async refundPayment(
     storeId: string,

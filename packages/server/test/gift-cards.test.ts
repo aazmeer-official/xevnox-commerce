@@ -327,6 +327,28 @@ describe("giving the money back", () => {
     const [fresh] = await rows("SELECT balance, recipient_email, source FROM gift_cards WHERE note LIKE 'Replaces%'");
     expect(fresh).toEqual({ balance: 1200, recipient_email: "g@example.com", source: "refund" });
   });
+  it("a return pays only the rest when its first refund went through in part", async () => {
+    const g = await card(500);
+    const { c } = await fill(1000);
+    const checkout = await c.checkout.create(details({ giftCards: [g.code] })); // 1200, of which 700 are paid with Stripe.
+    const pay = await c.payments.create({ checkoutId: checkout.id, provider: "stripe" });
+    stripe.pay(pay.providerRef);
+    const order = await env.admin.orders.get((await c.payments.verify(checkout.id)).order!.id);
+    await env.admin.orders.ship(order.id);
+    await env.admin.orders.updateShipment(order.id, { status: "delivered" });
+    const r = await env.admin.returns.create(order.id, { items: [{ orderItemId: order.items[0]!.id, quantity: 1 }], reason: "Too small" });
+    await env.admin.returns.decide(r.id, { decision: "approved" });
+    await env.admin.returns.receive(r.id);
+    stripe.state.refund = { status: "failed" }; // The bank declines its 700. The 300 for the gift card go through.
+    expect(await code(env.admin.returns.refund(r.id))).toBe("REFUND_FAILED");
+    expect(await balance(g.id)).toBe(300);
+    expect(await env.admin.returns.get(r.id)).toMatchObject({ status: "received", suggestedRefund: 700 });
+    stripe.state.refund = { status: "succeeded" };
+    const done = await env.admin.returns.refund(r.id);
+    expect(done).toMatchObject({ refund: { amount: 700, status: "succeeded" }, return: { status: "refunded", refundAmount: 1000 } });
+    expect(done.order).toMatchObject({ refunded: 1000, paymentStatus: "partially_refunded" });
+    expect(await balance(g.id)).toBe(300);
+  });
   it("a late payment takes the card again, or is refunded when the card was spent elsewhere", async () => {
     const late = async (spendFirst: boolean) => {
       const g = await card(700);
