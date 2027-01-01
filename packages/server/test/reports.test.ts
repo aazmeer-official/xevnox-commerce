@@ -134,6 +134,20 @@ describe("reports", () => {
     expect(await code(env.admin.reports.get("sales", { from: "2020-01-01", to: "2026-01-01" }))).toBe("VALIDATION_ERROR");
     expect(await code(env.admin.reports.get("nothing" as ReportName))).toBe("NOT_FOUND");
   });
+  it("show the sales of one product or category by day", async () => {
+    const other = await env.product(5, 700, { title: "Towel", category: "bath" });
+    await env.buy(env.shop(), other.id, 2);
+    const mug = (await env.admin.products.list({ search: "Mug" })).items[0]!;
+    const only = (filter: { product?: string; category?: string }) => env.admin.reports.get("product-sales", { ...range, ...filter });
+    for (const filter of [{ product: mug.id }, { product: mug.slug }, { category: "kitchen" }, { product: mug.slug, category: "kitchen" }])
+      expect((await only(filter)).rows).toEqual([{ date: today, units: 3, orders: 2, revenue: 2800 }]);
+    expect((await only({ category: "bath" })).rows).toMatchObject([{ units: 2, orders: 1, revenue: 1400 }]);
+    expect((await only({ product: mug.slug, category: "bath" })).rows).toMatchObject([{ units: 0, orders: 0, revenue: 0 }]);
+    expect((await only({})).rows).toMatchObject([{ units: 5, orders: 3, revenue: 4200 }]);
+    expect((await env.admin.reports.get("products", { ...range, category: "bath" })).rows).toMatchObject([{ title: "Towel", units: 2 }]);
+    // A filter that a report does not know is refused instead of ignored.
+    expect(await code(env.admin.reports.get("sales", { ...range, category: "bath" }))).toBe("VALIDATION_ERROR");
+  });
 });
 
 describe("Resend", () => {

@@ -17,6 +17,8 @@ interface Report {
   dated: boolean;
   /** Needed in addition to analytics:read, when the report names people or single payments. */
   needs?: Permission;
+  /** Can be narrowed down to one product or category. */
+  filtered?: true;
   columns: Column[];
   sql: string;
 }
@@ -24,6 +26,8 @@ const money = (key: string, label: string): Column => ({ key, label, kind: "mone
 const text = (key: string, label: string): Column => ({ key, label });
 const range = (column: string) => within(column);
 const MAX_ROWS = 50_000;
+/** $5 is a product's id or slug, $6 a category. Both may be empty. */
+const CHOSEN = "($5::text IS NULL OR pr.id=$5 OR pr.slug=$5) AND ($6::text IS NULL OR pr.category=$6)";
 
 const REPORTS = {
   sales: {
@@ -69,9 +73,19 @@ const REPORTS = {
         COALESCE(o.shipping_address->>'country', o.billing_address->>'country') AS country, o.subtotal, o.discount, o.shipping, o.tax, o.total, (SELECT COALESCE(sum(r.amount),0)::bigint FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE p.order_id=o.id AND r.status='succeeded') AS refunded
       FROM orders o WHERE o.store_id=$1 AND ${range("o.created_at")} ORDER BY o.number`,
   },
+  "product-sales": {
+    title: "Sales of a product or category by day",
+    dated: true,
+    filtered: true,
+    columns: [text("date", "Date"), text("units", "Units sold"), text("orders", "Orders"), money("revenue", "Revenue after discounts")],
+    sql: `SELECT to_char(d,'YYYY-MM-DD') AS date, COALESCE(s.units,0)::int AS units, COALESCE(s.orders,0)::int AS orders, COALESCE(s.revenue,0)::bigint AS revenue FROM generate_series($2::date::timestamp, $3::date::timestamp, interval '1 day') d
+      LEFT JOIN (SELECT (o.created_at AT TIME ZONE $4)::date AS day, sum(i.quantity) AS units, count(DISTINCT o.id) AS orders, sum(i.quantity*i.unit_price - i.discount) AS revenue FROM orders o JOIN order_items i ON i.order_id=o.id LEFT JOIN products pr ON pr.id=i.product_id
+        WHERE o.store_id=$1 AND o.status<>'cancelled' AND ${range("o.created_at")} AND ${CHOSEN} GROUP BY 1) s ON s.day=d::date ORDER BY d`,
+  },
   products: {
     title: "Products",
     dated: true,
+    filtered: true,
     columns: [
       text("title", "Product"),
       text("sku", "SKU"),
@@ -83,7 +97,7 @@ const REPORTS = {
     ],
     sql: `SELECT i.title, i.sku, max(pr.category) AS category, sum(i.quantity)::int AS units, count(DISTINCT o.id)::int AS orders, sum(i.quantity*i.unit_price - i.discount)::bigint AS revenue,
         COALESCE(sum((SELECT sum(t.quantity) FROM return_items t JOIN returns r ON r.id=t.return_id WHERE t.order_item_id=i.id AND r.status IN ('received','refunded'))),0)::int AS returned
-      FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN products pr ON pr.id=i.product_id WHERE i.store_id=$1 AND o.status<>'cancelled' AND ${range("o.created_at")} GROUP BY i.title, i.sku ORDER BY revenue DESC, i.sku`,
+      FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN products pr ON pr.id=i.product_id WHERE i.store_id=$1 AND o.status<>'cancelled' AND ${range("o.created_at")} AND ${CHOSEN} GROUP BY i.title, i.sku ORDER BY revenue DESC, i.sku`,
   },
   categories: {
     title: "Categories",
@@ -281,11 +295,18 @@ const allowed = (name: string, permissions: readonly Permission[]) => {
 };
 /** The reports somebody may open. */
 export const reportList = (permissions: readonly Permission[]) =>
-  REPORT_NAMES.filter((name) => allowed(name, permissions)).map((name) => ({ name, title: find(name).title, dated: find(name).dated }));
+  REPORT_NAMES.filter((name) => allowed(name, permissions)).map((name) => {
+    const { title, dated, filtered = false } = find(name);
+    return { name, title, dated, filtered };
+  });
 export function assertMayRead(name: string, permissions: readonly Permission[]) {
   if (!allowed(name, permissions)) fail("FORBIDDEN", `This report also needs the ${find(name).needs} permission`);
 }
-export const reportQuery = analyticsQuery.extend({ format: z.enum(["json", "csv"]).default("json") });
+export const reportQuery = analyticsQuery.extend({
+  format: z.enum(["json", "csv"]).default("json"),
+  product: z.string().min(1).max(200).optional(),
+  category: z.string().min(1).max(100).optional(),
+});
 
 /** Quotes what needs quoting, and stops a spreadsheet from running a cell that starts like a formula. */
 export function csvCell(value: unknown): string {
@@ -296,8 +317,14 @@ export function csvCell(value: unknown): string {
 }
 export async function report(q: Q, storeId: string, name: string, f: z.infer<typeof reportQuery>) {
   const r = find(name);
+  if (!r.filtered && (f.product || f.category)) fail("VALIDATION_ERROR", "This report cannot be narrowed down to a product or category");
   const period = await dateRange(q, storeId, f);
-  const rows = await many(q, `${r.sql} LIMIT ${MAX_ROWS}`, r.dated ? [storeId, period.from, period.to, period.tz] : [storeId]);
+  const params = [
+    storeId,
+    ...(r.dated ? [period.from, period.to, period.tz] : []),
+    ...(r.filtered ? [f.product ?? null, f.category ?? null] : []),
+  ];
+  const rows = await many(q, `${r.sql} LIMIT ${MAX_ROWS}`, params);
   return {
     name,
     title: r.title,

@@ -78,10 +78,10 @@ describe("nobody gets further than their role", () => {
     const get = async (who: Record<string, string>, name: string) => (await env.raw("GET", `/v1/admin/reports/${name}`, who)).status;
     for (const name of ["customers", "orders", "payments", "refunds", "gift-cards", "returns", "shipments", "reconciliation"])
       expect([name, await get(analyst, name), await get(owner, name)]).toEqual([name, 403, 200]);
-    for (const name of ["sales", "products", "categories", "promotions", "taxes", "inventory"])
+    for (const name of ["sales", "product-sales", "products", "categories", "promotions", "taxes", "inventory"])
       expect([name, await get(analyst, name)]).toEqual([name, 200]);
     const offered = (await env.raw("GET", "/v1/admin/reports", analyst)).body.map((r: { name: string }) => r.name);
-    expect(offered.sort()).toEqual(["categories", "inventory", "products", "promotions", "sales", "taxes"]);
+    expect(offered.sort()).toEqual(["categories", "inventory", "product-sales", "products", "promotions", "sales", "taxes"]);
   });
   it("a customer's page leaves out the orders for those who may not read orders", async () => {
     const buyer = await customer();

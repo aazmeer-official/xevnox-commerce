@@ -18,7 +18,7 @@ Measured on 1 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Lin
 
 | Check | Result |
 | --- | --- |
-| Unit and integration tests, 18 files | 284 of 284 passed |
+| Unit and integration tests, 18 files | 285 of 285 passed |
 | Browser journeys with production builds of the shops | 16 of 16 passed |
 | Protections removed on purpose | 32 of 32 noticed |
 | Container test | 19 of 19 passed, with stand-in base images, see [Docker](DOCKER.md#the-test) |

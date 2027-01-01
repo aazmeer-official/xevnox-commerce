@@ -217,7 +217,7 @@ Send a secret key or a staff session. Which role may do what is under [Roles](do
 | `GET /v1/admin/carts/abandoned` | `customers:read` | `idleHours`, `limit` |
 | `GET /v1/admin/analytics` | `analytics:read` | `from`, `to`, `timezone` |
 | `GET /v1/admin/reports` | `analytics:read` | The reports this person may see |
-| `GET /v1/admin/reports/:name` | `analytics:read` and what the report shows | `from`, `to`, `timezone`, `format=csv` |
+| `GET /v1/admin/reports/:name` | `analytics:read` and what the report shows | `from`, `to`, `timezone`, `product`, `category`, `format=csv` |
 | `GET /v1/admin/usage` | `analytics:read` | Requests per day |
 
 ## Admin: settings

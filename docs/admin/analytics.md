@@ -32,7 +32,7 @@ Without dates you get the last 30 days. Without a timezone, the store's own is u
 
 ## Reports
 
-`sales`, `orders`, `products`, `categories`, `customers`, `payments`, `refunds`, `promotions`, `shipments`, `taxes`, `returns`, `inventory`, `gift-cards`, `reconciliation`
+`sales`, `product-sales`, `orders`, `products`, `categories`, `customers`, `payments`, `refunds`, `promotions`, `shipments`, `taxes`, `returns`, `inventory`, `gift-cards`, `reconciliation`
 
 ```ts
 import { writeFile } from "node:fs/promises";
@@ -40,6 +40,13 @@ import { writeFile } from "node:fs/promises";
 const sales = await admin.reports.get("sales", { from: "2027-01-01", to: "2027-01-31" });
 console.log(sales.columns, sales.rows);
 await writeFile("sales.csv", await admin.reports.csv("sales", { from: "2027-01-01", to: "2027-01-31" }));
+```
+
+`product-sales` and `products` can be narrowed down to one product or category:
+
+```ts
+const shirts = await admin.reports.get("product-sales", { from: "2027-01-01", to: "2027-01-31", category: "apparel" });
+const tee = await admin.reports.get("product-sales", { product: "classic-tee" }); // Units, orders and revenue for every day
 ```
 
 In CSV files amounts are decimal numbers that a spreadsheet can add up, and text that looks like a formula is made harmless. A report ends after 50,000 rows; `complete` is then `false`. Each report needs the permission to read what is in it.

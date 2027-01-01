@@ -573,8 +573,9 @@ const reports = {
     const list = await api("/reports");
     const name = query.get("report") ?? "sales";
     const range = { from: query.get("from") ?? daysAgo(29), to: query.get("to") ?? today() };
-    const dated = list.find((r) => r.name === name)?.dated;
-    const q = new URLSearchParams(dated ? range : {});
+    const { dated, filtered } = list.find((r) => r.name === name) ?? {};
+    const chosen = filtered ? [...query].filter(([k, v]) => (k === "product" || k === "category") && v) : [];
+    const q = new URLSearchParams([...Object.entries(dated ? range : {}), ...chosen]);
     const data = await api(`/reports/${encodeURIComponent(name)}?${q}`);
     const cell = (c, v) => (c.kind && typeof v === "number" ? num(money(v)) : typeof v === "number" ? num(v) : v);
     return [
@@ -582,6 +583,12 @@ const reports = {
         ["report", "Report", { options: list.map((r) => [r.name, r.title]), value: name }],
         ["from", "From", { type: "date", value: range.from }],
         ["to", "To", { type: "date", value: range.to }],
+        ...(filtered
+          ? [
+              ["category", "Category", { value: query.get("category") }],
+              ["product", "Product", { value: query.get("product"), hint: "The last part of its address, such as classic-tee" }],
+            ]
+          : []),
       ]),
       el("h2", {}, data.title),
       data.complete === false && panel("This report was cut off at 50,000 rows. Choose a shorter period."),

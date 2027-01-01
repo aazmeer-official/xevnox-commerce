@@ -367,6 +367,7 @@ export interface Analytics {
 export type ReportName =
   | "sales"
   | "orders"
+  | "product-sales"
   | "products"
   | "categories"
   | "customers"
@@ -379,6 +380,13 @@ export type ReportName =
   | "inventory"
   | "gift-cards"
   | "reconciliation";
+export interface ReportQuery {
+  from?: string;
+  to?: string;
+  timezone?: string;
+  product?: string;
+  category?: string;
+}
 export interface Report {
   name: string;
   title: string;
@@ -674,11 +682,11 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
       usage: () => http<{ day: string; requests: number }[]>(`${admin}/usage`),
     },
     reports: {
-      list: () => http<{ name: ReportName; title: string; dated: boolean }[]>(`${admin}/reports`),
-      get: (name: ReportName, query: { from?: string; to?: string; timezone?: string } = {}) =>
-        http<Report>(`${admin}/reports/${id(name)}`, { query }),
+      list: () => http<{ name: ReportName; title: string; dated: boolean; filtered: boolean }[]>(`${admin}/reports`),
+      /** product (id or slug) and category work for the reports "product-sales" and "products". */
+      get: (name: ReportName, query: ReportQuery = {}) => http<Report>(`${admin}/reports/${id(name)}`, { query }),
       /** The same as a CSV file. Amounts are decimal numbers, and cells that look like formulas are made harmless. */
-      csv: (name: ReportName, query: { from?: string; to?: string; timezone?: string } = {}) =>
+      csv: (name: ReportName, query: ReportQuery = {}) =>
         http<string>(`${admin}/reports/${id(name)}`, { query: { ...query, format: "csv" }, as: "text" }),
     },
     settings: {

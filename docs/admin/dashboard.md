@@ -16,7 +16,7 @@ With more than one store, add the store id and a role: `create-admin you@example
 | Gift cards | Create, block, correct, replace a code, ledger |
 | Products, Collections, Stock, Discounts, Reviews | The catalogue |
 | Customers | Profile, orders, tax exemption, block, export, delete |
-| Reports | 14 reports, on screen and as CSV |
+| Reports | 15 reports, on screen and as CSV |
 | Webhooks, Plugins, API keys, Staff, Activity, Settings | The rest |
 
 ## Roles
