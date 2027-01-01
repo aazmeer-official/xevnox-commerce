@@ -3,6 +3,7 @@
 // Usage: STARTER_DATABASE_URL=postgres://user:password@127.0.0.1:5432/ node scripts/check-starters.mjs [nextjs react typescript]
 // The databases starter_<template> are deleted and made again. Needs "pnpm build" first, and the ports 3000 and 4000.
 import { spawn, spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +15,8 @@ const base = process.env.STARTER_DATABASE_URL ?? "postgres://xev:xev@127.0.0.1:5
 // Different package managers, so that each of them is tried at least once.
 const PM = { nextjs: "npm", react: "pnpm", typescript: "npm" };
 const chosen = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(PM);
-const dir = await mkdtemp(join(tmpdir(), "xevnox-starters-"));
+// On Windows the folder for temporary files can have a short name such as RUNNER~1, which no developer's project has.
+const dir = realpathSync.native(await mkdtemp(join(tmpdir(), "xevnox-starters-")));
 const run = (command, args, cwd, env = {}) => {
   const r = spawnSync(command, args, { cwd, shell, encoding: "utf8", env: { ...process.env, CI: "1", ...env } });
   if (r.status !== 0) throw new Error(`${command} ${args.join(" ")} failed in ${cwd}:\n${(r.stdout + r.stderr).slice(-4000)}`);
@@ -87,6 +89,8 @@ try {
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    const refused = [];
+    page.on("response", (r) => r.status() >= 400 && refused.push(`${r.status()} ${r.url()}`));
     page.setDefaultTimeout(30_000);
     try {
       await until("The server", answers("http://localhost:4000/health/ready"));
@@ -162,7 +166,7 @@ try {
     } catch (e) {
       await writeFile(join(tmpdir(), `${name}.log`), log);
       await page.screenshot({ path: join(tmpdir(), `${name}.png`), fullPage: true }).catch(() => undefined);
-      throw new Error(`${template}: ${e.message}\n${errors.join("\n")}\n--- last output of dev ---\n${log.slice(-1500)}`);
+      throw new Error(`${template}: ${e.message}\n${[...errors, ...refused].join("\n")}\n--- last output of dev ---\n${log.slice(-1500)}`);
     } finally {
       await context.close();
       if (process.platform === "win32") spawnSync("taskkill", ["/pid", dev.pid, "/T", "/F"]);
