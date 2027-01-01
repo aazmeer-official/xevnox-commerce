@@ -4,6 +4,7 @@ import { audit, many, newId, one, type Pool, type Q, tx } from "./db.js";
 import { fail } from "./errors.js";
 import { emit } from "./events.js";
 import { openStock } from "./inventory.js";
+import { assertRoom } from "./platform.js";
 
 const price = z.number().int().min(0).max(1_000_000_000);
 const size = z.number().int().min(1).max(100_000).nullable();
@@ -322,6 +323,7 @@ async function insertVariant(c: Q, storeId: string, productId: string, kind: str
 export async function createProduct(pool: Pool, storeId: string, p: z.infer<typeof productInput>, actor = "system") {
   const id = newId("prod");
   return tx(pool, async (c) => {
+    await assertRoom(c, storeId, "products");
     await c.query(
       `INSERT INTO products (id,store_id,title,slug,description,kind,category,images,status,tags,attributes,featured,seo_title,seo_description,tax_class,metadata) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
       [
@@ -393,6 +395,9 @@ export async function updateProduct(
   return tx(pool, async (c) => {
     await requireProduct(c, storeId, id);
     if (!entries.length) return getProduct(c, storeId, id, true);
+    // Archived products do not count for the plan, so bringing one back is like adding one.
+    if (patch.status && patch.status !== "archived" && (await one(c, "SELECT 1 FROM products WHERE id=$1 AND status='archived'", [id])))
+      await assertRoom(c, storeId, "products");
     await c.query(
       `UPDATE products SET ${entries.map(([k], i) => `${PRODUCT_COLUMN[k]}=$${i + 3}`).join(",")} WHERE store_id=$1 AND id=$2`,
       [storeId, id, ...entries.map(([k, v]) => (k === "images" ? JSON.stringify(v) : v))],

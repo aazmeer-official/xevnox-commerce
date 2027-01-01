@@ -29,6 +29,7 @@ export { normalizeCode } from "./gift-cards.js";
 export { checkIntegrity, type IntegrityProblem } from "./integrity.js";
 export { clientKey } from "./limits.js";
 export { formatAmount, minorDigits } from "./money.js";
+export { runBilling } from "./platform.js";
 export {
   type CheckoutSnapshot,
   type CheckoutValidator,

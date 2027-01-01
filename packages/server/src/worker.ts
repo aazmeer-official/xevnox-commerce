@@ -3,6 +3,7 @@ import type { Pool } from "./db.js";
 import { deliverDue } from "./email.js";
 import { type DeliveryOptions, deliverWebhooks } from "./events.js";
 import type { Payments } from "./payments.js";
+import { runBilling } from "./platform.js";
 import type { PluginHost } from "./plugins.js";
 import type { Reconciliation } from "./reconciliation.js";
 
@@ -55,6 +56,7 @@ export function createWorker(o: {
     ["reconciliation", 3_600_000, () => o.reconciliation.runDue()],
     ["cleanup", 3_600_000, () => cleanup(o.pool)],
     ["backups", 3_600_000, watchBackups],
+    ["billing", 600_000, () => runBilling(o.pool)],
   ];
   const timers = new Set<NodeJS.Timeout>();
   const running = new Set<Promise<unknown>>();

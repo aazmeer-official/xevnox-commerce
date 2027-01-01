@@ -11,7 +11,9 @@ export class CommerceError extends Error {
 }
 export interface HttpOptions {
   apiUrl: string;
-  apiKey: string;
+  /** Left out for the platform, which sends a token of its own. */
+  apiKey?: string;
+  headers?: Record<string, string>;
   timeoutMs?: number;
   retries?: number;
   fetch?: typeof fetch;
@@ -46,7 +48,12 @@ export function createHttp(o: HttpOptions) {
         res = await doFetch(url, {
           method,
           signal: r.signal ? AbortSignal.any([r.signal, timeout]) : timeout,
-          headers: { "x-api-key": o.apiKey, ...(r.body !== undefined && { "content-type": "application/json" }), ...r.headers },
+          headers: {
+            ...(o.apiKey && { "x-api-key": o.apiKey }),
+            ...o.headers,
+            ...(r.body !== undefined && { "content-type": "application/json" }),
+            ...r.headers,
+          },
           body: (r.raw as BodyInit | undefined) ?? (r.body === undefined ? undefined : JSON.stringify(r.body)),
         });
       } catch (e) {

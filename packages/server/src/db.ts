@@ -117,24 +117,23 @@ export interface StoreOptions {
   taxInclusive?: boolean;
   timezone?: string;
 }
-export async function createStore(pool: Pool, name: string, options: StoreOptions = {}) {
+export async function insertStore(c: Q, name: string, options: StoreOptions = {}) {
   const storeId = newId("store");
-  return tx(pool, async (c) => {
-    await c.query("INSERT INTO stores (id,name,currency,tax_inclusive,timezone) VALUES ($1,$2,$3,$4,$5)", [
-      storeId,
-      name,
-      options.currency ?? "usd",
-      options.taxInclusive ?? false,
-      options.timezone ?? "UTC",
-    ]);
-    await c.query("INSERT INTO locations (id,store_id,name) VALUES ($1,$2,'Main')", [newId("loc"), storeId]);
-    return {
-      storeId,
-      publicKey: (await createApiKey(c, storeId, "public")).key,
-      secretKey: (await createApiKey(c, storeId, "secret")).key,
-    };
-  });
+  await c.query("INSERT INTO stores (id,name,currency,tax_inclusive,timezone) VALUES ($1,$2,$3,$4,$5)", [
+    storeId,
+    name,
+    options.currency ?? "usd",
+    options.taxInclusive ?? false,
+    options.timezone ?? "UTC",
+  ]);
+  await c.query("INSERT INTO locations (id,store_id,name) VALUES ($1,$2,'Main')", [newId("loc"), storeId]);
+  return {
+    storeId,
+    publicKey: (await createApiKey(c, storeId, "public")).key,
+    secretKey: (await createApiKey(c, storeId, "secret")).key,
+  };
 }
+export const createStore = (pool: Pool, name: string, options: StoreOptions = {}) => tx(pool, (c) => insertStore(c, name, options));
 
 /** Which rows of api_keys still open something. Every place that looks up a key uses this. */
 export const KEY_WORKS = "revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())";

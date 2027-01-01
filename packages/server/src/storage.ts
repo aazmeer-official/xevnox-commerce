@@ -2,6 +2,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { audit, newId, one, type Pool } from "./db.js";
 import { fail } from "./errors.js";
+import { countUpload } from "./platform.js";
 
 export interface StorageProvider {
   readonly name: string;
@@ -30,10 +31,11 @@ export const mediaType = (key: string): string => KINDS.find((k) => key.endsWith
 export const isImageKey = (key: string): boolean => /^img_[a-f0-9]+\.(png|jpg|gif|webp)$/.test(key);
 
 /** The type is decided from the bytes, never from the client's header. SVG is refused because it can carry scripts. */
-export async function storeImage(storage: StorageProvider | undefined, body: unknown) {
+export async function storeImage(storage: StorageProvider | undefined, body: unknown, count?: (bytes: number) => Promise<unknown>) {
   if (!storage) fail("VALIDATION_ERROR", "No storage provider is configured");
   if (!Buffer.isBuffer(body) || !body.length) fail("VALIDATION_ERROR", "Send the image bytes as the request body");
   const kind = KINDS.find((k) => k.test(body)) ?? fail("VALIDATION_ERROR", "Only PNG, JPEG, GIF and WebP images are accepted");
+  await count?.(body.length);
   return storage.put(`${newId("img")}.${kind.ext}`, body, kind.type);
 }
 
@@ -62,6 +64,7 @@ export async function storeFile(
     .trim()
     .slice(0, 150);
   if (!name) fail("VALIDATION_ERROR", "The file needs a name");
+  await countUpload(pool, storeId, body.length);
   const id = newId("file");
   await storage.putPrivate(id, body, "application/octet-stream");
   await pool.query(
@@ -73,8 +76,9 @@ export async function storeFile(
 }
 export async function removeFile(pool: Pool, storage: StorageProvider | undefined, storeId: string, id: string, actor: string) {
   const row =
-    (await one(pool, "DELETE FROM digital_files WHERE store_id=$1 AND id=$2 RETURNING storage_key, variant_id", [storeId, id])) ??
+    (await one(pool, "DELETE FROM digital_files WHERE store_id=$1 AND id=$2 RETURNING storage_key, variant_id, size", [storeId, id])) ??
     fail("NOT_FOUND", "File not found");
+  await countUpload(pool, storeId, -row.size);
   await storage?.removePrivate?.(row.storage_key);
   await audit(pool, storeId, actor, "file.removed", row.variant_id, { file: id });
 }

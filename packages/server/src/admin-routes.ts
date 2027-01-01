@@ -9,6 +9,7 @@ import * as events from "./events.js";
 import * as inventory from "./inventory.js";
 import { clientKey, limitAttempts } from "./limits.js";
 import * as mfa from "./mfa.js";
+import { countUpload } from "./platform.js";
 import * as reviews from "./reviews.js";
 import { header, page, param, type RouteContext } from "./routes.js";
 import * as staff from "./staff.js";
@@ -209,8 +210,8 @@ export async function adminRoutes(context: RouteContext) {
     return { ok: true };
   });
   app.post("/v1/admin/media", upload(5), async (req) => {
-    await authorize(req, "catalog:write");
-    return storeImage(plugins.storage, req.body);
+    const { s } = await authorize(req, "catalog:write");
+    return storeImage(plugins.storage, req.body, (bytes) => countUpload(pool, s, bytes));
   });
   app.get("/v1/admin/categories", async (req) => catalog.categories(pool, (await authorize(req, "catalog:read")).s, true));
   app.post("/v1/admin/categories", async (req) => {

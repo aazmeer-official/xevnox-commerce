@@ -3,6 +3,7 @@ import { audit, many, newId, newToken, one, type Pool, type Q, sha256, tx } from
 import { fail } from "./errors.js";
 import { CONFIRMED_MINUTES, codesLeft, PRIVILEGED, removeMfa, useCode } from "./mfa.js";
 import { checkPassword, hashPassword } from "./passwords.js";
+import { assertRoom } from "./platform.js";
 
 /** Roles that always exist. A store can add its own, see saveRole(). */
 export const ROLES = ["owner", "manager", "support"] as const;
@@ -126,7 +127,7 @@ export async function deleteRole(pool: Pool, storeId: string, name: string, acto
 }
 
 // ---- People ----
-function assertPassword(password: string) {
+export function assertPassword(password: string) {
   if (password.length < 12) fail("VALIDATION_ERROR", "Staff passwords need at least 12 characters");
 }
 export async function createAdminUser(
@@ -140,18 +141,23 @@ export async function createAdminUser(
   assertPassword(password);
   const needed = (await rolePermissions(pool, storeId, role)) ?? fail("VALIDATION_ERROR", `There is no role "${role}"`);
   if (typeof actor === "object") assertCovers(actor.permissions, needed);
-  const id = newId("adm");
   const passwordHash = await hashPassword(password);
-  await tx(pool, async (c) => {
-    await c.query("INSERT INTO admin_users (id,store_id,email,password_hash,role) VALUES ($1,$2,$3,$4,$5)", [
-      id,
-      storeId,
-      email.toLowerCase(),
-      passwordHash,
-      role,
-    ]);
-    await audit(c, storeId, typeof actor === "object" ? actor.name : actor, "staff.created", id, { email: email.toLowerCase(), role });
+  return tx(pool, async (c) => {
+    await assertRoom(c, storeId, "staff");
+    return insertAdmin(c, { storeId, email, passwordHash, role, actor: typeof actor === "object" ? actor.name : actor });
   });
+}
+export async function insertAdmin(c: Q, a: { storeId: string; email: string; passwordHash: string; role: string; actor: string }) {
+  const id = newId("adm");
+  const email = a.email.toLowerCase();
+  await c.query("INSERT INTO admin_users (id,store_id,email,password_hash,role) VALUES ($1,$2,$3,$4,$5)", [
+    id,
+    a.storeId,
+    email,
+    a.passwordHash,
+    a.role,
+  ]);
+  await audit(c, a.storeId, a.actor, "staff.created", id, { email, role: a.role });
   return id;
 }
 /** Runs before a code is compared, and counts the attempt. */

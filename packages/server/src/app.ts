@@ -11,6 +11,7 @@ import { CommerceError, fail, reasonOf } from "./errors.js";
 import { clientKey } from "./limits.js";
 import { Metrics } from "./metrics.js";
 import { Payments } from "./payments.js";
+import { platformRoutes } from "./platform-routes.js";
 import { type CommercePlugin, PluginHost, type PluginLogger } from "./plugins.js";
 import { MockProvider, type PaymentProvider, ProviderError } from "./providers.js";
 import { Reconciliation } from "./reconciliation.js";
@@ -47,6 +48,8 @@ export interface AppOptions {
   staffMfa?: "required" | "optional";
   /** Turns on GET /metrics for whoever sends this token. */
   metricsToken?: string;
+  /** Turns on the routes under /v1/platform for whoever sends this token: accounts, plans, limits and invoices of a hosted service. */
+  platformToken?: string;
   /** Who looks after the server. Gets an email when daily backups stop. */
   operatorEmail?: string;
   /** Called for every unexpected error, for example to forward it to an error tracker. It receives no request body and no headers. */
@@ -67,6 +70,7 @@ export async function buildApp(o: AppOptions) {
   if (o.allowPrivateWebhooks && !developing) throw new Error('Private webhook addresses need NODE_ENV to be "development" or "test"');
   if (o.staffMfa === "optional" && !developing) throw new Error('Optional two-step sign-in needs NODE_ENV to be "development" or "test"');
   if (o.metricsToken !== undefined && o.metricsToken.length < 16) throw new Error("The metrics token needs at least 16 characters");
+  if (o.platformToken !== undefined && o.platformToken.length < 32) throw new Error("The platform token needs at least 32 characters");
   // NaN, for example from a mistyped setting, would be no limit at all.
   for (const max of [o.rateLimitMax, o.strictRateLimitMax])
     if (max !== undefined && !(max >= 1)) throw new Error("A request limit must be a number from 1 upwards");
@@ -110,7 +114,7 @@ export async function buildApp(o: AppOptions) {
     for (const [storeId, n] of [...usage]) {
       usage.delete(storeId);
       await pool.query(
-        "INSERT INTO store_usage VALUES ($1, current_date, $2) ON CONFLICT (store_id,day) DO UPDATE SET requests=store_usage.requests+EXCLUDED.requests",
+        "INSERT INTO store_usage (store_id,day,requests) VALUES ($1, current_date, $2) ON CONFLICT (store_id,day) DO UPDATE SET requests=store_usage.requests+EXCLUDED.requests",
         [storeId, n],
       );
     }
@@ -175,7 +179,7 @@ export async function buildApp(o: AppOptions) {
   app.addHook("onSend", async (req, reply) => {
     if (closing) reply.header("connection", "close");
     // A cache in front of the API, such as a CDN, must never give the answer for one person to somebody else.
-    if (!reply.hasHeader("cache-control") && (req.url.startsWith("/v1/admin") || PERSONAL_HEADERS.some((h) => req.headers[h])))
+    if (!reply.hasHeader("cache-control") && (/^\/v1\/(admin|platform)/.test(req.url) || PERSONAL_HEADERS.some((h) => req.headers[h])))
       reply.header("cache-control", "private, no-store");
   });
 
@@ -300,6 +304,7 @@ export async function buildApp(o: AppOptions) {
   };
   storefrontRoutes(context);
   await adminRoutes(context);
+  if (o.platformToken) await platformRoutes(context, o.platformToken, worker);
   app.addHook("onClose", async () => {
     await worker.stop();
     await flushUsage().catch(log);

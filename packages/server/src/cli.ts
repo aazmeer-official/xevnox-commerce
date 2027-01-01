@@ -271,6 +271,7 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
       logger: true,
       storage: env.MEDIA_DIR ? diskStorage({ dir: env.MEDIA_DIR, publicUrl: publicUrl ?? `http://localhost:${port}` }) : undefined,
       metricsToken: env.METRICS_TOKEN,
+      platformToken: env.PLATFORM_TOKEN,
       ...options,
     });
     if (options.enableMock) app.log.warn("Mock payments are ON: orders can be placed without paying");
@@ -298,7 +299,11 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
 };
 async function setStatus(pool: Pool, status: "active" | "suspended") {
   const [storeId = stop(USAGE)] = args;
-  const res = await pool.query("UPDATE stores SET status=$2 WHERE id=$1", [storeId, status]);
+  const res = await pool.query("UPDATE stores SET status=$2, suspended_for=$3 WHERE id=$1", [
+    storeId,
+    status,
+    status === "suspended" ? "operator" : null,
+  ]);
   if (!res.rowCount) stop("There is no store with this id");
   await audit(pool, storeId, "system", `store.${status}`, storeId);
   console.log(`The store is now ${status}.`);
