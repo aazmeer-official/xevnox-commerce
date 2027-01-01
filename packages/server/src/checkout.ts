@@ -223,6 +223,7 @@ async function write(
     taxRates: seen.taxRates,
     taxExempt: await taxExempt(c, storeId, access.customerId),
     email: d.email,
+    ownCheckoutId: target.id,
     forCheckout: true,
   });
   const t = p.calc;

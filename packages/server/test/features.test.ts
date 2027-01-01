@@ -194,6 +194,54 @@ describe("files for sale", () => {
   });
 });
 
+describe("a customer who comes back from the payment page", () => {
+  it("still finds their own goods, coupon and gift card, while nobody else can take them", async () => {
+    const [p, other] = [await env.product(3), await env.product(3)];
+    const card = (await env.admin.giftCards.create({ amount: 500 }))[0]!;
+    await env.admin.discounts.create({ code: "ONCE", type: "fixed", value: 100, perCustomerLimit: 1, usageLimit: 1 });
+    const c = env.shop();
+    await c.cart.add(p.id, 3);
+    const input = { ...base(), couponCode: "ONCE", giftCards: [card.code] };
+    const preview = {
+      country: "PK",
+      shippingMethodId: env.shippingMethodId,
+      couponCode: "ONCE",
+      giftCards: [card.code],
+      email: input.email,
+    };
+    const first = await c.checkout.create(input);
+    await c.payments.create({ checkoutId: first.id, provider: "mock" });
+    // All three pieces, the only use of the coupon and the whole gift card are held by this checkout now.
+    const cart = await c.cart.get();
+    expect(cart.items[0]).toMatchObject({ available: 3, purchasable: true });
+    expect(await c.cart.quote(preview)).toMatchObject({
+      total: first.total,
+      amountDue: first.amountDue,
+      giftCards: [{ balance: 500, amount: 500 }],
+    });
+    const stranger = env.shop();
+    expect(await code(stranger.cart.add(p.id))).toBe("INSUFFICIENT_STOCK");
+    await stranger.cart.add(other.id);
+    expect(await code(stranger.cart.quote(preview))).toBe("INVALID_COUPON");
+    expect((await stranger.cart.quote({ giftCards: [card.code] })).giftCards).toMatchObject([{ balance: 0, amount: 0 }]);
+    expect(await c.giftCards.balance(card.code)).toMatchObject({ balance: 0, held: 500 });
+
+    expect(await code(c.cart.update(cart.items[0]!.id, { quantity: 4 }))).toBe("INSUFFICIENT_STOCK");
+    await c.cart.update(cart.items[0]!.id, { quantity: 2 });
+    const second = await c.checkout.create(input);
+    expect(second.total).toBe(2100);
+    expect(await rows("SELECT status FROM checkouts WHERE id=$1", [first.id])).toEqual([{ status: "cancelled" }]);
+    // The checkout already uses the coupon. Changing something else must not count that as a second use.
+    expect((await c.checkout.update(second.id, { note: "Ring twice" })).total).toBe(2100);
+    await c.payments.create({ checkoutId: second.id, provider: "mock" });
+    await c.payments.mockComplete(second.id);
+    expect((await c.payments.verify(second.id)).status).toBe("completed");
+    expect((await env.admin.products.get(p.id)).variants[0]).toMatchObject({ onHand: 1, reserved: 0 });
+    expect(await code(c.giftCards.balance(card.code))).toBe("OK");
+    expect(await c.giftCards.balance(card.code)).toMatchObject({ balance: 0, held: 0 });
+  });
+});
+
 describe("a whole address where only a destination is asked for", () => {
   it("is accepted by the SDK, and only the destination is sent", async () => {
     const p = await env.product(3);

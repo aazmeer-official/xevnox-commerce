@@ -160,7 +160,7 @@ function Finish({ email, address, country, currency, onEdit }: FinishProps) {
           )}
           <Problem error={coupon.apply.error} />
         </form>
-        <GiftCardInput quote={quote} />
+        <GiftCardInput />
       </section>
       <div>
         {quote && (

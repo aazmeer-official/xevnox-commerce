@@ -228,10 +228,14 @@ describe("gift cards and payment", () => {
     "GET /v1/carts/cart_1": () => cartWith(1),
     "POST /v1/gift-cards/balance": (b: { code: string }) =>
       b.code.startsWith("GOOD")
-        ? { id: `gft_${b.code}`, hint: b.code.slice(-4), balance: 40 }
+        ? { id: `gft_${b.code}`, hint: b.code.slice(-4), balance: b.code.endsWith("ZERO") ? 0 : 40, held: 0, status: "active" }
         : { error: { code: "GIFT_CARD_INVALID", message: "This gift card cannot be used" }, status: 400 },
-    "POST /v1/carts/cart_1/quote": (b: { giftCards?: string[] }) => ({ total: 100, amountDue: 100 - 40 * (b.giftCards?.length ?? 0) }),
+    "POST /v1/carts/cart_1/quote": (b: { giftCards?: string[] }) => {
+      if (b.giftCards) quotes++;
+      return { total: 100, amountDue: 100 - 40 * (b.giftCards?.length ?? 0) };
+    },
   };
+  let quotes = 0;
   it("adds checked cards to quote and checkout, never stores a code in the browser, and forgets them after the order", async () => {
     const bodies: any[] = [];
     const storage = memoryStorage();
@@ -266,6 +270,10 @@ describe("gift cards and payment", () => {
     });
     expect([result.current.cards.applied.codes, result.current.cards.apply.error?.code]).toEqual([[], "GIFT_CARD_INVALID"]);
     await act(async () => {
+      await result.current.cards.apply.mutate("GOOD-ZERO");
+    });
+    expect([result.current.cards.applied.codes, result.current.cards.apply.error?.code]).toEqual([[], "GIFT_CARD_EMPTY"]);
+    await act(async () => {
       await result.current.cards.apply.mutate(" GOOD-AAAA ");
       await result.current.cards.apply.mutate("GOOD-AAAA"); // The same card twice counts once.
     });
@@ -289,6 +297,14 @@ describe("gift cards and payment", () => {
       await result.current.checkout.verify.mutate();
     });
     expect(result.current.checkout.payment).toBeUndefined();
+    // The same cart and card later must ask the server again: the card is worth less now.
+    expect(quotes).toBeGreaterThan(0);
+    const before = quotes;
+    await act(async () => {
+      await result.current.cards.apply.mutate("GOOD-BBBB");
+    });
+    await waitFor(() => expect(quotes).toBeGreaterThan(before));
+    act(() => result.current.cards.clear());
     expect(result.current.cards.applied).toEqual({ codes: [], ids: [] });
     expect(written.join()).not.toContain("GOOD");
   });

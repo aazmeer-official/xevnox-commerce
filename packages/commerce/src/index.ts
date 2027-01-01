@@ -182,6 +182,8 @@ export function createCommerce(config: CommerceConfig) {
   };
   const me = "/v1/customers/me";
 
+  const giftCardBalance = (code: string) => http<GiftCard>("/v1/gift-cards/balance", { method: "POST", body: { code } });
+
   return {
     store: { get: () => http<StoreInfo>("/v1/store") },
     products: {
@@ -205,7 +207,18 @@ export function createCommerce(config: CommerceConfig) {
     },
     giftCards: {
       /** Throws GIFT_CARD_INVALID for a code that cannot be used. Wrong codes are limited per visitor. */
-      balance: (code: string) => http<GiftCard>("/v1/gift-cards/balance", { method: "POST", body: { code } }),
+      balance: giftCardBalance,
+      /**
+       * For the checkout: the card if it can pay for something now. Otherwise it fails with GIFT_CARD_EXPIRED, GIFT_CARD_EMPTY or GIFT_CARD_INVALID.
+       * Money held by a checkout that is still open counts, because that may be the customer's own.
+       */
+      async check(code: string): Promise<GiftCard> {
+        const card = await giftCardBalance(code);
+        if (card.status === "expired") throw new CommerceError("GIFT_CARD_EXPIRED", "This gift card has expired", 0);
+        if (card.balance + card.held === 0)
+          throw new CommerceError("GIFT_CARD_EMPTY", `The gift card ending in ${card.hint} has no balance left`, 0);
+        return card;
+      },
     },
     cart: {
       get: () => cartCall(""),

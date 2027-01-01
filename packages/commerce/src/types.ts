@@ -286,6 +286,8 @@ export interface GiftCard {
   hint: string;
   currency: string;
   balance: number;
+  /** Set aside for checkouts that are not paid yet. It comes back to the balance when they are given up. */
+  held: number;
   initialAmount: number;
   status: "active" | "disabled" | "expired" | "inactive";
   expiresAt: string | null;

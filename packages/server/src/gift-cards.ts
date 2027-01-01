@@ -203,9 +203,14 @@ export async function findCards(q: Q, storeId: string, choice: CardChoice): Prom
   if (unique.length > MAX_CARDS) fail("VALIDATION_ERROR", `Use at most ${MAX_CARDS} gift cards for one order`);
   return unique;
 }
-/** What the cards would cover, in the order the customer gave them. Changes nothing. */
-export async function previewCards(q: Q, storeId: string, ids: string[], payable: number, currency: string) {
-  const cards = await many<GiftCard>(q, "SELECT * FROM gift_cards WHERE store_id=$1 AND id = ANY($2)", [storeId, ids]);
+/** What the cards would cover, in the order the customer gave them. Changes nothing. Money held by the cart's own open checkout counts as there. */
+export async function previewCards(q: Q, storeId: string, ids: string[], payable: number, currency: string, ownCheckoutId?: string) {
+  const cards = await many<GiftCard>(
+    q,
+    `SELECT g.*, g.balance + COALESCE((SELECT sum(p.amount) FROM payments p WHERE p.gift_card_id=g.id AND p.checkout_id=$3 AND p.status='authorized'),0)::bigint AS balance
+    FROM gift_cards g WHERE g.store_id=$1 AND g.id = ANY($2)`,
+    [storeId, ids, ownCheckoutId ?? null],
+  );
   let left = payable;
   return ids.map((id) => {
     const card = cards.find((c) => c.id === id)!;
@@ -500,31 +505,35 @@ export async function replaceCode(pool: Pool, storeId: string, id: string, actor
 }
 
 // ---- For customers ----
-const forCustomer = (g: GiftCard) => ({
+/** held: set aside for checkouts that are not paid yet. It comes back to the balance when they are given up. */
+type HeldCard = GiftCard & { held: number };
+const WITH_HELD = `SELECT g.*, (SELECT COALESCE(sum(p.amount),0)::bigint FROM payments p WHERE p.gift_card_id=g.id AND p.status='authorized') AS held FROM gift_cards g`;
+const forCustomer = (g: HeldCard) => ({
   id: g.id,
   hint: g.code_hint,
   currency: g.currency,
   balance: g.balance,
+  held: g.held,
   initialAmount: g.initial_amount,
   status: g.expires_at && g.expires_at <= new Date() ? "expired" : g.status,
   expiresAt: g.expires_at,
 });
 export async function checkBalance(q: Q, storeId: string, code: string) {
-  const card = await one<GiftCard>(q, "SELECT * FROM gift_cards WHERE store_id=$1 AND code_hash=$2", [storeId, hashCode(code)]);
+  const card = await one<HeldCard>(q, `${WITH_HELD} WHERE g.store_id=$1 AND g.code_hash=$2`, [storeId, hashCode(code)]);
   if (card?.status !== "active") fail("GIFT_CARD_INVALID", "This gift card cannot be used");
   return forCustomer(card);
 }
 export async function customerCards(q: Q, storeId: string, customerId: string) {
-  const cards = await many<GiftCard>(
+  const cards = await many<HeldCard>(
     q,
-    "SELECT * FROM gift_cards WHERE store_id=$1 AND customer_id=$2 AND status<>'cancelled' ORDER BY created_at DESC",
+    `${WITH_HELD} WHERE g.store_id=$1 AND g.customer_id=$2 AND g.status<>'cancelled' ORDER BY g.created_at DESC`,
     [storeId, customerId],
   );
   return cards.map(forCustomer);
 }
 export async function customerCard(q: Q, storeId: string, customerId: string, id: string) {
   const card =
-    (await one<GiftCard>(q, "SELECT * FROM gift_cards WHERE store_id=$1 AND customer_id=$2 AND id=$3", [storeId, customerId, id])) ??
+    (await one<HeldCard>(q, `${WITH_HELD} WHERE g.store_id=$1 AND g.customer_id=$2 AND g.id=$3`, [storeId, customerId, id])) ??
     fail("NOT_FOUND", "Gift card not found");
   const entries = await many(
     q,
@@ -536,11 +545,12 @@ export async function customerCard(q: Q, storeId: string, customerId: string, id
 }
 /** Saves a card to an account. A card somebody else has already saved stays theirs. */
 export async function claimCard(pool: Pool, storeId: string, customerId: string, code: string) {
-  const row = await one<GiftCard>(
-    pool,
-    `UPDATE gift_cards SET customer_id=$3 WHERE store_id=$1 AND code_hash=$2 AND status='active' AND (customer_id IS NULL OR customer_id=$3) RETURNING *`,
-    [storeId, hashCode(code), customerId],
-  );
-  return row ? forCustomer(row) : fail("GIFT_CARD_INVALID", "This gift card cannot be used");
+  const row =
+    (await one(
+      pool,
+      `UPDATE gift_cards SET customer_id=$3 WHERE store_id=$1 AND code_hash=$2 AND status='active' AND (customer_id IS NULL OR customer_id=$3) RETURNING id`,
+      [storeId, hashCode(code), customerId],
+    )) ?? fail("GIFT_CARD_INVALID", "This gift card cannot be used");
+  return forCustomer((await one<HeldCard>(pool, `${WITH_HELD} WHERE g.id=$1`, [row.id]))!);
 }
 export const isCardProblem = (e: unknown): boolean => e instanceof CommerceError && e.code.startsWith("GIFT_CARD_");

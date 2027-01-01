@@ -8,21 +8,23 @@ import { Problem } from "./bits";
 /** At the checkout: cards that should pay, typed in or saved in the account. */
 export function GiftCardForm({ quote, currency }: { quote: Quote | undefined; currency: string }) {
   const cards = useGiftCards();
-  const savedOnes = cards.saved.filter((c) => c.status === "active" && c.balance > 0);
-  const typed = quote?.giftCards.filter((c) => !cards.applied.ids.includes(c.id)) ?? [];
+  const savedOnes = cards.saved.filter((c) => c.status === "active" && c.balance + c.held > 0);
+  // From what was typed and not from the quote, so a card can also be taken away when the quote failed because of it.
+  const typed = cards.applied.codes.map((code) => code.slice(-4).toUpperCase());
+  const covered = (hint: string) => quote?.giftCards.find((c) => c.hint === hint)?.amount;
   return (
     <section aria-label="Gift cards">
       {savedOnes.map((c) => (
         <label key={c.id} className="option">
           <input type="checkbox" checked={cards.applied.ids.includes(c.id)} onChange={() => cards.toggleSaved(c.id)} /> Use my gift card
           ending in {c.hint}
-          <span>{formatMoney(c.balance, currency)}</span>
+          <span>{formatMoney(c.balance + c.held, currency)}</span>
         </label>
       ))}
-      {typed.map((c) => (
-        <p key={c.id} className="coupon">
-          Gift card ending in {c.hint} pays {formatMoney(c.amount, currency)}.{" "}
-          <button type="button" className="text" onClick={() => cards.remove(c.hint)}>
+      {typed.map((hint) => (
+        <p key={hint} className="coupon">
+          Gift card ending in {hint} {covered(hint) === undefined ? "is used" : `pays ${formatMoney(covered(hint)!, currency)}`}.{" "}
+          <button type="button" className="text" onClick={() => cards.remove(hint)}>
             Remove card
           </button>
         </p>

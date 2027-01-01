@@ -3,7 +3,7 @@ import { catalogPages } from "./catalog.js";
 import { moneyPages } from "./money.js";
 import { home, sales } from "./sales.js";
 import { systemPages } from "./system.js";
-import { $, api, can, el, form, loadMe, me, router, say, session, setToken, view } from "./ui.js";
+import { $, api, button, can, el, form, loadMe, me, router, say, session, setToken, view } from "./ui.js";
 
 const pages = { ...sales, ...moneyPages, ...catalogPages, ...systemPages };
 const GROUPS = [
@@ -45,17 +45,24 @@ async function route() {
   }
   const mine = ++visit;
   frame(name);
+  // What is on the screen still belongs to the page before. Nobody should type into it or press its buttons while the next one loads.
+  view.inert = true;
+  let content;
   try {
-    const content = await page.render(id, new URLSearchParams(query));
-    // Somebody who clicks quickly must not see an earlier, slower page appear afterwards.
-    if (mine !== visit) return;
-    document.title = `${page.title}, ${me.store.name}`;
-    view.replaceChildren(el("h1", {}, page.title), ...content.flat(9).filter((c) => c !== null && c !== undefined && c !== false));
+    content = await page.render(id, new URLSearchParams(query));
   } catch (e) {
-    if (mine === visit) say(e.message);
+    if (mine === visit || !me) say(e.message); // Without "me" the session has ended, and the sign-in form is already there.
+    content = [button("Try again", route)];
   }
+  // Somebody who clicks quickly must not see an earlier, slower page appear afterwards.
+  if (mine !== visit) return;
+  view.inert = false;
+  document.title = `${page.title}, ${me.store.name}`;
+  view.replaceChildren(el("h1", {}, page.title), ...content.flat(9).filter((c) => c !== null && c !== undefined && c !== false));
 }
 async function start() {
+  visit++; // Whatever is still loading belongs to the session before.
+  view.inert = false;
   await loadMe();
   frame();
   if (me) return route();

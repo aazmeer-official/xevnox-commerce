@@ -1,5 +1,5 @@
 import type { CommerceError } from "@xevnox/commerce-react";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useId, useRef } from "react";
 
 export const Problem = ({ error }: { error: CommerceError | undefined }) => (error ? <p role="alert">{error.message}</p> : null);
 /** All text fields of a form, without the empty ones. */
@@ -7,14 +7,17 @@ export const read = (form: HTMLFormElement): Record<string, string> =>
   Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, String(v).trim()] as const).filter(([, v]) => v));
 export const day = (v: string) => new Date(v).toLocaleDateString("en-US", { dateStyle: "long" });
 
-/** One input above another. Every form in this store is made of these. */
+/** One input with its label. The hint describes the field and is not part of its name, so a screen reader says it after the label. */
 export function Field({ label, hint, ...input }: { label: string; hint?: string } & React.ComponentProps<"input">) {
+  const id = useId();
   return (
-    <label>
-      {label}
-      <input {...input} />
-      {hint && <small>{hint}</small>}
-    </label>
+    <div className="field">
+      <label>
+        {label}
+        <input {...input} aria-describedby={hint && id} />
+      </label>
+      {hint && <small id={id}>{hint}</small>}
+    </div>
   );
 }
 export function saveFile(blob: Blob, name: string) {

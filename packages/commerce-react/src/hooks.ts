@@ -224,10 +224,10 @@ export function useGiftCards() {
     applied,
     /** Cards in the customer's account. Empty for guests. */
     saved: saved.data ?? [],
-    /** Checks a code with the server before it is used. */
+    /** Takes a code only when the server says that it can pay for something now. */
     apply: useMutation(async (input: string) => {
       const code = input.trim();
-      const card = await client.giftCards.balance(code);
+      const card = await client.giftCards.check(code);
       const now = store.get<AppliedCards>("gift-cards").data ?? NO_CARDS;
       if (!now.codes.some((c) => c.slice(-4).toUpperCase() === card.hint)) change({ codes: [...now.codes, code] });
       return card;
@@ -277,7 +277,8 @@ export function useCheckout() {
   const payment = useStored<Payment>(store, "payment");
   const keep = (c: Checkout) => {
     store.set("checkout", c);
-    if (c.status !== "pending" && c.status !== "awaiting_payment") store.remove("payment");
+    // When a checkout ends, stock, coupon uses and gift cards have moved. A total worked out before that must not be shown again.
+    if (c.status !== "pending" && c.status !== "awaiting_payment") for (const key of ["payment", "quote"]) store.remove(key);
     if (c.status === "completed") {
       for (const key of ["cart", "orders", "products", "product", "saved-gift-cards"]) store.invalidate(key);
       for (const key of ["coupon", "gift-cards"]) store.remove(key);

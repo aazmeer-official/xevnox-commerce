@@ -48,8 +48,11 @@ export async function staffPage(browser: Browser, store: string) {
   await signInAdmin(page, store);
   return page;
 }
-export const menu = (page: Page, name: string) =>
-  page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true }).click();
+/** Opens a page of the dashboard. The old page stays until the new one has loaded, so wait for its heading. */
+export async function menu(page: Page, name: string) {
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true }).click();
+  await expect(page.getByRole("heading", { name, level: 1, exact: true })).toBeVisible();
+}
 
 // ---- Emails, as they really arrived over SMTP ----
 interface Mail {

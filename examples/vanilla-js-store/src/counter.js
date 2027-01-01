@@ -92,7 +92,8 @@ export async function counter() {
   const [saved, cards] = me ? await Promise.all([commerce.customers.addresses.list(), commerce.customers.giftCards.list()]) : [[], []];
   // Files are taxed where the customer lives. Vouchers are not taxed at all.
   const taxed = cart.requiresShipping || cart.items.some((i) => i.kind === "digital");
-  const typed = []; // Voucher codes are money, so they stay in this variable and are never written to the browser's storage.
+  let typed = []; // Voucher codes are money, so they stay in this variable and are never written to the browser's storage.
+  const used = h("div");
   const delivery = h("select", { name: "shippingMethodId" });
   const totals = h("ul", { className: "receipt" });
   const go = h("button", {}, "Pay");
@@ -124,6 +125,26 @@ export async function counter() {
     methods.hidden = quote.amountDue === 0;
     for (const input of methods.querySelectorAll("input")) input.disabled = methods.hidden;
     go.textContent = quote.amountDue ? `Pay ${money(quote.amountDue)}` : "Place the order";
+  }
+  async function vouchers() {
+    used.replaceChildren(
+      ...typed.map((t) =>
+        h(
+          "p",
+          {},
+          `Voucher ending in ${t.hint} is used. `,
+          button(
+            "Leave it out",
+            async () => {
+              typed = typed.filter((x) => x !== t);
+              await vouchers();
+            },
+            "link",
+          ),
+        ),
+      ),
+    );
+    await price();
   }
   async function options() {
     if (cart.requiresShipping) {
@@ -163,25 +184,26 @@ export async function counter() {
       {},
       withButton(code, button("Apply", price)),
       cards
-        .filter((c) => c.status === "active" && c.balance)
+        .filter((c) => c.status === "active" && c.balance + c.held > 0)
         .map((c) =>
           h(
             "label",
             { className: "check" },
             h("input", { type: "checkbox", name: `card.${c.id}`, onchange: guard(price) }),
-            `My voucher ending in ${c.hint}, ${money(c.balance)}`,
+            `My voucher ending in ${c.hint}, ${money(c.balance + c.held)}`,
           ),
         ),
       withButton(
         voucher,
         button("Use voucher", async () => {
           const value = counterForm.elements.giftCard.value.trim();
-          const card = await commerce.giftCards.balance(value);
+          const card = await commerce.giftCards.check(value);
           if (!typed.some((t) => t.hint === card.hint)) typed.push({ code: value, hint: card.hint });
           counterForm.elements.giftCard.value = "";
-          await price();
+          await vouchers();
         }),
       ),
+      used,
       totals,
       methods,
       go,

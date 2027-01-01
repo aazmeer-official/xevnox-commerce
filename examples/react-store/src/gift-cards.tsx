@@ -1,4 +1,4 @@
-import { formatMoney, type GiftCard, type Quote, useAuth, useCommerce, useGiftCards } from "@xevnox/commerce-react";
+import { formatMoney, type GiftCard, useAuth, useCommerce, useGiftCards } from "@xevnox/commerce-react";
 import { useState } from "react";
 import { Field, Problem, read } from "./forms";
 
@@ -80,23 +80,22 @@ export function GiftCardsPage() {
 }
 
 /** At the checkout: cards that should pay, typed in or saved in the account. */
-export function GiftCardInput({ quote }: { quote: Quote | undefined }) {
+export function GiftCardInput() {
   const cards = useGiftCards();
-  const typed = quote?.giftCards.filter((c) => !cards.applied.ids.includes(c.id)) ?? [];
   return (
     <section aria-label="Gift cards">
       {cards.saved
-        .filter((c) => c.status === "active" && c.balance > 0)
+        .filter((c) => c.status === "active" && c.balance + c.held > 0)
         .map((c) => (
           <label key={c.id} className="switch">
             <input type="checkbox" checked={cards.applied.ids.includes(c.id)} onChange={() => cards.toggleSaved(c.id)} /> My gift card
             ending in {c.hint} <span>{state(c)}</span>
           </label>
         ))}
-      {typed.map((c) => (
-        <p key={c.id}>
-          Gift card ending in {c.hint} is used.{" "}
-          <button type="button" className="plain" onClick={() => cards.remove(c.hint)}>
+      {cards.applied.codes.map((code) => (
+        <p key={code}>
+          Gift card ending in {code.slice(-4).toUpperCase()} is used.{" "}
+          <button type="button" className="plain" onClick={() => cards.remove(code.slice(-4))}>
             Remove card
           </button>
         </p>

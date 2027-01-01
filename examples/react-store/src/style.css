@@ -291,7 +291,8 @@ form {
   gap: 0.9rem;
   justify-items: start;
 }
-form > label {
+form > label,
+form > .field {
   width: min(100%, 22rem);
 }
 .stack {

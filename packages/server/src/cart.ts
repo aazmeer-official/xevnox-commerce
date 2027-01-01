@@ -74,11 +74,19 @@ export interface CartLine extends PriceLine {
 }
 /** Files and gift cards never run out. */
 export const AVAILABLE = "CASE WHEN p.kind='physical' THEN v.on_hand - v.reserved ELSE 999999 END";
+/** A checkout that is still open holds goods, a coupon use and gift card money for its cart. There is never more than one per cart. */
+export const OPEN_CHECKOUT = "k.status IN ('pending','awaiting_payment')";
+/**
+ * What one cart may take. The goods its own open checkout has reserved count as available to it, because the customer may come back from the
+ * payment page to change something. Without this their own last piece would look sold out to them.
+ */
+const availableTo = (cart: string) => `CASE WHEN p.kind='physical' THEN v.on_hand - v.reserved + COALESCE((SELECT sum((l->>'quantity')::int)
+  FROM checkouts k CROSS JOIN LATERAL jsonb_array_elements(k.lines) l WHERE k.cart_id=${cart} AND ${OPEN_CHECKOUT} AND l->>'variantId'=v.id),0)::int ELSE 999999 END`;
 export async function cartLines(q: Q, storeId: string, cartId: string): Promise<CartLine[]> {
   return many<CartLine>(
     q,
     `SELECT i.id, i.metadata, v.id AS "variantId", p.id AS "productId", p.slug, p.images->>0 AS image, v.sku, p.title, v.title AS "variantTitle", v.price AS "unitPrice",
-      i.quantity, ${AVAILABLE} AS available, CASE WHEN p.kind='physical' THEN v.weight_grams ELSE 0 END AS "weightGrams", v.length_mm AS "lengthMm", v.width_mm AS "widthMm", v.height_mm AS "heightMm",
+      i.quantity, ${availableTo("i.cart_id")} AS available, CASE WHEN p.kind='physical' THEN v.weight_grams ELSE 0 END AS "weightGrams", v.length_mm AS "lengthMm", v.width_mm AS "widthMm", v.height_mm AS "heightMm",
       p.category, p.tags, p.kind, p.kind='gift_card' AS plain, p.tax_class AS "taxClass", CASE WHEN v.active THEN p.status ELSE 'archived' END AS status
     FROM cart_items i JOIN variants v ON v.store_id=i.store_id AND v.id=i.variant_id JOIN products p ON p.store_id=v.store_id AND p.id=v.product_id
     WHERE i.store_id=$1 AND i.cart_id=$2 ORDER BY v.sku, i.id`,
@@ -127,18 +135,23 @@ const giftRecipient = z
   .object({ recipientEmail: z.email().optional(), recipientName: z.string().max(200).optional(), message: z.string().max(500).optional() })
   .strict();
 
-async function requireSellable(c: pg.PoolClient, storeId: string, variantId: string): Promise<{ available: number; kind: ProductKind }> {
+async function requireSellable(
+  c: pg.PoolClient,
+  storeId: string,
+  cartId: string,
+  variantId: string,
+): Promise<{ available: number; kind: ProductKind }> {
   const v = await one(
     c,
-    `SELECT ${AVAILABLE} AS available, v.active, p.status, p.kind FROM variants v JOIN products p ON p.id=v.product_id WHERE v.store_id=$1 AND v.id=$2`,
-    [storeId, variantId],
+    `SELECT ${availableTo("$3")} AS available, v.active, p.status, p.kind FROM variants v JOIN products p ON p.id=v.product_id WHERE v.store_id=$1 AND v.id=$2`,
+    [storeId, variantId, cartId],
   );
   if (!v?.active || v.status !== "active") fail("INVALID_PRODUCT_VARIANT", "Product variant is not available");
   return v;
 }
 /** Checks all lines of a variant together, after the change was made and before it is committed. */
 async function assertCovered(c: pg.PoolClient, storeId: string, cartId: string, variantId: string) {
-  const { available } = await requireSellable(c, storeId, variantId);
+  const { available } = await requireSellable(c, storeId, cartId, variantId);
   const { n } = await one(c, "SELECT COALESCE(sum(quantity),0)::int AS n FROM cart_items WHERE cart_id=$1 AND variant_id=$2", [
     cartId,
     variantId,
@@ -174,7 +187,7 @@ export async function addItem(
       if (rows.length !== 1) fail("INVALID_PRODUCT_VARIANT", rows.length ? "Choose a variant for this product" : "Product not found");
       variantId = rows[0].id as string;
     }
-    const { kind } = await requireSellable(c, storeId, variantId);
+    const { kind } = await requireSellable(c, storeId, cartId, variantId);
     const metadata = input.metadata ?? {};
     if (kind === "gift_card") giftRecipient.parse(metadata);
     const { n } = await one(c, "SELECT count(*)::int AS n FROM cart_items WHERE cart_id=$1", [cartId]);
@@ -304,6 +317,8 @@ export interface PriceOptions {
   taxRates?: TaxRate[] | null;
   taxExempt?: boolean;
   email?: string;
+  /** The open checkout of the same cart. Its own use of a coupon does not count against the customer. */
+  ownCheckoutId?: string;
   forCheckout: boolean;
 }
 
@@ -323,15 +338,14 @@ export async function priceLines(q: Q, storeId: string, lines: CartLine[], o: Pr
       one(
         q,
         `SELECT count(*)::int AS n FROM checkout_discounts d JOIN checkouts k ON k.id=d.checkout_id
-      WHERE d.coupon_id=$1 AND k.status IN ('pending','awaiting_payment','completed')${extra}`,
-        params,
+      WHERE d.coupon_id=$1 AND k.id<>$2 AND k.status IN ('pending','awaiting_payment','completed')${extra}`,
+        [coupon!.id, o.ownCheckoutId ?? "", ...params],
       );
-    if (coupon.usageLimit !== null && (await used("", [coupon.id])).n >= coupon.usageLimit)
-      fail("INVALID_COUPON", "Coupon usage limit reached");
+    if (coupon.usageLimit !== null && (await used("", [])).n >= coupon.usageLimit) fail("INVALID_COUPON", "Coupon usage limit reached");
     if (
       coupon.perCustomerLimit !== null &&
       o.email &&
-      (await used(" AND k.email=$2", [coupon.id, o.email.toLowerCase()])).n >= coupon.perCustomerLimit
+      (await used(" AND k.email=$3", [o.email.toLowerCase()])).n >= coupon.perCustomerLimit
     )
       fail("INVALID_COUPON", "You have already used this coupon");
   }
@@ -444,9 +458,11 @@ export async function quoteCart(pool: Pool, services: PricingServices, storeId: 
   const to = o.country ? { country: o.country, region: o.region, city: o.city, postalCode: o.postalCode } : null;
   const { currency } = await one(pool, "SELECT currency FROM stores WHERE id=$1", [storeId]);
   const { rate, taxRates } = await outsideQuotes(services, storeId, lines, currency, to, o.shippingMethodId);
+  const own = await one(pool, `SELECT k.id FROM checkouts k WHERE k.cart_id=$1 AND ${OPEN_CHECKOUT}`, [cartId]);
   const p = await priceLines(pool, storeId, lines, {
     ...o,
     to,
+    ownCheckoutId: own?.id,
     shipping: rate,
     taxRates,
     taxExempt: await taxExempt(pool, storeId, access.customerId),
@@ -454,7 +470,7 @@ export async function quoteCart(pool: Pool, services: PricingServices, storeId: 
   });
   const { lines: _shares, ...calc } = p.calc;
   const ids = await findCards(pool, storeId, { codes: o.giftCards ?? [], ids: o.giftCardIds ?? [], customerId: access.customerId });
-  const giftCards = await previewCards(pool, storeId, ids, payableByCard(lines, calc.total), currency);
+  const giftCards = await previewCards(pool, storeId, ids, payableByCard(lines, calc.total), currency, own?.id);
   return {
     currency: p.currency,
     ...calc,
