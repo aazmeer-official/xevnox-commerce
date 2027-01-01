@@ -20,7 +20,7 @@
 
 | What | Why | Now |
 | --- | --- | --- |
-| First run of this branch on GitHub | Documents pointed to this page before it was written. Tests, browsers, templates and containers had passed | Written |
+| First two runs of this branch on GitHub | Documents pointed to this page before it was written, then to a folder that the website does not have. Tests, browsers, templates and containers had passed both times | Corrected |
 | Comparison with `openapi.json`, first time | Five types did not match what the server sends | Types and one answer corrected |
 | Platform page, first time | Prices in rupees a hundred times too small | Corrected |
 | Example in `llms.txt`, first time | Did not pass the type check | Corrected, and checked from now on |

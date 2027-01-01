@@ -16,7 +16,7 @@ What the software cannot do, or not fully. What only needs somebody's account or
 
 ## Starter and SDK
 
-- The templates have no card form for Stripe, no gift cards, returns, reviews or files for sale. The [examples](../examples) have.
+- The templates have no card form for Stripe, no gift cards, returns, reviews or files for sale. The [examples](https://github.com/aazmeer-official/xevnox-commerce/tree/main/examples) have.
 - Tried with npm and pnpm on Linux. Yarn is an option that nobody has tried, and so are Windows and macOS.
 - Node.js 22 or newer. There are no separate CommonJS files; `require()` works.
 - Nobody outside has used the SDK yet, so its names may still change before 1.0.
