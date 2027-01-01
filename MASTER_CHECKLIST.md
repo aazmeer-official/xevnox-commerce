@@ -288,7 +288,7 @@ The original prompt never had numbers for its requirements. Here every bullet of
 | I3 | Paid order cancellation cannot silently restock stock without an appropriate refund workflow | completed | `hardening.test.ts`: "does not restock when the refund is declined", "refunds what is left, then restocks" |
 | I4 | Mock payment cannot accidentally be enabled in production | completed | `app.ts`: "Mock payments need NODE_ENV", `hardening.test.ts`: "refuses mock payments when NODE_ENV is" |
 | I5 | Stripe failed, canceled, pending and succeeded states are mapped correctly | completed | `hardening.test.ts`: "maps every Stripe status" |
-| I6 | Payment amount and currency are validated server-side | completed | `payments.test.ts`: "does not trust the provider's answer either when the amount was changed there" |
+| I6 | Payment amount and currency are validated server-side | completed | `payments.test.ts`: "does not trust the provider's answer either when the %s is different there" |
 | I7 | Checkout price snapshots cannot be manipulated by clients | completed | `integration.test.ts`: "ignores client-supplied prices", `commerce.test.ts`: "quotes exactly what checkout charges" |
 | I8 | Inventory reservations are concurrency-safe | completed | `integration.test.ts`: "does not oversell when many buyers check out at once" |
 | I9 | Expired checkout reservations are handled safely | completed | `integration.test.ts`: "expiry releases stock and cancels the intent", `hardening.test.ts`: "keeps the reservation while a payment is still processing" |
@@ -1200,8 +1200,8 @@ The original prompt never had numbers for its requirements. Here every bullet of
 | X3.39 | Replay protection | completed | `payments.test.ts`: "ignores a fresh copy of an old event", "ignores a duplicate that arrives after the server was restarted" |
 | X3.40 | Event ID uniqueness | completed | `004_payment_ledger.sql`: "PRIMARY KEY" |
 | X3.41 | Provider identity validation | completed | `payments.test.ts`: "refuses live events on a test server" |
-| X3.42 | Amount validation | completed | `payments.test.ts`: "does not trust the provider's answer either when the amount was changed there", `providers.test.ts`: "refuses a paid answer with another amount" |
-| X3.43 | Currency validation | completed | `payments.ts`: "currency", `payments.test.ts`: "never lets a message about one payment touch another customer's order" |
+| X3.42 | Amount validation | completed | `payments.test.ts`: "does not trust the provider's answer either when the %s is different there", `providers.test.ts`: "refuses a paid answer with another amount" |
+| X3.43 | Currency validation | completed | `payments.ts`: "currency", `payments.test.ts`: "refuses a signed message with another %s, and tells the store", "does not trust the provider's answer either when the %s is different there" |
 | X3.44 | Order reference validation | completed | `payments.ts`: "intent.paymentId", `payments.test.ts`: "never lets a message about one payment touch another customer's order" |
 | X3.45 | Transaction reference validation | completed | `payments.test.ts`: "keeps an unknown transaction aside without answering with an error" |
 | X3.46 | Customer/order ownership | completed | `payments.test.ts`: "never lets a message about one payment touch another customer's order", `security.test.ts`: "lead nowhere in the shop" |
@@ -1225,9 +1225,9 @@ The original prompt never had numbers for its requirements. Here every bullet of
 | X3.64 | Five identical concurrent webhook requests | completed | `payments.test.ts`: "handles five identical webhooks at the same moment once" |
 | X3.65 | Duplicate webhook after server restart | completed | `payments.test.ts`: "ignores a duplicate that arrives after the server was restarted" |
 | X3.66 | Invalid signature | completed | `payments.test.ts`: "refuses a missing, wrong or foreign signature and stores nothing" |
-| X3.67 | Altered amount | completed | `payments.test.ts`: "does not trust the provider's answer either when the amount was changed there" |
-| X3.68 | Altered currency | completed | `payments.test.ts`: "never lets a message about one payment touch another customer's order" |
-| X3.69 | Incorrect order reference | completed | `payments.test.ts`: "never lets a message about one payment touch another customer's order" |
+| X3.67 | Altered amount | completed | `payments.test.ts`: "does not trust the provider's answer either when the %s is different there" |
+| X3.68 | Altered currency | completed | `payments.test.ts`: "refuses a signed message with another %s, and tells the store", "does not trust the provider's answer either when the %s is different there" |
+| X3.69 | Incorrect order reference | completed | `payments.test.ts`: "refuses a signed message with another %s, and tells the store", "does not trust the provider's answer either when the %s is different there", "never lets a message about one payment touch another customer's order" |
 | X3.70 | Unknown provider transaction | completed | `payments.test.ts`: "keeps an unknown transaction aside without answering with an error" |
 | X3.71 | Replayed event | completed | `payments.test.ts`: "refuses a replay that is older than five minutes, and ignores a fresh copy of an old event" |
 | X3.72 | Concurrent refunds | completed | `payments.test.ts`: "never pays back more than was paid, however many requests arrive at once" |

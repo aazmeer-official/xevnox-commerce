@@ -7,12 +7,11 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, normalize } from "node:path";
+import { projectFiles } from "./files.mjs";
 
 const root = new URL("..", import.meta.url).pathname;
 const read = (file) => readFile(join(root, file), "utf8");
-const tracked = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8" })
-  .split("\n")
-  .filter((f) => f && existsSync(join(root, f)));
+const { files: tracked } = await projectFiles(root);
 const files = tracked.filter((f) => f.endsWith(".md") && !f.startsWith(".") && !f.endsWith("CHANGELOG.md"));
 const pages = new Map(await Promise.all(files.map(async (f) => [f, await read(f)])));
 const problems = [];

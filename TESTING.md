@@ -6,7 +6,7 @@
 | `pnpm test:unit` | Only those without a database | `pnpm build` before it |
 | `pnpm test:integration` | The rest | The same, and `STRIPE_MOCK` for the three Stripe contract tests |
 | `pnpm test:e2e` | Sets up the demo, builds the three shops, runs every journey in Chromium | A database whose name contains `demo` |
-| `pnpm check` | Lint, types, examples and facts in the documentation, package contents, browser boundaries, secrets | `pnpm demo:setup && pnpm build:examples` once |
+| `pnpm check` | Lint, types, examples and facts in the documentation, package contents, browser boundaries, secrets | Nothing |
 | `node scripts/check-tests.mjs` | Removes protections from the code one by one and checks that a test notices | PostgreSQL |
 | `node scripts/load-test.mjs` | Performance, and 400 buyers for 100 pieces | A database whose name contains `load` |
 | `node scripts/docker-smoke.mjs --https` | The containers as a whole | Docker |
@@ -18,9 +18,9 @@ Measured on 1 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Lin
 
 | Check | Result |
 | --- | --- |
-| Unit and integration tests, 18 files | 285 of 285 passed |
+| Unit and integration tests, 18 files | 291 of 291 passed |
 | Browser journeys with production builds of the shops | 16 of 16 passed |
-| Protections removed on purpose | 32 of 32 noticed |
+| Protections removed on purpose | 50 of 50 noticed |
 | Container test | 19 of 19 passed, with stand-in base images, see [Docker](DOCKER.md#the-test) |
 | CI steps in fresh clones | All passed, except the download of the browser, which was already there |
 | Known vulnerabilities | None |

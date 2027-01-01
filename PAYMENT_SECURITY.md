@@ -24,19 +24,20 @@ What could go wrong with money, what stops it, and which test shows that it does
 | A recorded message is sent again later | Stripe's timestamp may be five minutes old at most. A known event id does nothing at any age | "refuses a replay that is older than five minutes, and ignores a fresh copy of an old event" |
 | A test event is sent to a live server | `livemode` must fit the key | "refuses live events on a test server" |
 | The signing secret is being changed | Several secrets can be valid at once | "accepts the old and the new secret while it is being rolled" |
-| The amount was changed on the way or at the provider | Compared twice: in the message and in the provider's answer. The payment fails, staff get an email | "does not trust the provider's answer either when the amount was changed there" |
-| Another currency, or the id of another payment | The same check | "never lets a message about one payment touch another customer's order" |
+| The amount was changed on the way or at the provider | Compared twice: in the message and in the provider's answer. The payment fails, staff get an email | "does not trust the provider's answer either when the amount is different there" |
+| Another currency, or the id of another payment | The same checks | The same test with "currency" and "reference", and "never lets a message about one payment touch another customer's order" |
 | A payment we do not know | Kept aside, retried a few times in case it is ours, never an error for the provider | "keeps an unknown transaction aside without answering with an error" |
 | The customer claims to have paid | There is no such request. `sync` has no body | `integration.test.ts` "a signed event alone cannot mark an unpaid intent as paid" |
 | The customer sends their own price | Unknown fields are refused | `integration.test.ts` "ignores client-supplied prices" |
 | The customer pays twice | The second payment is refunded | "returns the extra money when a customer pays twice" |
 | The pay button is pressed twice, or the answer is lost | One open payment per checkout, and our row id is the provider's idempotency key | `integration.test.ts` "retrying payment creation reuses one intent" |
 | JazzCash cannot recognise repeats | A repeated request only looks and never asks for money again | `providers.test.ts` "does not ask for the money twice when the answer is lost or the button is pressed again" |
+| An answer in JazzCash's name has a wrong signature, or Easypaisa answers about another payment | The answer is thrown away. The payment stays open and is asked about again | `providers.test.ts` "does not believe an answer that is signed with another key", "does not believe a paid answer about another …" |
 | A gateway answers something unknown | Counts as "still waiting", never as paid | `providers.test.ts` "never reads an answer it does not know as paid" |
 | Several refunds at the same moment | The order and its payments are locked, and the remaining amount is worked out inside the lock | "never pays back more than was paid, however many requests arrive at once" |
 | The same refund request many times | `refunds` has a unique idempotency key per store | "treats the same request sent many times as one refund" |
 | A refund is declined | The order stays as it was, nothing is restocked, staff are told | "a declined refund changes nothing and is reported" |
-| A refund is reported as failed after it had succeeded | It moves to `failed` once, and never back | `hardening.test.ts` "never moves backwards and ignores duplicates" |
+| A refund is reported as failed after it had succeeded | It moves to `failed` once, and never back | "late messages never move a refund backwards", `hardening.test.ts` "never moves backwards and ignores duplicates" |
 | Somebody keeps the gift cards and takes the money back | Unspent cards must be cancelled first, spent ones are not refunded | `gift-cards.test.ts` "blocks the cards while the order is cancelled, and refuses when one was spent" |
 | One bank reference is used to confirm two orders | References are unique per store | "shows the details, reserves longer, and confirms only the exact amount with a fresh reference" |
 | A stolen server key redirects bank transfers | Bank details can only be changed by a signed-in person, and the store gets an email | "is offered only when the store has set it up, and a server key cannot change the account" |
@@ -61,7 +62,7 @@ Two more cases lose only the answer: the database commits but the server never l
 
 ## Checks on the checks
 
-`node scripts/check-tests.mjs` removes 32 protections from the code one at a time, for example the unique key for events, the amount check and the row lock, and runs the tests each time. All 32 removals are noticed. That shows that the tests above would fail if the protection were missing.
+`node scripts/check-tests.mjs` removes 50 protections from the code one at a time, for example the unique key for events, the amount check and the row locks, and runs the tests each time. All 50 removals are noticed, so the tests above really fail when the protection is missing. This check has already earned its place: five protections worked but had no test that would have noticed their loss, among them the currency in the provider's answer and JazzCash's signature on it. They have one now.
 
 ## Card data
 

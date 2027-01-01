@@ -21,13 +21,16 @@ const jazz = {
   transactions: new Map<string, { status: string; amount: string; cnic?: string; code: string }>(),
   seen: [] as any[],
   next: "approve" as "approve" | "decline" | "ask" | "lost" | "strange",
+  salt: SALT,
 };
 const easy = {
   transactions: new Map<string, { status: string; amount: string; token?: string }>(),
   seen: [] as any[],
   next: "approve" as "approve" | "slow" | "poor" | "broken",
+  /** Fields that replace the right ones in the next answers. */
+  other: {} as Record<string, string>,
 };
-const signed = (fields: Record<string, string>) => ({ ...fields, pp_SecureHash: secureHash(fields, SALT).toUpperCase() });
+const signed = (fields: Record<string, string>, salt = SALT) => ({ ...fields, pp_SecureHash: secureHash(fields, salt).toUpperCase() });
 const gateway = createServer(async (req, res) => {
   let text = "";
   for await (const chunk of req) text += chunk;
@@ -41,14 +44,17 @@ const gateway = createServer(async (req, res) => {
     if (req.url === "/jazz/inquiry")
       return json(
         t
-          ? signed({
-              pp_ResponseCode: "000",
-              pp_ResponseMessage: "Request completed",
-              pp_PaymentResponseCode: t.code,
-              pp_PaymentResponseMessage: t.status === "Failed" ? "Insufficient balance" : t.status,
-              pp_Status: t.status,
-              pp_RetreivalReferenceNo: "1",
-            })
+          ? signed(
+              {
+                pp_ResponseCode: "000",
+                pp_ResponseMessage: "Request completed",
+                pp_PaymentResponseCode: t.code,
+                pp_PaymentResponseMessage: t.status === "Failed" ? "Insufficient balance" : t.status,
+                pp_Status: t.status,
+                pp_RetreivalReferenceNo: "1",
+              },
+              jazz.salt,
+            )
           : { pp_ResponseCode: "101", pp_ResponseMessage: "No record found" },
       );
     if (t) return json({ pp_ResponseCode: "110", pp_ResponseMessage: "Duplicate pp_TxnRefNo" });
@@ -83,6 +89,7 @@ const gateway = createServer(async (req, res) => {
             transactionAmount: t.amount,
             responseCode: "0000",
             ...(t.token && { paymentToken: t.token, paymentTokenExpiryDateTime: "x" }),
+            ...easy.other,
           }
         : { responseCode: "0003", responseDesc: "INVALID ORDER ID" },
     );
@@ -238,6 +245,20 @@ describe("JazzCash", () => {
     await env.payments.work();
     expect((await o.c.checkout.get(o.checkout.id)).status).toBe("completed");
   });
+  it("does not believe an answer that is signed with another key", async () => {
+    const o = await open();
+    jazz.next = "ask";
+    const pay = await o.c.payments.create({ checkoutId: o.checkout.id, provider: "jazzcash", details: mine });
+    Object.assign(jazz.transactions.get(pay.providerRef)!, { status: "Completed", code: "121" });
+    jazz.salt = "SOMEBODY-ELSE";
+    await o.c.payments.verify(o.checkout.id).catch(() => undefined);
+    await pool.query("UPDATE payments SET next_check_at=now() WHERE id=$1", [pay.id]);
+    await env.payments.work();
+    expect((await o.c.checkout.get(o.checkout.id)).order).toBeNull();
+    expect((await state(o.checkout.id))[0].status).toBe("pending");
+    jazz.salt = SALT;
+    expect((await o.c.payments.verify(o.checkout.id)).status).toBe("completed");
+  });
   it("never reads an answer it does not know as paid", () => {
     expect(inquiryStatus({ pp_ResponseCode: "000", pp_ResponseMessage: "Request completed" })).toBe("pending");
     expect(inquiryStatus({ pp_ResponseCode: "000", pp_Status: "Something new" })).toBe("pending");
@@ -391,6 +412,25 @@ describe("Easypaisa", () => {
     expect(await code(o.c.payments.verify(o.checkout.id))).toBe("PAYMENT_FAILED");
     expect((await o.c.checkout.get(o.checkout.id)).order).toBeNull();
   }, 20_000);
+  it.each([
+    ["payment", { orderId: "E0000000000000000000" }],
+    ["shop", { storeId: "78" }],
+  ])(
+    "does not believe a paid answer about another %s",
+    async (_what, other) => {
+      const o = await open();
+      easy.next = "slow";
+      const pay = await o.c.payments.create({ checkoutId: o.checkout.id, provider: "easypaisa", details: mine });
+      easy.transactions.get(pay.providerRef)!.status = "PAID";
+      easy.other = other;
+      await o.c.payments.verify(o.checkout.id).catch(() => undefined);
+      expect((await o.c.checkout.get(o.checkout.id)).order).toBeNull();
+      expect((await state(o.checkout.id))[0].status).toBe("pending");
+      easy.other = {};
+      expect((await o.c.payments.verify(o.checkout.id)).status).toBe("completed");
+    },
+    20_000,
+  );
   it("gives a token for paying at a shop and keeps the goods for a day", async () => {
     const o = await open();
     const pay = await o.c.payments.create({ checkoutId: o.checkout.id, provider: "easypaisa-shop", details: mine });

@@ -1,0 +1,12 @@
+/* Many pages are mostly tables. Tighter cells keep more of them in view. */
+.vp-doc table {
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.vp-doc :is(th, td) {
+  padding: 6px 10px;
+  vertical-align: top;
+}
+.vp-doc td code {
+  overflow-wrap: anywhere;
+}

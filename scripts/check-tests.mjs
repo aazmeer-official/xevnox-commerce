@@ -1,6 +1,6 @@
 // Do the tests notice when a protection is missing? One protection after another is switched off in the built server,
 // and the tests that should catch it are run. A change that no test notices is reported as SURVIVED and fails this check.
-// Usage: pnpm build && node scripts/check-tests.mjs [part of a name]      It needs the same test database as `pnpm test`.
+// Usage: pnpm build && node scripts/check-tests.mjs [part of a name ...]      It needs the same test database as `pnpm test`.
 import { spawnSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 
@@ -131,10 +131,131 @@ const CHANGES = [
     "",
     ["gift-cards"],
   ],
+  [
+    "the currency in the provider's answer is not compared",
+    "payments.js",
+    "intent.currency.toLowerCase() !== pay.currency",
+    "false",
+    ["payments"],
+  ],
+  [
+    "the provider's answer may be about another payment of ours",
+    "payments.js",
+    "intent.paymentId && intent.paymentId !== pay.id",
+    "false",
+    ["payments"],
+  ],
+  [
+    "a late message moves a refund backwards",
+    "payments.js",
+    "if (r.status === status || !canTransition(refundTransitions, r.status, status))",
+    "if (r.status === status)",
+    ["payments"],
+  ],
+  [
+    "the key of one refund is accepted for another",
+    "payments.js",
+    "if (before.reduce((n, r) => n + r.amount, 0) !== amount || before.some((r) => !paymentIds.includes(r.payment_id)))",
+    "if (false)",
+    ["payments", "gift-cards"],
+  ],
+  [
+    "anybody can write messages in JazzCash's name",
+    "../../commerce-jazzcash/dist/index.js",
+    "if (!hashMatches(fields, o.integritySalt))",
+    "if (false)",
+    ["providers"],
+  ],
+  [
+    "answers with a wrong JazzCash signature are believed",
+    "../../commerce-jazzcash/dist/index.js",
+    "if (answer.pp_SecureHash && !hashMatches(answer, o.integritySalt))",
+    "if (false)",
+    ["providers"],
+  ],
+  [
+    "Easypaisa may answer about another payment",
+    "../../commerce-easypaisa/dist/index.js",
+    "((answer.orderId && String(answer.orderId) !== ref) || (answer.storeId && String(answer.storeId) !== o.storeId))",
+    "false",
+    ["providers"],
+  ],
+  [
+    "a blocked gift card is spent",
+    "gift-cards.js",
+    'if (card.status !== "active" || card.currency !== currency)',
+    "if (card.currency !== currency)",
+    ["gift-cards"],
+  ],
+  [
+    "saved gift cards of other customers can be spent",
+    "gift-cards.js",
+    "WHERE store_id=$1 AND id=$2 AND customer_id=$3",
+    "WHERE store_id=$1 AND id=$2 AND $3::text IS NOT NULL",
+    ["gift-cards", "security"],
+  ],
+  [
+    "a public key opens the admin API",
+    "admin-routes.js",
+    'if (key.kind !== "secret")',
+    "if (false)",
+    ["security", "integration", "hardening"],
+  ],
+  [
+    "orders of a customer are shown without the right to see orders",
+    "admin-orders-routes.js",
+    'permissions.includes("orders:read")',
+    "true",
+    ["security"],
+  ],
+  [
+    "a link for a new password works twice",
+    "recovery.js",
+    "AND used_at IS NULL AND expires_at > now()",
+    "AND expires_at > now()",
+    ["email-admin", "security"],
+  ],
+  [
+    "other devices stay signed in after a new password",
+    "customers.js",
+    "DELETE FROM sessions WHERE store_id=$1 AND customer_id=$2 AND token_hash<>$3",
+    "DELETE FROM sessions WHERE store_id=$1 AND customer_id=$2 AND false AND token_hash<>$3",
+    ["security", "hardening", "commerce", "features"],
+  ],
+  [
+    "a discount code is used more often than allowed",
+    "cart.js",
+    'if (coupon.usageLimit !== null && (await used("", [])).n >= coupon.usageLimit)',
+    "if (false)",
+    ["integration"],
+  ],
+  ["the row lock on discount codes is missing", "cart.js", 'read(" FOR UPDATE")', 'read("")', ["integration"]],
+  [
+    "the row lock on gift cards is missing",
+    "gift-cards.js",
+    "id = ANY($2) ORDER BY id FOR UPDATE",
+    "id = ANY($2) ORDER BY id",
+    ["gift-cards"],
+  ],
+  [
+    "any file is accepted as a picture",
+    "storage.js",
+    "KINDS.find((k) => k.test(body)) ??",
+    "KINDS[0] ??",
+    ["security", "hardening", "commerce", "features"],
+  ],
+  [
+    "old messages can be sent to a receiver again",
+    "../../commerce/dist/webhooks.js",
+    "if (age > (options.toleranceSeconds ?? 300))",
+    "if (false)",
+    ["analytics-webhooks-plugins"],
+  ],
 ];
 
-const only = process.argv[2];
-const used = [...new Set(CHANGES.filter(([what]) => !only || what.includes(only)).flatMap(([, , , , tests]) => tests))];
+const only = process.argv.slice(2);
+const chosen = CHANGES.filter(([what]) => !only.length || only.some((part) => what.includes(part)));
+const used = [...new Set(chosen.flatMap(([, , , , tests]) => tests))];
 /** True when all tests pass. */
 const passes = (tests) =>
   spawnSync("pnpm", ["exec", "vitest", "run", "--bail", "1", ...tests.map((t) => `packages/server/test/${t}.test.ts`)], {
@@ -152,8 +273,7 @@ let original;
 let path;
 const restore = () => original !== undefined && writeFile(path, original);
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => void Promise.resolve(restore()).then(() => process.exit(1)));
-for (const [what, file, find, replace, tests] of CHANGES) {
-  if (only && !what.includes(only)) continue;
+for (const [what, file, find, replace, tests] of chosen) {
   path = new URL(SERVER + file, `file://${root}`).pathname;
   original = await readFile(path, "utf8");
   const count = original.split(find).length - 1;
@@ -178,5 +298,5 @@ for (const [what, file, find, replace, tests] of CHANGES) {
   if (unnoticed) survived++;
   console.log(`${unnoticed ? "SURVIVED " : "noticed  "} ${what} (${Math.round((Date.now() - started) / 1000)} s)`);
 }
-console.log(survived ? `${survived} of the changes went unnoticed` : "Every change was noticed by a test");
+console.log(survived ? `${survived} of ${chosen.length} changes went unnoticed` : `All ${chosen.length} changes were noticed by a test`);
 process.exit(survived ? 1 : 0);

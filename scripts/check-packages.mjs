@@ -47,7 +47,10 @@ try {
     import { buildApp } from "@xevnox/commerce-server";
     import { useCart } from "@xevnox/commerce-react";
     import { stripePlugin } from "@xevnox/commerce-stripe";
-    for (const f of [createCommerce, createAdmin, verifyWebhook, buildApp, useCart, stripePlugin]) if (typeof f !== "function") throw new Error("missing export");`,
+    import { jazzcashPlugin } from "@xevnox/commerce-jazzcash";
+    import { easypaisaPlugin } from "@xevnox/commerce-easypaisa";
+    import { smtpPlugin } from "@xevnox/commerce-smtp";
+    for (const f of [createCommerce, createAdmin, verifyWebhook, buildApp, useCart, stripePlugin, jazzcashPlugin, easypaisaPlugin, smtpPlugin]) if (typeof f !== "function") throw new Error("missing export");`,
   );
   await writeFile(
     `${dir}/cjs.cjs`,

@@ -222,13 +222,17 @@ describe("incoming webhooks", () => {
     expect((await event(e.id)).attempts).toBe(1);
     await pool.query("UPDATE stores SET alert_email=NULL");
   });
-  it("does not trust the provider's answer either when the amount was changed there", async () => {
+  it.each([
+    ["amount", { amount: 5 }],
+    ["currency", { currency: "eur" }],
+    ["reference", { metadata: { paymentId: "pay_of_somebody_else" } }],
+  ])("does not trust the provider's answer either when the %s is different there", async (what, other) => {
     const o = await open();
-    Object.assign(stripe.intents.get(o.pay.providerRef), { status: "succeeded", amount: 5 });
+    Object.assign(stripe.intents.get(o.pay.providerRef), { status: "succeeded", ...other });
     expect(await code(o.c.payments.verify(o.checkout.id))).toBe("PAYMENT_FAILED");
     expect((await o.c.checkout.get(o.checkout.id)).payment).toMatchObject({
       status: "failed",
-      failure: "The provider reported a different amount",
+      failure: `The provider reported a different ${what}`,
     });
     expect(await count("orders WHERE checkout_id=$1", [o.checkout.id])).toBe(0);
   });
@@ -462,6 +466,26 @@ describe("refunds", () => {
     expect((await env.admin.orders.refund(order.id, { amount: 1200 }, "second-try")).status).toBe("succeeded");
     await pool.query("UPDATE stores SET alert_email=NULL");
   });
+  it("late messages never move a refund backwards", async () => {
+    const state = async (id: string) => (await rows("SELECT status FROM refunds WHERE id=$1", [id]))[0].status;
+    const late = (id: string, status: string) => {
+      const [r] = [...stripe.refunds.values()].filter((x) => x.metadata?.refundId === id);
+      r.status = status;
+      return stripe.send(env.url, stripe.event("refund.updated", structuredClone(r)));
+    };
+    const a = await paid();
+    const [done] = (await env.admin.orders.refund(a.order.id, { amount: 400 }, "late-done")).refunds;
+    expect((await late(done!.id, "pending")).status).toBe(200);
+    expect(await state(done!.id)).toBe("succeeded");
+    expect(await count("emails WHERE dedupe_key LIKE $1", [`refund_failed:${done!.id}%`])).toBe(0);
+    const b = await paid();
+    stripe.state.refund = { status: "failed" };
+    const [declined] = (await env.admin.orders.refund(b.order.id, { amount: 400 }, "late-declined")).refunds;
+    expect((await late(declined!.id, "succeeded")).status).toBe(200);
+    expect(await state(declined!.id)).toBe("failed");
+    expect(await env.admin.orders.get(b.order.id)).toMatchObject({ refunded: 0, paymentStatus: "paid" });
+    expect(await count("emails WHERE dedupe_key=$1", [`refund:${declined!.id}`])).toBe(0);
+  });
   it("reports what Stripe says when it refuses, instead of trying forever", async () => {
     const { order, pay } = await paid();
     stripe.refundOutside(pay.providerRef, 1200); // Somebody was faster in Stripe's dashboard, and its webhook has not arrived yet.
@@ -538,7 +562,7 @@ describe("refunds", () => {
     ] as const)
       await createAdminUser(pool, env.keys.storeId, email, "a-long-test-password", role);
     const { order } = await paid();
-    stripe.state.refund = { status: "failed", failure: "insufficient_funds" };
+    stripe.state.refund = { status: "failed" };
     const { refunds } = await env.admin.orders.refund(order.id, { amount: 100 }, "nobody-set-an-address");
     const told = await rows("SELECT recipient FROM emails WHERE template='refund_failed' AND dedupe_key LIKE $1 ORDER BY 1", [
       `refund_failed:${refunds[0]!.id}%`,
