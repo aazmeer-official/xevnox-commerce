@@ -28,6 +28,7 @@ try {
 | `MFA_REQUIRED` | 401 | Staff only: the password is right, now the code from the app is needed |
 | `PAYMENT_FAILED` | 402 | The payment cannot be used |
 | `REFUND_FAILED` | 402 | The provider declined the refund |
+| `PLAN_LIMIT` | 402 | Staff only, on a [hosted service](../operate/hosted.md): the plan of this account allows no more |
 | `FORBIDDEN` | 403 | Signed in, but not allowed |
 | `MFA_SETUP_REQUIRED` | 403 | Staff only: set up two-step sign-in first |
 | `REAUTH_REQUIRED` | 403 | Staff only: confirm with the password, then repeat the request |

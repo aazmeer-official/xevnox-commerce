@@ -3,6 +3,7 @@ import {
   $,
   ask,
   button,
+  decimals,
   details,
   el,
   facts,
@@ -42,11 +43,15 @@ async function api(path, method = "GET", body) {
 }
 const reload = () => router.route();
 const amount = (v, currency) => {
-  const f = new Intl.NumberFormat("en-US", { style: "currency", currency });
-  return f.format(v / 10 ** f.resolvedOptions().maximumFractionDigits);
+  const digits = decimals(currency);
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(v / 10 ** digits);
 };
-const minor = (v, currency) =>
-  Math.round(Number(v) * 10 ** new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions().maximumFractionDigits);
+const minor = (v, currency) => Math.round(Number(v) * 10 ** decimals(currency));
 const day = (v) => (v ? new Date(v).toLocaleDateString("en-GB", { dateStyle: "medium" }) : "");
 const megabytes = (v) => `${(v / 1e6).toLocaleString("en-US", { maximumFractionDigits: 1 })} MB`;
 const LIMITS = [

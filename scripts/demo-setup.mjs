@@ -132,6 +132,7 @@ await writeFile(
     `PUBLIC_URL=${api}`,
     `MEDIA_DIR=${media}`,
     "ENABLE_MOCK_PAYMENTS=true",
+    `PLATFORM_TOKEN=${randomBytes(32).toString("base64url")}`, // For http://localhost:4000/platform
     "ALLOW_PRIVATE_WEBHOOKS=true",
     `CORS_ORIGINS=${stores.map((s) => s.url).join(",")}`,
     "RATE_LIMIT_MAX=5000",

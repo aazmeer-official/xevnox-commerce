@@ -99,6 +99,7 @@ The server reads environment variables, and a `.env` file in the current folder.
 | `JAZZCASH_MERCHANT_ID`, `_PASSWORD`, `_INTEGRITY_SALT`, `_ENVIRONMENT`, `_METHODS` | JazzCash. `sandbox` or `production`; `wallet` or `wallet,page` |
 | `EASYPAISA_STORE_ID`, `_ACCOUNT_NUMBER`, `_USERNAME`, `_PASSWORD`, `_ENVIRONMENT`, `_METHODS` | Easypaisa. `staging` or `production`; `account` or `account,shop` |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Email through Resend. The domain in `EMAIL_FROM` must be verified there |
+| `PLATFORM_TOKEN` | At least 32 characters. Turns on accounts, plans and invoices for a [hosted service](docs/operate/hosted.md) |
 | `OPERATOR_EMAIL` | Gets an email when daily backups stop |
 | `SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM`, `_INSECURE` | Email through any mail server |
 | `STAFF_MFA` | `required` tries out two-step sign-in in development, where it is `optional`. A live server always asks for it |

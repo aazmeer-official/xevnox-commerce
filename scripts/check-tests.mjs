@@ -327,6 +327,40 @@ const CHANGES = [
     "if (false)",
     ["analytics-webhooks-plugins"],
   ],
+  [
+    "the reason why a receiver cannot be reached is lost",
+    "events.js",
+    "reasonOf(e).slice(0, 300)",
+    "e.message",
+    ["analytics-webhooks-plugins"],
+  ],
+  ["an expired API key still works", "db.js", "AND (expires_at IS NULL OR expires_at > now())", "", ["categories-keys"]],
+  ["a limited API key may do everything", "admin-routes.js", "key.permissions ? all.filter", "false ? all.filter", ["categories-keys"]],
+  [
+    "somebody can make a key with more rights than their own",
+    "admin-settings-routes.js",
+    "staff.assertCovers(permissions, b.permissions ?? staff.PERMISSIONS.secret_key);",
+    ";",
+    ["security"],
+  ],
+  ["two people can build a circle of categories", "catalog.js", "WHERE id=$1 FOR NO KEY UPDATE", "WHERE id=$1", ["categories-keys"]],
+  ["any platform token is accepted", "platform-routes.js", "if (!timingSafeEqual(given, expected))", "if (false)", ["platform"]],
+  [
+    "two requests can both take the last place of a plan",
+    "platform.js",
+    'one(c, "SELECT 1 FROM platform_accounts WHERE id=$1 FOR NO KEY UPDATE", [accountId]);\n    if (!found)',
+    'one(c, "SELECT 1 FROM platform_accounts WHERE id=$1", [accountId]);\n    if (!found)',
+    ["platform"],
+  ],
+  ["the limits of a plan do not count", "platform.js", "if (used + more > limit)", "if (false)", ["platform"]],
+  ["paying brings back a store that was suspended by hand", "platform.js", "AND suspended_for='payment'", "", ["platform"]],
+  [
+    "the customer reads what staff might pay back",
+    "storefront-routes.js",
+    "({ suggestedRefund: _forStaff, ...r }) => r",
+    "(r) => r",
+    ["features"],
+  ],
 ];
 
 const only = process.argv.slice(2);

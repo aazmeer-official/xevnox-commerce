@@ -1,0 +1,1725 @@
+# XEVNOX Commerce 0.2.0
+
+> A finished, self-hosted commerce backend (PostgreSQL, HTTP API, admin dashboard) with a typed SDK. You write the website. Never write tables, price calculation, stock, checkout, payment webhooks or a login for a shop that uses it: they exist.
+
+More: llms-full.txt next to this file has all guides and every type. The HTTP API is in openapi.json of @xevnox/commerce-server, and at GET /v1/openapi.json on every running server.
+
+## Which package
+
+- `@xevnox/commerce`: SDK for any website, and for none. `createCommerce({ apiUrl, publicKey })`
+- `@xevnox/commerce-react`: `<CommerceProvider config={{ apiUrl, publicKey }}>` and hooks
+- `@xevnox/commerce-next`: Next.js 15 or newer. `<NextCommerceProvider>` and the same hooks; `@xevnox/commerce-next/server` has cached data for server components (getProducts, getProduct, getProductOrNotFound, getCategories, getCollection, getStore, productMetadata, getAdmin)
+- `@xevnox/commerce/admin`: `createAdmin({ apiUrl, secretKey })` for programs on your own server: products, categories, orders, refunds, shipping, discounts, reports
+- `@xevnox/commerce/webhooks`: `verifyWebhook(body, signature, secret)`
+- `@xevnox/commerce-server`: the server itself, command `xevnox`. Payment and email plugins: `@xevnox/commerce-stripe`, `-jazzcash`, `-easypaisa`, `-smtp`
+- A whole new project: `npx create-xevnox-app my-store --template nextjs|react|typescript --yes`
+
+## Settings of a website
+
+- Next.js: `NEXT_PUBLIC_COMMERCE_API_URL`, `NEXT_PUBLIC_COMMERCE_PUBLIC_KEY`. Others: pass apiUrl and publicKey yourself, for example from `VITE_...`
+- The public key starts with `pk_` and may be in a browser. The secret key starts with `sk_` and never leaves a server
+- The server must allow the website: `CORS_ORIGINS=http://localhost:3000`
+
+## From product to order
+
+```ts
+import { CommerceError, createCommerce, formatMoney } from "@xevnox/commerce";
+const commerce = createCommerce({ apiUrl, publicKey }); // Keeps cart, session and checkout in localStorage
+
+const { items } = await commerce.products.list({ category: "Clothing", search: "shirt", sort: "price_asc", limit: 20 });
+const product = await commerce.products.get("everyday-shirt"); // id or slug; product.variants[].{ id, title, options, price, available }
+await commerce.cart.add(product.variants[0].id, 2); // creates the cart when there is none
+const cart = await commerce.cart.get(); // items[].{ id, title, unitPrice, quantity, purchasable }, subtotal
+
+const to = { name, line1, city, postalCode, country: "PK" }; // country has two letters
+const [method] = await commerce.cart.shippingOptions(to);
+const quote = await commerce.cart.quote({ ...to, shippingMethodId: method.id, couponCode }); // all totals, nothing reserved
+const checkout = await commerce.checkout.create({ email, shippingAddress: to, shippingMethodId: method.id, couponCode, expectedTotal: quote.total });
+
+const { paymentMethods } = await commerce.store.get(); // [{ name: "mock", fields: [] }, ...]; show f.label for each field
+const payment = await commerce.payments.create({ checkoutId: checkout.id, provider: paymentMethods[0].name, details });
+if (!commerce.payments.follow(payment.action)) showOrderPage(); // follow() opens the provider's page when there is one
+
+// On the page after the payment, and again after every reload:
+let c = await commerce.checkout.current();
+if (c?.status === "awaiting_payment") c = await commerce.payments.verify(c.id);
+if (c?.status === "completed") show(`Order ${c.order!.number}`, formatMoney(c.total, c.currency));
+```
+
+With simulated payments (provider `mock`, development only) call `commerce.payments.mockComplete(checkoutId, "succeeded" | "failed")` before `verify`.
+
+Accounts: `commerce.auth.register/login/logout/isSignedIn`, `commerce.customers.me()`, `commerce.orders.getMyOrders()`, `commerce.orders.get(id)`. Signing in joins the guest's cart to the account.
+
+React has the same as hooks: useProducts, useProduct, useCategories, useCart, useAddToCart, useUpdateCartItem, useRemoveFromCart, useQuote, useShippingOptions, useCoupons, useCheckout (create, pay, follow, verify, resume), useAuth, useOrders, useOrder, useGuestOrder, useStore. Changes return `{ mutate, mutateAsync, isPending, error }`. `useCheckout().create` uses the code from useCoupons by itself.
+
+## Rules
+
+1. Amounts are whole numbers in the smallest unit: 1999 is 19.99. Show them with `formatMoney(amount, currency)`. Never calculate totals; take them from the quote or the checkout.
+2. An order exists only when `checkout.status === "completed"`. Arriving on a success page proves nothing.
+3. Every failure is a `CommerceError` with `code` and a `message` that customers may read. Common codes: INSUFFICIENT_STOCK, INVALID_COUPON, PRICE_CHANGED, SHIPPING_UNAVAILABLE, CART_EMPTY, UNAUTHORIZED, RATE_LIMITED.
+4. Do not call the API with fetch in a website; the SDK keeps the secrets of cart and checkout.
+5. Emails link to `/track?token=`, `/reset-password?token=` and `/verify-email?token=` of the website. Make these pages: `commerce.guestOrders.get(token)`, `commerce.auth.resetPassword({ token, password })`, `commerce.auth.verifyEmail(token)` (after a click, not on load).
+6. Images are plain URLs in `product.images`. Stock, prices and products are changed in the dashboard at `/admin` of the server or with the admin SDK, never from the website.
+
+<!-- docs/guide/quick-start.md -->
+
+# Quick start
+
+This buys a product with a simulated payment, from start to finish. You need a running backend, see [Environment setup](../../ENVIRONMENT_SETUP.md#your-own-shop), and the public key that `pnpm db:seed` printed. `pnpm dev` starts it with simulated payments switched on.
+
+## 1. Create the client
+
+```ts
+import { createCommerce } from "@xevnox/commerce";
+
+export const commerce = createCommerce({
+  apiUrl: "http://localhost:4000",
+  publicKey: "pk_your_public_key",
+});
+```
+
+The public key can read active products and use its own carts. It is safe in a browser. The SDK refuses a key that does not start with `pk_`, so a secret key cannot end up there by mistake.
+
+## 2. Show products
+
+```ts
+import { formatMoney } from "@xevnox/commerce";
+
+const { items } = await commerce.products.list({ limit: 10 });
+for (const product of items) {
+  console.log(product.title, formatMoney(product.variants[0].price, "usd"));
+}
+```
+
+Amounts are whole numbers in the smallest unit: `1999` is $19.99.
+
+## 3. Fill the cart
+
+```ts
+const product = await commerce.products.get("classic-tee");
+await commerce.cart.add(product.variants[0].id, 2);
+```
+
+The SDK creates the cart when it is first needed and remembers it in `localStorage`.
+
+## 4. Check out and pay
+
+```ts
+const shippingAddress = { name: "Sana Tariq", line1: "12 Mall Road", city: "Lahore", postalCode: "54000", country: "PK" };
+const [method] = await commerce.cart.shippingOptions(shippingAddress);
+
+const checkout = await commerce.checkout.create({
+  email: "sana@example.com",
+  shippingAddress,
+  shippingMethodId: method.id,
+  couponCode: "WELCOME10",
+});
+
+await commerce.payments.create({ checkoutId: checkout.id, provider: "mock" });
+await commerce.payments.mockComplete(checkout.id); // Development only
+
+const done = await commerce.payments.verify(checkout.id);
+console.log(done.order?.number);
+```
+
+The same script is in `examples/quickstart.mjs`:
+
+```sh
+PUBLIC_KEY=pk_... node examples/quickstart.mjs
+```
+
+## Next
+
+- [Use the React hooks](../integrations/react.md)
+- [Take real payments](../../PAYMENTS.md)
+- [Open the admin dashboard](../admin/dashboard.md)
+
+<!-- docs/guide/new-shop.md -->
+
+# A new shop in one command
+
+```sh
+npx create-xevnox-app my-store
+```
+
+It asks for a template, the currency and the country. Then `my-store` holds two things: `shop`, the website you build, and `server`, the finished commerce server you only configure.
+
+```sh
+cd my-store
+docker compose up -d     # only without a PostgreSQL of your own
+npm run setup            # database, sample products and your login
+npm run dev
+```
+
+The shop is on http://localhost:3000 and the dashboard on http://localhost:4000/admin. You can buy something at once; the payment is simulated.
+
+| Template | For |
+| --- | --- |
+| `nextjs` | Product pages rendered on the server, good for search engines |
+| `react` | React with Vite |
+| `typescript` | No framework. A base for Vue, Svelte or anything else |
+
+All three have products with variants and pictures, categories, search, cart, discount code, checkout, payment, accounts, orders, order tracking and the pages that emails link to. They are made to be changed, so they are short and have one stylesheet.
+
+**What they do not have:** the card form of Stripe, gift cards, returns, reviews and files for sale. The server and the SDK can do all of it, and the three larger [example shops](https://github.com/aazmeer-official/xevnox-commerce/tree/main/examples) show how.
+
+## Not on npm yet
+
+Until the packages are published, make them yourself from a copy of the repository:
+
+```sh
+pnpm install && pnpm build
+node scripts/pack.mjs /tmp/xevnox-packages
+node packages/create-xevnox-app/bin/create-xevnox-app.js ~/my-store --packages /tmp/xevnox-packages
+```
+
+The packages are copied into the project. `--help` lists all options, and with `--yes` nothing is asked.
+
+Every template is tested like this on every change: packed, installed in an empty folder with npm or pnpm, set up, built, started, and something bought in a real browser.
+
+<!-- docs/storefront/products.md -->
+
+# Products
+
+## List and filter
+
+```ts
+const page = await commerce.products.list({
+  category: "apparel",
+  tag: "cotton",
+  search: "blue tee",
+  minPrice: 1000,
+  maxPrice: 5000,
+  inStock: true,
+  sort: "price_asc",
+  limit: 20,
+  offset: 0,
+});
+console.log(page.total, page.items);
+```
+
+Every filter is optional. There are also `collection`, `featured` and `kind`.
+
+`search` looks at title, description, category, tags, SKU and barcode, and needs every word. Price and stock filters look for one variant that meets all of them, so "in stock under 50.00" never matches a product whose cheap variant is sold out.
+
+`sort` is `newest` (default), `title`, `price_asc`, `price_desc`, `rating` or, in a collection, `manual`. `limit` goes up to 100.
+
+## One product
+
+```ts
+const product = await commerce.products.get("classic-tee"); // slug or id
+const similar = await commerce.products.related(product.id, 4);
+console.log(product.seoTitle ?? product.title, product.rating.average);
+```
+
+Drafts and archived products give `PRODUCT_NOT_FOUND`.
+
+## Variants
+
+What a customer buys is always a variant. A product with no choices has a single one.
+
+```ts
+const product = await commerce.products.get("classic-tee");
+for (const v of product.variants) {
+  console.log(v.title, v.options, v.price, v.compareAtPrice, v.available);
+}
+```
+
+`available` already excludes items reserved by other customers' open checkouts. `attributes` on the product holds specifications such as `{ Material: "Cotton" }`.
+
+## Kinds
+
+| `kind` | What it means |
+| --- | --- |
+| `physical` | Has stock and is shipped |
+| `digital` | One or more files. No stock, no shipping. Each piece can be downloaded five times within 30 days |
+| `gift_card` | Worth its price. Every unit becomes a card, see [Gift cards](../../GIFT_CARDS.md) |
+
+## Reviews
+
+```ts
+const reviews = await commerce.products.reviews("classic-tee", { limit: 10 });
+console.log(reviews.average, reviews.distribution[5], reviews.items);
+
+await commerce.products.review("classic-tee", { rating: 5, title: "Soft", body: "Washes well." });
+```
+
+Only signed-in customers whose order with the product was sent out can write one, and only one for each product. By default staff approve a review before it appears.
+
+## Cancel a request
+
+```ts
+const controller = new AbortController();
+const results = commerce.products.list({ search: "tee" }, controller.signal);
+controller.abort();
+await results.catch((error) => console.log(error.code)); // "ABORTED"
+```
+
+To create and edit products, use the [dashboard](../admin/dashboard.md) or the [admin SDK](../admin/sdk.md).
+
+<!-- docs/storefront/categories.md -->
+
+# Categories, collections and tags
+
+A **category** is the one place a product belongs to. Each product has one or none. Categories can be below each other, up to five levels.
+
+```ts
+const categories = await commerce.categories.list();
+const top = categories.filter((c) => c.parentId === null);
+const below = (id: string) => categories.filter((c) => c.parentId === id);
+// "Clothing" also finds the products of "Shirts" below it. That is what totalProducts counts.
+const { items } = await commerce.products.list({ category: "Clothing" });
+```
+
+On your server you create and change them. A product may also name a category that does not exist yet; it is created with it.
+
+```ts
+const clothing = await admin.categories.create({ name: "Clothing", position: 1 });
+await admin.categories.create({ name: "Shirts", parentId: clothing.id });
+await admin.categories.update(clothing.id, { name: "Garments" }); // Products and discounts follow by themselves
+```
+
+A **collection** is a page the store puts together by hand, with a title, a text, a picture and its own order.
+
+```ts
+const collections = await commerce.collections.list();
+const summer = await commerce.collections.get("summer");
+const products = await commerce.products.list({ collection: "summer" }); // In the order the store chose
+```
+
+A **tag** is for everything else, such as `gift` or `cotton`. Lowercase letters, digits and dashes.
+
+```ts
+const gifts = await commerce.products.list({ tag: "gift" });
+```
+
+Only categories and collections with something to show are useful to a shopper: categories are returned only when they or those below have active products, collections when they are switched on.
+
+Discounts can be limited to a category with everything below it, a tag or single products.
+
+<!-- docs/storefront/cart.md -->
+
+# Cart
+
+```ts
+let cart = await commerce.cart.add(variantId, 2);
+cart = await commerce.cart.update(cart.items[0].id, { quantity: 3 });
+cart = await commerce.cart.remove(cart.items[0].id);
+cart = await commerce.cart.get();
+cart = await commerce.cart.clear();
+```
+
+Every call returns the whole cart. `add` takes a variant id, or a product id when the product has a single variant. Adding more than is available fails with `INSUFFICIENT_STOCK`.
+
+Details of one line, such as an engraving, go in the third argument. The same variant with other details is a line of its own.
+
+```ts
+await commerce.cart.add(variantId, 1, { engraving: "For Sana" });
+```
+
+## Totals, coupons, shipping and gift cards
+
+`quote` gives the exact amounts a checkout would charge. It reserves nothing.
+
+```ts
+const quote = await commerce.cart.quote({ couponCode: "WELCOME10", country: "PK", shippingMethodId: methodId });
+console.log(quote.subtotal, quote.discount, quote.shipping, quote.tax, quote.total, quote.amountDue);
+```
+
+- A wrong coupon throws `INVALID_COUPON`. When an automatic promotion is better than the coupon and both cannot be combined, the promotion is used and `couponApplied` is `false`.
+- `discounts` and `taxLines` say how the sums came about.
+- `amountDue` is what is left after [gift cards](../../GIFT_CARDS.md).
+
+```ts
+const options = await commerce.cart.shippingOptions({ country: "PK", region: "Punjab", city: "Lahore" });
+```
+
+`cart.requiresShipping` is `false` when there are only files and gift cards in it. Then you need no address and no shipping method, only the customer's `country` for the tax.
+
+## Items that stop being available
+
+Adding to a cart does not reserve stock, checkout does. Check `purchasable` before you offer checkout:
+
+```ts
+const cart = await commerce.cart.get();
+const blocked = cart.items.filter((item) => !item.purchasable);
+```
+
+## Who can see a cart
+
+- A guest cart is protected by a secret token kept in the browser. The cart id alone opens nothing.
+- When the customer signs in, the guest cart is merged into their own cart. Quantities are added together and capped at the stock.
+- A signed-in customer has one cart and finds it on every device.
+- A cart expires 30 days after its last change. The SDK then starts a new one.
+
+Staff can see carts that signed-in customers left behind on the Customers page of the dashboard. No reminder is sent automatically, because marketing emails need the customer's consent.
+
+<!-- docs/storefront/checkout.md -->
+
+# Checkout
+
+A checkout is a snapshot of the cart with an address, a shipping method and final prices. It reserves the stock and the gift card money for 30 minutes.
+
+```ts
+const checkout = await commerce.checkout.create({
+  email: "sana@example.com",
+  shippingAddress: address,
+  billingAddress: address, // Optional, the shipping address is used otherwise
+  shippingMethodId: methodId,
+  couponCode: "WELCOME10",
+  giftCards: ["ABCD-EFGH-JKLM-NPQR"],
+  note: "Please ring twice",
+  expectedTotal: 4310, // Optional but recommended: the total you showed
+});
+```
+
+With `expectedTotal`, the server refuses with `PRICE_CHANGED` when a price moved after the customer looked. Show the new quote and let them decide.
+
+`country` is a two-letter code such as `PK` or `US`. A double click, or a request that is repeated after a lost answer, gives one checkout.
+
+## Change it
+
+Until a payment is started, everything can be changed. Prices, stock and gift cards are worked out again.
+
+```ts
+await commerce.checkout.update(checkoutId, { shippingMethodId: methodId, couponCode: null }); // null removes it
+```
+
+## Pay
+
+```ts
+const payment = await commerce.payments.create({ checkoutId, provider: "stripe" });
+const checkout = await commerce.payments.verify(checkoutId);
+```
+
+[Payments](../../PAYMENTS.md#use-it-in-a-shop) shows the whole way, with payment pages, bank transfers and wallets.
+
+When gift cards or a full discount cover everything, call `payments.create` all the same. The order is created at once and no provider is asked.
+
+## States
+
+```
+pending -> awaiting_payment -> completed
+   |              |
+   +--------------+--> expired or cancelled
+```
+
+A checkout becomes `completed` only after the server has confirmed the payment with the provider. If money still arrives after it has ended, the order is created when goods and gift cards are still there, and the money goes back when they are not.
+
+## Later pages
+
+```ts
+const last = await commerce.checkout.current(); // For the page the payment provider returns to
+const same = await commerce.checkout.get(checkoutId);
+await commerce.checkout.cancel(checkoutId); // Gives everything back
+```
+
+Creating a new checkout for the same cart cancels the unfinished one first.
+
+<!-- docs/storefront/orders.md -->
+
+# Orders and returns
+
+An order exists only when it has been paid. Signed-in customers can read their own:
+
+```ts
+const orders = await commerce.orders.getMyOrders({ limit: 20 });
+const order = await commerce.orders.get(orderId);
+```
+
+Someone else's order gives `ORDER_NOT_FOUND`.
+
+## Without an account
+
+Every order email has a link to `{storefrontUrl}/track?token=...`. Make that page:
+
+```ts
+const token = new URLSearchParams(location.search).get("token") ?? "";
+const order = await commerce.guestOrders.get(token);
+console.log(order.number, order.shipment?.status, order.downloads, order.returns);
+```
+
+The token opens this one order. Invoice, downloads and returns work with it too.
+
+## Three separate states
+
+| Field | Values |
+| --- | --- |
+| `status` | `confirmed`, `processing`, `cancelling`, `cancelled` |
+| `paymentStatus` | `paid`, `partially_refunded`, `refunded` |
+| `fulfillmentStatus` | `unfulfilled`, `shipped`, `delivered` |
+
+`cancelling` means the refund is running and nothing can ship. `refunded` is the amount that has gone back, `refundPending` what is on its way. `payments` lists everything the order was paid with.
+
+Order numbers count up per store, starting at 1001.
+
+## Tracking, invoice, files
+
+```ts
+const { shipment, downloads } = await commerce.orders.get(orderId);
+if (shipment) console.log(shipment.status, shipment.carrier, shipment.trackingUrl);
+
+const html = await commerce.orders.invoice(orderId); // A page to print
+if (downloads.length) {
+  const file = await commerce.orders.download(orderId, downloads[0].id); // Counts as one of the allowed downloads
+  console.log(file.size);
+}
+```
+
+Show the invoice in an `<iframe srcdoc>` or a new window.
+
+## Returns
+
+```ts
+const order = await commerce.orders.get(orderId);
+const request = await commerce.orders.requestReturn(orderId, {
+  items: [{ orderItemId: order.items[0].id, quantity: 1 }],
+  reason: "Too small",
+});
+await commerce.orders.cancelReturn(orderId, request.id); // Changed their mind
+```
+
+```
+requested -> approved -> received -> refunded
+          -> rejected
+```
+
+Customers can ask for a return of delivered orders within the store's return window (`store.get().returnWindowDays`). They get an email at every step. The refund is what the items really cost, after discounts and with tax. Shipping is not refunded automatically.
+
+<!-- docs/storefront/customers.md -->
+
+# Customer accounts
+
+```ts
+await commerce.auth.register({ name: "Sana Tariq", email: "sana@example.com", password: "at least 10 characters" });
+await commerce.auth.login({ email: "sana@example.com", password: "at least 10 characters" });
+const customer = await commerce.customers.me();
+await commerce.auth.logout();
+await commerce.auth.logoutEverywhere();
+```
+
+A session lasts seven days. `auth.isSignedIn()` answers from the browser without a request; the server still decides.
+
+## Forgotten password
+
+```ts
+await commerce.auth.requestPasswordReset("sana@example.com");
+```
+
+The answer is the same whether or not the account exists. The email links to `{storefrontUrl}/reset-password?token=...`, so set the shop's address in the dashboard settings and make that page:
+
+```ts
+const token = new URLSearchParams(location.search).get("token") ?? "";
+await commerce.auth.resetPassword({ token, password: "a new long password" });
+```
+
+A link works once, for one hour. Using it signs out every device.
+
+## Email verification
+
+Registering sends a link to `{storefrontUrl}/verify-email?token=...`, valid for 24 hours. Confirm it with a button, not on page load, because mail scanners open links:
+
+```ts
+await commerce.auth.verifyEmail(token);
+await commerce.auth.resendVerification(); // For a signed-in customer whose link is gone
+```
+
+`customer.emailVerified` tells you the result. Unverified customers can still shop.
+
+## Profile and addresses
+
+```ts
+await commerce.customers.update({ name: "Sana T." });
+await commerce.customers.update({ currentPassword: "old password", newPassword: "a new long password" });
+
+const saved = await commerce.customers.addresses.create({ address, isDefault: true });
+await commerce.customers.addresses.update(saved.id, { address });
+await commerce.customers.addresses.remove(saved.id);
+```
+
+Changing the password signs out the other devices. Saved gift cards are described under [Gift cards](../../GIFT_CARDS.md#for-shoppers).
+
+## Take the data along, or leave
+
+```ts
+const everything = await commerce.customers.exportData();
+await commerce.customers.deleteAccount("their password");
+```
+
+Deleting removes the profile, addresses, sessions and emails, and strips name, email and address from past orders. The amounts stay, because the store needs them for its accounts. It is refused while an order is waiting to ship or a checkout is open.
+
+<!-- docs/storefront/errors.md -->
+
+# Errors
+
+Every failure is a `CommerceError` with a stable `code`:
+
+```ts
+import { CommerceError } from "@xevnox/commerce";
+
+try {
+  await commerce.cart.add(variantId, 50);
+} catch (error) {
+  if (error instanceof CommerceError && error.code === "INSUFFICIENT_STOCK") {
+    console.log(error.message, error.status, error.details); // details: { variantId, available }
+  } else throw error;
+}
+```
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `VALIDATION_ERROR` | 400 | Wrong input. `details` lists the fields |
+| `INVALID_PRODUCT_VARIANT` | 400 | Not sold any more, or a variant must be chosen |
+| `CART_EMPTY` | 400 | Nothing to check out |
+| `INVALID_COUPON` | 400 | Unknown, expired, used up or not applicable |
+| `SHIPPING_UNAVAILABLE` | 400 | The method does not serve this address or weight |
+| `GIFT_CARD_INVALID` | 400 | Cannot be used. One answer for every reason, so nobody can test codes |
+| `GIFT_CARD_EXPIRED` | 400 | Too old |
+| `GIFT_CARD_EMPTY` | 400 | Nothing left on it |
+| `UNAUTHORIZED` | 401 | Bad key, or session expired |
+| `MFA_REQUIRED` | 401 | Staff only: the password is right, now the code from the app is needed |
+| `PAYMENT_FAILED` | 402 | The payment cannot be used |
+| `REFUND_FAILED` | 402 | The provider declined the refund |
+| `PLAN_LIMIT` | 402 | Staff only, on a [hosted service](../operate/hosted.md): the plan of this account allows no more |
+| `FORBIDDEN` | 403 | Signed in, but not allowed |
+| `MFA_SETUP_REQUIRED` | 403 | Staff only: set up two-step sign-in first |
+| `REAUTH_REQUIRED` | 403 | Staff only: confirm with the password, then repeat the request |
+| `STORE_SUSPENDED` | 403 | The shop is closed |
+| `NOT_FOUND`, `PRODUCT_NOT_FOUND`, `CART_NOT_FOUND`, `CHECKOUT_NOT_FOUND`, `ORDER_NOT_FOUND` | 404 | Does not exist, or is not yours |
+| `INSUFFICIENT_STOCK` | 409 | `details.available` has the number left |
+| `PRICE_CHANGED` | 409 | The total moved. `details.total` has the new one |
+| `RETURN_NOT_ALLOWED` | 409 | Outside the window, not delivered, or more than was bought |
+| `INVALID_STATE_TRANSITION` | 409 | For example cancelling a shipped order |
+| `CONFLICT` | 409 | Already exists, or another operation is running |
+| `CHECKOUT_EXPIRED` | 410 | Start a new checkout |
+| `CHECKOUT_REJECTED` | 422 | A plugin rule refused it. Show `message` |
+| `RATE_LIMITED` | 429 | Wait and try again |
+| `INTERNAL_ERROR` | 500 | Details are in the server log only, under the id in `details` |
+| `PLUGIN_ERROR` | 502 | A plugin failed |
+| `UNAVAILABLE` | 503 | Too busy, not ready, or the payment provider does not answer. The message says what the customer can do |
+
+These come from the SDK itself and have status 0: `NETWORK_ERROR`, `TIMEOUT`, `ABORTED`, `CONFIG_ERROR`.
+
+The server never sends stack traces or database messages.
+
+<!-- docs/storefront/typescript.md -->
+
+# TypeScript
+
+All packages ship their types. Responses are typed, so you rarely need to write a type yourself. Import them when you pass data around:
+
+```ts
+import type { Cart, Order, Product, Variant } from "@xevnox/commerce";
+
+export function cheapest(product: Product): Variant | undefined {
+  return [...product.variants].sort((a, b) => a.price - b.price)[0];
+}
+export const itemCount = (cart: Cart): number => cart.items.reduce((n, item) => n + item.quantity, 0);
+export const isDone = (order: Order): boolean => order.fulfillmentStatus === "delivered" || order.status === "cancelled";
+```
+
+The client has a type too, useful for dependency injection and tests:
+
+```ts
+import type { Commerce } from "@xevnox/commerce";
+
+export async function latest(client: Commerce) {
+  return (await client.products.list({ sort: "newest", limit: 4 })).items;
+}
+```
+
+The packages are ES modules. Set `"module": "NodeNext"` or `"moduleResolution": "bundler"` in `tsconfig.json`. CommonJS projects can `require()` them on Node.js 22.12 and newer.
+
+<!-- docs/integrations/react.md -->
+
+# React
+
+```sh
+npm install @xevnox/commerce-react
+```
+
+## Provider
+
+```tsx
+import { CommerceProvider } from "@xevnox/commerce-react";
+import type { ReactNode } from "react";
+
+const config = { apiUrl: "http://localhost:4000", publicKey: "pk_your_public_key" };
+
+export function Root({ children }: { children: ReactNode }) {
+  return <CommerceProvider config={config}>{children}</CommerceProvider>;
+}
+```
+
+The configuration is checked at once and a mistake is explained in the error. You can pass `client` instead of `config` if you create the SDK client yourself.
+
+## Reading data
+
+```tsx
+import { formatMoney, useProducts } from "@xevnox/commerce-react";
+
+export function ProductList() {
+  const { products, isLoading, error, isEmpty, refetch } = useProducts({ category: "apparel" });
+  if (isLoading) return <p>Loading</p>;
+  if (error) return <button type="button" onClick={refetch}>{error.message}. Try again</button>;
+  if (isEmpty) return <p>Nothing here yet</p>;
+  return <ul>{products.map((p) => <li key={p.id}>{p.title}, {formatMoney(p.variants[0].price, "usd")}</li>)}</ul>;
+}
+```
+
+Components that ask for the same thing share one request. Results are reused for 30 seconds; change it with `staleTime`. Data you already have from a server render goes in as `initialData`:
+
+```tsx
+import { type Product, useProduct } from "@xevnox/commerce-react";
+
+export function Stock({ initial }: { initial: Product }) {
+  const { product = initial } = useProduct(initial.slug, { initialData: initial, staleTime: 10_000 });
+  return <p>{product.variants[0].available} left</p>;
+}
+```
+
+## Changing the cart
+
+```tsx
+import { useAddToCart, useCart } from "@xevnox/commerce-react";
+
+export function AddButton({ variantId }: { variantId: string }) {
+  const add = useAddToCart();
+  const { itemCount } = useCart();
+  return (
+    <>
+      <button type="button" disabled={add.isPending} onClick={() => add.mutate(variantId, 1)}>Add to cart ({itemCount})</button>
+      {add.error && <p role="alert">{add.error.message}</p>}
+    </>
+  );
+}
+```
+
+`mutate` never throws, it puts the failure in `error`. `mutateAsync` throws, for use with `try`. Cart changes run one after another, so fast clicks end with the right number.
+
+## Checkout
+
+```tsx
+import { useCheckout, useCoupons, useQuote, useShippingOptions } from "@xevnox/commerce-react";
+
+export function Pay({ address }: { address: { name: string; line1: string; city: string; postalCode?: string; country: string } }) {
+  const shipping = useShippingOptions({ country: address.country });
+  const method = shipping.options[0];
+  const { quote } = useQuote({ country: address.country, shippingMethodId: method?.id });
+  const coupon = useCoupons();
+  const checkout = useCheckout();
+
+  async function submit() {
+    const created = await checkout.create.mutate({ email: "sana@example.com", shippingAddress: address, shippingMethodId: method.id, expectedTotal: quote?.total });
+    if (created) await checkout.pay.mutate("stripe"); // Then show the provider's form, and call checkout.verify.mutate()
+  }
+  return (
+    <>
+      <button type="button" onClick={() => coupon.apply.mutate("WELCOME10")}>Use code</button>
+      <button type="button" disabled={!quote || !method} onClick={submit}>Pay</button>
+      {checkout.create.error && <p role="alert">{checkout.create.error.message}</p>}
+    </>
+  );
+}
+```
+
+The coupon from `useCoupons` and the cards from `useGiftCards` are used by `useQuote` and `useCheckout` automatically.
+
+## All hooks
+
+| Hook | Gives you |
+| --- | --- |
+| `useStore()` | `info`: name, currency, payment methods with their fields |
+| `useProducts(query, options)` | `products`, `total`, `isEmpty` |
+| `useProduct(idOrSlug, options)` | `product`, `notFound` |
+| `useRelatedProducts(idOrSlug)` | `products` |
+| `useReviews(idOrSlug, page)` | `reviews`, and `submit` and `remove` for the customer's own |
+| `useCategories()`, `useCollections()` | `categories`, `collections` |
+| `useCart()` | `cart`, `items`, `itemCount`, `subtotal`, `isEmpty`, `clear` |
+| `useAddToCart()`, `useUpdateCartItem()`, `useRemoveFromCart()` | `mutate`, `isPending`, `error`, `reset` |
+| `useCoupons()` | `code`, `apply`, `remove` |
+| `useGiftCards()` | `applied`, `apply`, `remove`, `clear`, and for cards in the account `saved`, `toggleSaved`, `save` |
+| `useQuote(input)` | `quote` |
+| `useShippingOptions(destination)` | `options` |
+| `useCheckout()` | `checkout`, `payment`, `create`, `update`, `pay`, `follow`, `verify`, `cancel`, `resume` |
+| `useAuth()` | `customer`, `isSignedIn`, `login`, `register`, `logout`, `logoutEverywhere`, `requestPasswordReset`, `resetPassword`, `verifyEmail`, `resendVerification` |
+| `useCustomer()` | `customer`, `addresses`, `reviews`, `update`, `saveAddress`, `removeAddress`, `exportData`, `deleteAccount` |
+| `useOrders(page)` | `orders`, `isEmpty` |
+| `useOrder(id)` | `order`, `requestReturn`, `cancelReturn`, `invoice`, `download` |
+| `useGuestOrder(token)` | The same without an account, for the link in an email |
+| `useCommerce()` | The SDK client itself |
+
+Reading hooks also return `data`, `error`, `isLoading`, `isFetching` and `refetch`. A complete app is in `examples/react-store`.
+
+<!-- docs/integrations/nextjs.md -->
+
+# Next.js
+
+For the App Router, Next.js 15 or newer. Tested with 16.
+
+```sh
+npm install @xevnox/commerce-next
+```
+
+```ini
+# .env.local
+NEXT_PUBLIC_COMMERCE_API_URL=http://localhost:4000
+NEXT_PUBLIC_COMMERCE_PUBLIC_KEY=pk_...
+# Optional, server only
+COMMERCE_API_URL=http://api.internal:4000
+COMMERCE_SECRET_KEY=sk_...
+COMMERCE_WEBHOOK_SECRET=whsec_...
+```
+
+## Three entry points
+
+| Import | Runs | Contains |
+| --- | --- | --- |
+| `@xevnox/commerce-next` | Browser | `NextCommerceProvider` and every [React hook](react.md) |
+| `@xevnox/commerce-next/server` | Server | Cached product data, metadata helpers, `getAdmin` |
+| `@xevnox/commerce-next/webhooks` | Server | Route handler that refreshes the cache |
+
+Importing a server entry point from a client component stops the build. A variable that starts with `NEXT_PUBLIC_` and holds a secret key makes the server helpers throw, because Next.js would already have copied it into the browser bundle.
+
+## Layout
+
+```tsx
+import { NextCommerceProvider } from "@xevnox/commerce-next";
+import type { ReactNode } from "react";
+
+export default function Layout({ children }: { children: ReactNode }) {
+  return <html lang="en"><body><NextCommerceProvider>{children}</NextCommerceProvider></body></html>;
+}
+```
+
+## Product page
+
+```tsx
+import { getProduct, getProductOrNotFound, productMetadata } from "@xevnox/commerce-next/server";
+import type { Metadata } from "next";
+
+type Props = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const product = await getProduct((await params).slug);
+  return product ? productMetadata(product) : {};
+}
+export default async function Page({ params }: Props) {
+  const product = await getProductOrNotFound((await params).slug);
+  return <h1>{product.title}</h1>;
+}
+```
+
+`getProducts(query)`, `getCategories()`, `getCollections()`, `getCollection(slug)`, `getRelatedProducts(slug)`, `getReviews(slug)`, `getStore()` and `productParams()` (for `generateStaticParams`) work the same way. Everything is cached for 60 seconds; pass `{ revalidate: 0 }` to always ask the API.
+
+Cart, checkout and account data belong to one visitor. Use the hooks in client components for those.
+
+## Refresh at once when the store changes
+
+Create `app/api/commerce/route.ts`:
+
+```ts
+import { createWebhookHandler } from "@xevnox/commerce-next/webhooks";
+
+export const POST = createWebhookHandler();
+```
+
+Then add a webhook in the dashboard that points to `https://your-site/api/commerce` with the events `product.created`, `product.updated` and `inventory.updated`, and put its secret in `COMMERCE_WEBHOOK_SECRET`.
+
+## Admin access from the server
+
+```ts
+import { getAdmin } from "@xevnox/commerce-next/server";
+
+export async function lowStock() {
+  return (await getAdmin().analytics.get()).lowStock;
+}
+```
+
+`getAdmin()` can do almost anything in the store. Check who is asking before you call it from a server action or route.
+
+## Before you go live
+
+- Send security headers, as `examples/nextjs-store/next.config.ts` does.
+- Pages rendered on your server all reach the API from one address, see [Deployment](../../DEPLOYMENT.md#the-shops).
+
+A complete shop is in `examples/nextjs-store`.
+
+<!-- docs/integrations/vanilla.md -->
+
+# Plain JavaScript
+
+`@xevnox/commerce` has no dependencies and needs only `fetch`. Any bundler works, or none:
+
+```html
+<ul id="products"></ul>
+<script type="module">
+  import { createCommerce, formatMoney } from "/vendor/commerce/index.js"; // A copy of the package's dist folder
+
+  const commerce = createCommerce({ apiUrl: "http://localhost:4000", publicKey: "pk_your_public_key" });
+  const { items } = await commerce.products.list();
+  for (const product of items) {
+    const row = document.createElement("li");
+    row.textContent = `${product.title} ${formatMoney(product.variants[0].price, "usd")}`;
+    document.querySelector("#products").append(row);
+  }
+</script>
+```
+
+Put product text on the page with `textContent`, not `innerHTML`, so a product title can never run as code.
+
+The shop in `examples/vanilla-js-store` has search, a cart, checkout and order history in a single JavaScript file.
+
+<!-- docs/payments/stripe.md -->
+
+# Stripe
+
+> [!NOTE]
+> Every request was checked by `stripe-mock`, Stripe's own server that knows the official API description, and the order logic was tested with lost answers, repeated events and disputes. **No real Stripe account was used yet.** Do a full pass with test keys before you go live.
+
+## Turn it on
+
+1. In Stripe, open **Developers, API keys** and copy the secret key (`sk_test_...`) and the publishable key (`pk_test_...`).
+2. Set the server variables:
+
+```ini
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+```
+
+3. In **Developers, Webhooks**, add the endpoint `https://api.shop.example/webhooks/stripe` with these events:
+   - `payment_intent.succeeded`, `payment_intent.canceled`, `payment_intent.payment_failed`
+   - `refund.created`, `refund.updated`, `refund.failed`
+   - `charge.dispute.created`, `charge.dispute.closed`
+4. Copy the endpoint's signing secret into `STRIPE_WEBHOOK_SECRET` and restart. To change it later without losing an event, put the old and the new one there, separated by a comma.
+
+5. Run `xevnox doctor`. It asks Stripe whether the key works, and says whether it is a test key or a live one.
+
+To try real test payments in the demo, run `STRIPE_PUBLISHABLE_KEY=pk_test_... pnpm demo:setup`, build the stores again, and start `pnpm demo` with the two variables above in your shell.
+
+For local work, `stripe listen --forward-to localhost:4000/webhooks/stripe` prints a signing secret.
+
+Stripe's publishable key and the XEVNOX public key both start with `pk_`. They are different keys: the first goes to Stripe.js, the second to `createCommerce`.
+
+## Show the form
+
+```ts
+import { loadStripe } from "@stripe/stripe-js";
+
+const payment = await commerce.payments.create({ checkoutId, provider: "stripe" });
+const stripe = await loadStripe("pk_test_from_stripe");
+const elements = stripe!.elements({ clientSecret: payment.clientSecret });
+elements.create("payment").mount("#payment");
+
+async function pay() {
+  const { error } = await stripe!.confirmPayment({ elements, confirmParams: { return_url: `${location.origin}/order` } });
+  if (error) alert(error.message);
+}
+document.querySelector("#pay")!.addEventListener("click", pay);
+```
+
+The example stores do this in `examples/nextjs-store/components/stripe-payment.tsx`, `examples/react-store/src/card.tsx` and `examples/vanilla-js-store/src/card.js`. They read the publishable key from `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` or `VITE_STRIPE_PUBLISHABLE_KEY`.
+
+If your shop has a Content Security Policy, it must allow the addresses in [Stripe's security guide](https://docs.stripe.com/security/guide). The policy in `deploy/Caddyfile` does.
+
+On the page Stripe returns to, look at what the server says and ignore the query string:
+
+```ts
+const checkout = await commerce.checkout.current();
+if (checkout) {
+  const result = await commerce.payments.verify(checkout.id);
+  console.log(result.order ? "Paid" : "Not paid yet");
+}
+```
+
+## Currencies
+
+Amounts go to Stripe as they are, in the smallest unit. The exceptions, from [Stripe's list of currencies](https://docs.stripe.com/currencies):
+
+- **ISK** is written with two decimals, here and at Stripe: `50000` is 500 kr. Stripe cannot charge a part of a króna, so such an amount is refused. Use whole prices, and discounts that leave whole amounts.
+- **BHD, JOD, KWD, OMR and TND** have three decimals. Stripe wants all three written, and the last one must be 0. This shop counts them in hundredths, so `520` is 5.20 KWD. The plugin converts them in both directions. Prices like 5.255 KWD are not possible.
+- **UGX** is refused. Stripe's pages can be read in two ways, and a wrong guess would charge a hundredth or a hundred times the price.
+
+## How Stripe's states are read
+
+| PaymentIntent | Here |
+| --- | --- |
+| `succeeded` | `succeeded` |
+| `canceled` | `cancelled` |
+| `processing`, `requires_action`, `requires_payment_method` and others | `pending`. A declined card can be tried again on the same payment. |
+
+Test events are refused by a server with a live key, and the other way round. One server uses one Stripe account for all its stores.
+
+<!-- docs/admin/sdk.md -->
+
+# Admin SDK
+
+For scripts and your own servers. It refuses to run in a browser.
+
+```ts
+import { createAdmin } from "@xevnox/commerce/admin";
+
+const admin = createAdmin({ apiUrl: "http://localhost:4000", secretKey: process.env.COMMERCE_SECRET_KEY! });
+```
+
+## Products
+
+```ts
+import { readFile } from "node:fs/promises";
+
+const { url } = await admin.media.upload(await readFile("tee.webp"));
+const product = await admin.products.create({
+  title: "Classic Tee",
+  slug: "classic-tee",
+  category: "apparel",
+  tags: ["cotton"],
+  attributes: { Material: "Cotton, 180 gsm" },
+  images: [url],
+  featured: true,
+  seoDescription: "A plain tee that keeps its shape.",
+  metadata: { supplier: "Lahore Knit" }, // Only staff see this
+  status: "active",
+  variants: [
+    { sku: "TEE-M", title: "M", options: { Size: "M" }, price: 2000, weightGrams: 180, barcode: "8961234567890", stock: 25 },
+    { sku: "TEE-L", title: "L", options: { Size: "L" }, price: 2000, compareAtPrice: 2500, weightGrams: 200, stock: 10 },
+  ],
+});
+
+await admin.products.update(product.id, { status: "draft" }); // Fields you leave out stay as they are
+await admin.products.addVariant(product.id, { sku: "TEE-S", title: "S", options: { Size: "S" }, price: 2000 });
+await admin.products.updateVariant(product.variants[0].id, { price: 1800, active: false });
+await admin.products.remove(product.id); // Only while nobody has ordered it
+```
+
+Products that were sold are archived (`status: "archived"`), not deleted, because past orders refer to them. Uploads accept PNG, JPEG, GIF and WebP up to 5 MB and need `MEDIA_DIR` or a storage plugin.
+
+**Files for sale.** Create a product with `kind: "digital"` and add files to its variants:
+
+```ts
+import { readFile } from "node:fs/promises";
+
+await admin.products.addFile(variantId, "kurta-pattern.pdf", await readFile("kurta-pattern.pdf")); // Up to 50 MB
+```
+
+**Collections:**
+
+```ts
+const { id } = await admin.collections.create({ title: "Summer", slug: "summer" });
+await admin.collections.setProducts(id, ["prod_2", "prod_1"]); // In the order of the shop
+```
+
+## Orders
+
+```ts
+const open = await admin.orders.list({ status: "confirmed", limit: 50 });
+await admin.orders.update(open[0].id, { status: "processing" });
+await admin.orders.ship(open[0].id, { carrier: "TCS", trackingNumber: "T-123", trackingUrl: "https://example.com/T-123" });
+await admin.orders.updateShipment(open[0].id, { status: "in_transit" });
+await admin.orders.updateShipment(open[0].id, { status: "delivered" });
+
+await admin.orders.addNote(orderId, "Customer asked for a gift box");
+const events = await admin.orders.timeline(orderId);
+const html = await admin.orders.invoice(orderId);
+await admin.orders.update(orderId, { status: "cancelled", reason: "Ordered twice" }); // Refunds first, then restocks
+```
+
+One shipment covers the whole order. It moves from `shipped` to `in_transit`, `delivered` or `returned`. The customer is emailed when it ships and when it is delivered.
+
+Refunds, bank transfers and the comparison with the provider are described under [Payments](../../PAYMENTS.md#refunds).
+
+## Returns
+
+```ts
+const [request] = await admin.returns.list({ status: "requested" });
+await admin.returns.decide(request.id, { decision: "approved", note: "Please send it back within a week" });
+await admin.returns.receive(request.id, { restock: request.items.map((i) => i.orderItemId) }); // What can be sold again
+const done = await admin.returns.refund(request.id); // What the items cost, or { amount }. 0 closes the return without paying
+console.log(done.return.status, done.refund?.status);
+```
+
+## Customers and reviews
+
+```ts
+const customers = await admin.customers.list({ search: "sana" });
+await admin.customers.update(customers[0].id, { taxExempt: true });
+const carts = await admin.customers.abandonedCarts({ idleHours: 24 });
+
+const [review] = await admin.reviews.list({ status: "pending" });
+await admin.reviews.update(review.id, { status: "approved", reply: "Thank you!" });
+```
+
+<!-- docs/admin/emails.md -->
+
+# Emails
+
+| To | Emails |
+| --- | --- |
+| Customers | Email verification, password reset, how to pay by transfer, payment failed, order confirmed with downloads, shipped, delivered, cancelled, refunded, return updates, gift card |
+| The store | Low stock, failed refund, dispute or payment difference, new return, webhook that does not arrive, changed bank details |
+
+An email is queued in the same database transaction as the change it is about, so it is never sent for something that did not happen. A worker sends it and tries up to five times. Each email has a key that stops duplicates.
+
+Every email goes out as plain text and as simple HTML, with the store's name as the sender.
+
+## Send with Resend
+
+```ini
+RESEND_API_KEY=re_...
+EMAIL_FROM=Your Shop <orders@shop.example>
+```
+
+Verify the domain in Resend first. The requests follow Resend's documentation and were tested against a local stand-in. **No real Resend account was used yet.**
+
+## Send with any mail server
+
+```ini
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_USER=...
+SMTP_PASSWORD=...
+SMTP_FROM=Your Shop <orders@shop.example>
+```
+
+See the page of [commerce-smtp](../../packages/commerce-smtp/README.md). It was tested with a real SMTP server with encryption and sign-in, on the same machine.
+
+Without either, emails are printed to the terminal in development and wait in the database on a live server.
+
+## Links
+
+Set the shop's address under Settings. Links go to `/track`, `/reset-password` and `/verify-email` there, with `?token=`. The store's own emails go to the address under Settings, "Messages to you". Until one is set, every owner gets them.
+
+## Another provider
+
+Write a [plugin](../extend/plugins.md) with `setEmailProvider`. The texts are in `packages/server/src/email.ts`, in English only.
+
+<!-- docs/extend/plugins.md -->
+
+# Plugins
+
+A plugin adds payment providers, couriers, tax services, search, email, file storage, checkout rules or reactions to events, without changes to the server's code.
+
+```ts
+import { definePlugin } from "@xevnox/commerce-server";
+import { z } from "zod";
+
+export const localCourier = definePlugin({
+  name: "local-courier",
+  version: "1.0.0",
+  description: "Same-day delivery in one city",
+  permissions: ["shipping", "checkout:validate", "events:read"],
+  config: z.object({ city: z.string(), price: z.number().int().min(0) }),
+  setup(context, config) {
+    context.addShippingProvider({
+      name: "local-courier",
+      async quote(request) {
+        return request.city === config.city ? [{ id: "same-day", name: "Same-day courier", price: config.price }] : [];
+      },
+    });
+    context.addCheckoutValidator((checkout) => (checkout.lines.length > 50 ? "Please split this into two orders" : undefined));
+    context.on("order.paid", (event) => context.logger.info(`Paid: ${event.id}`));
+  },
+});
+```
+
+List it in `xevnox.config.mjs`:
+
+```js
+import { localCourier } from "./local-courier.mjs";
+
+export default { plugins: [localCourier({ city: "Lahore", price: 15000 })] };
+```
+
+A longer version is in `examples/plugins/local-courier.mjs`.
+
+### What a payment provider must prove
+
+`retrieveIntent` may answer `succeeded` only together with the amount. If the provider's answer lacks something that ties it to this payment, set `incomplete: "the order number"`. Nothing is confirmed then, and staff are told. `amountSignedByUs: true` allows a missing amount. It is right only when your signature covered the amount and the provider's documentation says that its answer has none.
+
+## Permissions
+
+A plugin says what it needs. Registering anything else stops it from loading.
+
+| Permission | Allows |
+| --- | --- |
+| `payments` | `addPaymentProvider` |
+| `shipping` | `addShippingProvider` |
+| `tax` | `setTaxProvider` |
+| `search` | `setSearchProvider` |
+| `email` | `setEmailProvider` |
+| `storage` | `setStorage` |
+| `checkout:validate` | `addCheckoutValidator` |
+| `events:read` | `on` |
+| `customer-data` | Names, emails, streets and phone numbers in checkouts and events. Without it they are left out |
+
+The server never hands a plugin its keys, its settings or the database.
+
+## Life of a plugin
+
+1. **Validate.** The configuration is checked with your schema. Error messages name the field and never print its value.
+2. **Set up.** `setup` has 10 seconds. What it registers takes effect only if it finishes, so a plugin that fails halfway leaves nothing behind.
+3. **Run.** Registering anything after `setup` throws.
+4. **Close.** `close` runs when the server stops, in reverse order.
+
+A plugin that fails to start stops the server, with its name in the message. Mark it as dispensable to skip it instead: `localCourier(config, { optional: true })`.
+
+## Switch it off for one store
+
+On the Plugins page of the dashboard, or:
+
+```ts
+const plugins = await admin.plugins.list();
+await admin.plugins.setEnabled("local-courier", false);
+```
+
+Its providers, rules and event handlers then do not exist for this store. Payments that were already started are still finished. Who switched what is in the activity log.
+
+## When a plugin fails later
+
+| Extension | What happens |
+| --- | --- |
+| Shipping provider | Its rates are missing, the others still show. 5 second limit |
+| Tax provider | The checkout is refused. The shop never sells without tax by accident |
+| Search provider | The built-in search is used |
+| Checkout validator | The checkout is refused with `PLUGIN_ERROR`. A rule that cannot be checked is not skipped |
+| Event handler | Tried up to five times. Other plugins are not run again. Use `event.id` to ignore repeats |
+
+## Contracts
+
+### Payment provider
+
+```ts
+import type { PaymentProvider } from "@xevnox/commerce-server";
+
+export const provider: PaymentProvider = {
+  name: "example-pay",
+  currencies: ["pkr"], // Leave it out for every currency
+  fields: [{ name: "mobileNumber", label: "Mobile number", pattern: "03[0-9]{9}" }], // What the shop has to ask for
+  // Called again with the same idempotencyKey it must return the same payment and never a second charge
+  async createIntent({ amount, currency, idempotencyKey, details, returnUrl }) {
+    return { ref: "their-id", clientSecret: "", status: "pending", amount, currency, action: { type: "redirect", url: "https://pay.example/their-id" } };
+  },
+  async retrieveIntent(ref) {
+    return { ref, clientSecret: "", status: "succeeded", amount: 1000, currency: "pkr" };
+  },
+  async cancelIntent(ref) {
+    return "cancelled"; // Return the real final state: "succeeded" if the money arrived after all
+  },
+  // Leave it out when there is no refund API. Staff then send the money and confirm it
+  async refund({ ref, amount, idempotencyKey }) {
+    return { ref: "their-refund-id", status: "pending" };
+  },
+  // Optional, served at /webhooks/example-pay. Must throw when the signature is wrong
+  parseWebhook(rawBody, headers) {
+    return { id: "event-id", ref: "their-id", type: "payment.updated" };
+  },
+  // Optional. `xevnox doctor` calls it to find a wrong key before a customer does. Ask for something harmless, and throw when it is refused
+  async check() {
+    return "test mode";
+  },
+  // Optional, for the daily comparison
+  async listTransactions({ from, to }) {
+    return [];
+  },
+};
+```
+
+Register it with `context.addPaymentProvider(provider)`. Whatever it says, the server compares amount, currency and reference before it makes an order. The names `mock`, `free`, `gift_card` and `bank_transfer` are taken. The three providers in `packages/` are good examples.
+
+### Tax, search, email and storage
+
+```ts
+import type { EmailProvider, SearchProvider, StorageProvider, TaxProvider } from "@xevnox/commerce-server";
+
+export const tax: TaxProvider = {
+  name: "example-tax",
+  async rates(request) {
+    return [{ taxClass: "standard", name: "GST", rateBps: 1800, appliesToShipping: false }]; // The amounts are calculated by the server
+  },
+};
+export const search: SearchProvider = {
+  name: "example-search",
+  async search({ storeId, query }) {
+    return ["prod_1", "prod_2"]; // Product ids, best first
+  },
+};
+export const email: EmailProvider = {
+  async send(message, idempotencyKey) {
+    console.log(message.to, message.subject, message.text, message.html, idempotencyKey);
+  },
+};
+export const storage: StorageProvider = {
+  name: "example-bucket",
+  async put(key, body, contentType) {
+    return { url: `https://cdn.example/${key}` };
+  },
+  // Files for sale also need putPrivate, readPrivate and removePrivate. They must not have a public address.
+};
+```
+
+Only one plugin can set each of these.
+
+## Trust
+
+Plugins run inside the server process. The permissions are enforced where a plugin talks to the server. They protect against mistakes and make visible what a plugin does; they are **not a wall against hostile code**. Install only plugins whose code you would trust with your database.
+
+<!-- docs/operate/faq.md -->
+
+# FAQ
+
+**Is it on npm?**
+Not yet. The packages build and pass package checks, and publishing is a manual step for the owner of the `@xevnox` scope.
+
+**Can I use it in production?**
+The logic is tested, including crashes, races and repeated webhooks. It has not carried real customers yet, and no payment or email provider was tried with a real account. Do that first, start small, and keep backups. The list is in [Deployment](../../DEPLOYMENT.md#before-you-go-live).
+
+**Do I need Redis?**
+No. PostgreSQL holds the job queues and the shared limits.
+
+**Does it work without React?**
+Yes. The SDK has no framework in it. See [Plain JavaScript](../integrations/vanilla.md).
+
+**Can one server run several shops?**
+Yes. Each store has its own keys, products, customers, orders and staff. All stores on a server share its payment and email accounts.
+
+**Which currencies work?**
+One per store, any three-letter code that your payment provider accepts. Currencies without decimals, such as JPY, are handled. Prices in several currencies for one product are not supported.
+
+**Which payment methods work in Pakistan?**
+JazzCash, Easypaisa and bank transfer, with a merchant account of your own. See [Payments](../../PAYMENTS.md#providers).
+
+**Can customers check out without an account?**
+Yes. They follow, return and download with the link in their email.
+
+**Where are card numbers stored?**
+Nowhere here. The customer types them into the payment provider's form or page.
+
+**How do I sell digital products?**
+Create a product of kind `digital` and add files to its variants. Buyers get download links by email and in their account.
+
+**Is there a wishlist?**
+No. It was not among the requirements.
+
+<!-- packages/commerce/src/types.ts -->
+
+# Types of @xevnox/commerce
+
+```ts
+export type ProductKind = "physical" | "digital" | "gift_card";
+export interface Variant {
+  id: string;
+  sku: string;
+  title: string;
+  options: Record<string, string>;
+  /** Integer minor units, for example cents. Format with formatMoney(). */
+  price: number;
+  compareAtPrice: number | null;
+  weightGrams: number;
+  barcode: string | null;
+  available: number;
+}
+export interface Product {
+  id: string;
+  title: string;
+  slug: string;
+  description: string;
+  kind: ProductKind;
+  category: string | null;
+  tags: string[];
+  attributes: Record<string, string>;
+  images: string[];
+  featured: boolean;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  /** Approved reviews only. average is null without reviews. */
+  rating: { average: number | null; count: number };
+  status: "draft" | "active" | "archived";
+  createdAt: string;
+  variants: Variant[];
+}
+export interface Page<T> {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+export interface ProductQuery {
+  /** Name of a category. Products of the categories below it are found too. */
+  category?: string;
+  /** Slug or id of a collection. */
+  collection?: string;
+  tag?: string;
+  kind?: ProductKind;
+  search?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  inStock?: boolean;
+  featured?: boolean;
+  /** Inside a collection the default is "manual": the order chosen by the store. */
+  sort?: "newest" | "title" | "price_asc" | "price_desc" | "rating" | "manual";
+  limit?: number;
+  offset?: number;
+}
+export interface Category {
+  id: string;
+  /** What products and discounts name, and what the filter "category" takes. */
+  name: string;
+  /** The category above this one. */
+  parentId: string | null;
+  description: string;
+  image: string | null;
+  position: number;
+  /** Products directly in this category. */
+  products: number;
+  /** These and everything in the categories below. This is how many useProducts({ category }) finds. */
+  totalProducts: number;
+}
+export interface Collection {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  image: string | null;
+  products: number;
+}
+export interface Review {
+  id: string;
+  author: string;
+  rating: number;
+  title: string;
+  body: string;
+  reply: string | null;
+  createdAt: string;
+}
+export interface ProductReviews extends Page<Review> {
+  average: number | null;
+  distribution: Record<"1" | "2" | "3" | "4" | "5", number>;
+}
+export interface OwnReview extends Review {
+  productId: string;
+  productTitle: string;
+  productSlug: string;
+  status: "pending" | "approved" | "rejected";
+}
+/** A field the storefront has to show for a payment method, such as a wallet number. */
+export interface PaymentField {
+  name: string;
+  label: string;
+  pattern?: string;
+}
+export interface StoreInfo {
+  name: string;
+  currency: string;
+  taxInclusive: boolean;
+  returnWindowDays: number;
+  paymentProviders: string[];
+  paymentMethods: { name: string; fields: PaymentField[] }[];
+}
+export interface CartItem {
+  id: string;
+  variantId: string;
+  productId: string;
+  slug: string;
+  image: string | null;
+  sku: string;
+  title: string;
+  variantTitle: string;
+  kind: ProductKind;
+  /** What the customer entered for this line, for example an engraving or the recipient of a gift card. */
+  metadata: Record<string, string>;
+  unitPrice: number;
+  quantity: number;
+  available: number;
+  /** False when the item was archived or there is less stock than the quantity in the cart. */
+  purchasable: boolean;
+}
+export interface Cart {
+  id: string;
+  currency: string;
+  /** False when the cart holds only files and gift cards. Then no address and no shipping method are needed. */
+  requiresShipping: boolean;
+  items: CartItem[];
+  subtotal: number;
+}
+export interface Address {
+  name: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  region?: string;
+  /** Leave it out where there is none. */
+  postalCode?: string;
+  country: string;
+  phone?: string;
+}
+export interface SavedAddress {
+  id: string;
+  address: Address;
+  isDefault: boolean;
+}
+export interface Destination {
+  country: string;
+  region?: string;
+  city?: string;
+  postalCode?: string;
+}
+export interface ShippingOption {
+  id: string;
+  name: string;
+  price: number;
+  freeOver: number | null;
+}
+export interface TaxLine {
+  name: string;
+  rateBps: number;
+  taxable: number;
+  amount: number;
+  shipping?: boolean;
+}
+export interface AppliedDiscount {
+  id?: string;
+  label: string;
+  amount: number;
+  freeShipping?: boolean;
+}
+export interface QuoteInput extends Partial<Destination> {
+  couponCode?: string;
+  shippingMethodId?: string;
+  email?: string;
+  /** Gift card codes, and ids of cards the signed-in customer has saved. */
+  giftCards?: string[];
+  giftCardIds?: string[];
+}
+export interface Quote {
+  currency: string;
+  subtotal: number;
+  discount: number;
+  shipping: number;
+  tax: number;
+  total: number;
+  taxInclusive: boolean;
+  discounts: AppliedDiscount[];
+  taxLines: TaxLine[];
+  discountLabel: string | null;
+  /** False when another promotion was better than the entered coupon. */
+  couponApplied: boolean;
+  /** What each gift card would pay. Gift cards are money: they change amountDue, never total. */
+  giftCards: { id: string; hint: string; balance: number; amount: number }[];
+  amountDue: number;
+}
+export interface CheckoutLine {
+  variantId: string;
+  productId?: string;
+  sku: string;
+  title: string;
+  kind: ProductKind;
+  unitPrice: number;
+  quantity: number;
+  discount?: number;
+  tax?: number;
+  metadata?: Record<string, string>;
+}
+export interface Checkout {
+  id: string;
+  status: "pending" | "awaiting_payment" | "completed" | "expired" | "cancelled";
+  email: string;
+  currency: string;
+  requiresShipping: boolean;
+  lines: CheckoutLine[];
+  subtotal: number;
+  discount: number;
+  discounts: AppliedDiscount[];
+  discountLabel: string | null;
+  couponCode: string | null;
+  shipping: number;
+  shippingLabel: string | null;
+  shippingMethodId: string | null;
+  tax: number;
+  taxLines: TaxLine[];
+  total: number;
+  /** Amounts that are set aside on gift cards for this checkout. */
+  giftCards: { id: string; hint: string; amount: number }[];
+  /** What is left to pay with another method. */
+  amountDue: number;
+  /** The latest payment that is not a gift card. */
+  payment: { id: string; provider: string; status: PaymentStatus; amount: number; failure: string | null } | null;
+  shippingAddress: Address | null;
+  billingAddress: Address | null;
+  note: string | null;
+  metadata: Record<string, string>;
+  expiresAt: string;
+  order: { id: string; number: number } | null;
+}
+export interface CheckoutInput {
+  email: string;
+  /** Needed when the cart has something to ship. */
+  shippingAddress?: Address;
+  shippingMethodId?: string;
+  billingAddress?: Address;
+  /** Where the customer lives. Needed for files when there is neither a shipping nor a billing address, because it decides the tax. */
+  country?: string;
+  region?: string;
+  couponCode?: string;
+  giftCards?: string[];
+  giftCardIds?: string[];
+  note?: string;
+  metadata?: Record<string, string>;
+  /** The total you showed the customer. The server refuses with PRICE_CHANGED if the real total differs. */
+  expectedTotal?: number;
+}
+/** null removes a value. Everything left out stays as it is. */
+export type CheckoutPatch = {
+  [K in keyof CheckoutInput]?:
+    | CheckoutInput[K]
+    | (K extends "shippingAddress" | "shippingMethodId" | "billingAddress" | "couponCode" | "note" ? null : never);
+};
+export type PaymentStatus = "pending" | "authorized" | "succeeded" | "cancelled" | "failed";
+/** What the customer has to do next. Showing it proves nothing: always call payments.verify() afterwards. */
+export type PaymentAction =
+  | { type: "redirect"; url: string }
+  | { type: "form"; url: string; fields: Record<string, string> }
+  | {
+      type: "instructions";
+      reference: string;
+      amount: number;
+      currency: string;
+      details: { label: string; value: string }[];
+      expiresAt: string | null;
+    };
+export interface Payment {
+  /** null when nothing was left to pay and the order exists already. */
+  id: string | null;
+  provider: string;
+  providerRef: string;
+  clientSecret: string;
+  status: "pending" | "succeeded" | "cancelled" | "failed";
+  amount: number;
+  currency: string;
+  action: PaymentAction | null;
+  /** Why the payment failed, in words the customer may see. */
+  failure: string | null;
+}
+export interface GiftCard {
+  id: string;
+  /** The last four characters of the code. */
+  hint: string;
+  currency: string;
+  balance: number;
+  /** Set aside for checkouts that are not paid yet. It comes back to the balance when they are given up. */
+  held: number;
+  initialAmount: number;
+  status: "active" | "disabled" | "expired" | "inactive";
+  expiresAt: string | null;
+}
+export interface GiftCardEntry {
+  kind: "issue" | "hold" | "release" | "capture" | "refund" | "adjust" | "void";
+  amount: number;
+  balanceAfter: number;
+  orderNumber: number | null;
+  createdAt: string;
+}
+export interface Customer {
+  id: string;
+  email: string;
+  name: string;
+  emailVerified: boolean;
+}
+export interface Shipment {
+  id: string;
+  status: "shipped" | "in_transit" | "delivered" | "returned";
+  carrier: string | null;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface OrderItem {
+  id: string;
+  productId: string | null;
+  variantId: string;
+  title: string;
+  sku: string;
+  unitPrice: number;
+  quantity: number;
+  /** This line's share of the order's discount and tax. */
+  discount: number;
+  tax: number;
+  requiresShipping: boolean;
+  metadata: Record<string, string>;
+}
+export interface OrderPayment {
+  id: string;
+  provider: string;
+  amount: number;
+  status: PaymentStatus;
+  giftCardHint: string | null;
+  disputeStatus: "open" | "won" | "lost" | null;
+}
+export interface Order {
+  id: string;
+  number: number;
+  email: string;
+  currency: string;
+  subtotal: number;
+  discount: number;
+  discounts: AppliedDiscount[];
+  discountLabel: string | null;
+  shipping: number;
+  shippingLabel: string | null;
+  tax: number;
+  taxLines: { name: string; rateBps?: number; taxable?: number; amount: number; shipping?: boolean }[];
+  total: number;
+  refunded: number;
+  /** Refunds that were started but are not confirmed yet. */
+  refundPending: number;
+  /** "cancelling" means the refund is running. The order is cancelled once the money is on its way back. */
+  status: "confirmed" | "processing" | "cancelling" | "cancelled";
+  paymentStatus: "paid" | "partially_refunded" | "refunded";
+  fulfillmentStatus: "unfulfilled" | "shipped" | "delivered";
+  requiresShipping: boolean;
+  trackingNumber: string | null;
+  shipment: Shipment | null;
+  /** The first payment in payments. null for orders that cost nothing. */
+  paymentId: string | null;
+  payments: OrderPayment[];
+  customerId: string | null;
+  shippingAddress: Address | null;
+  billingAddress: Address | null;
+  note: string | null;
+  metadata: Record<string, string>;
+  createdAt: string;
+  items: OrderItem[];
+}
+export interface Return {
+  id: string;
+  number: number;
+  status: "requested" | "approved" | "rejected" | "cancelled" | "received" | "refunded";
+  reason: string;
+  staffNote: string | null;
+  refundAmount: number | null;
+  orderId: string;
+  orderNumber: number;
+  email: string;
+  currency: string;
+  createdAt: string;
+  updatedAt: string;
+  items: { orderItemId: string; title: string; sku: string; quantity: number; unitPrice: number; restocked: boolean }[];
+}
+export interface ReturnInput {
+  items: { orderItemId: string; quantity: number }[];
+  reason: string;
+}
+export interface Download {
+  id: string;
+  filename: string;
+  size: number;
+  remaining: number;
+  expiresAt: string;
+}
+/** One order with everything the customer can do with it. */
+export interface OrderDetails extends Order {
+  returns: Return[];
+  downloads: Download[];
+}
+/** What a guest sees through the link in the order email. */
+export type TrackedOrder = Omit<OrderDetails, "customerId" | "paymentId" | "metadata">;
+```

@@ -48,7 +48,9 @@ The server checks the permission on every request; the dashboard only hides what
 
 Public keys (`pk_`) go in shops, secret keys (`sk_`) on your servers. A new key is shown once, afterwards only its last four characters. To change a key, create a new one, switch your site over, then revoke the old one.
 
-A secret key can do everything an owner can, except manage staff and API keys, change the bank details, and move a shop address that is already set.
+Give a key only the rights it needs, and an end if it is for a limited time: a courier that reports deliveries needs `orders:read` and `orders:fulfil`, nothing else. The page shows when each key was last used, so you can find those that nobody needs any more.
+
+A secret key for which you choose no rights can do everything an owner can, except manage staff and API keys, change the bank details, and move a shop address that is already set.
 
 ## Activity
 

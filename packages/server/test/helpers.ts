@@ -5,6 +5,7 @@ import { type CheckoutInput, type Commerce, type CommerceError, createCommerce, 
 import { createAdmin } from "@xevnox/commerce/admin";
 import { type AppOptions, buildApp, createPool, createStore, migrate, type Permission, type StoreOptions } from "@xevnox/commerce-server";
 import { Ajv } from "ajv";
+import type { FastifyReply, FastifyRequest } from "fastify";
 
 export const pool = createPool(process.env.TEST_DATABASE_URL ?? "postgres://xev:xev@127.0.0.1:5432/xevnox_test");
 export const address = { name: "Test", line1: "1 Street", city: "Lahore", postalCode: "54000", country: "PK" };
@@ -54,7 +55,7 @@ const mismatches = new Set<string>();
 const checks = new Map<string, ReturnType<typeof ajv.compile> | undefined>();
 /** The answers of all tests are compared with the description of the API that other programs are written from. */
 function compareWithDescription(app: Awaited<ReturnType<typeof buildApp>>["app"]) {
-  app.addHook("onSend", async (req, reply, payload) => {
+  app.addHook("onSend", async (req: FastifyRequest, reply: FastifyReply, payload: unknown) => {
     const route = req.routeOptions.url;
     if (!route || reply.statusCode !== 200 || typeof payload !== "string" || !String(reply.getHeader("content-type")).includes("json"))
       return;

@@ -19,7 +19,10 @@ try {
     if (messages.some((m) => m.type !== "suggestion")) throw new Error(`${pkg.name} did not pass publint`);
     const tarball = JSON.parse(run("pnpm", ["pack", "--json", "--pack-destination", dir], pkgDir)).filename;
     const list = run("tar", ["-tzf", tarball]).split("\n").filter(Boolean);
-    const unwanted = list.filter((f) => /(^|\/)(test|src|node_modules|\.env)/.test(f.replace("package/", "")));
+    // The templates of the starter are source files, and they are meant to be published.
+    const unwanted = list.filter(
+      (f) => !f.startsWith("package/templates/") && /(^|\/)(test|src|node_modules|\.env)/.test(f.replace("package/", "")),
+    );
     if (unwanted.length) throw new Error(`${pkg.name} would publish ${unwanted.join(", ")}`);
     for (const need of ["package/README.md", "package/LICENSE", "package/package.json"])
       if (!list.includes(need)) throw new Error(`${pkg.name} is missing ${need}`);
@@ -44,6 +47,7 @@ try {
     `
     import { createCommerce } from "@xevnox/commerce";
     import { createAdmin } from "@xevnox/commerce/admin";
+    import { createPlatform } from "@xevnox/commerce/platform";
     import { verifyWebhook } from "@xevnox/commerce/webhooks";
     import { buildApp } from "@xevnox/commerce-server";
     import { useCart } from "@xevnox/commerce-react";
@@ -51,7 +55,7 @@ try {
     import { jazzcashPlugin } from "@xevnox/commerce-jazzcash";
     import { easypaisaPlugin } from "@xevnox/commerce-easypaisa";
     import { smtpPlugin } from "@xevnox/commerce-smtp";
-    for (const f of [createCommerce, createAdmin, verifyWebhook, buildApp, useCart, stripePlugin, jazzcashPlugin, easypaisaPlugin, smtpPlugin]) if (typeof f !== "function") throw new Error("missing export");`,
+    for (const f of [createCommerce, createAdmin, createPlatform, verifyWebhook, buildApp, useCart, stripePlugin, jazzcashPlugin, easypaisaPlugin, smtpPlugin]) if (typeof f !== "function") throw new Error("missing export");`,
   );
   await writeFile(
     `${dir}/cjs.cjs`,
@@ -59,6 +63,7 @@ try {
   );
   run("node", ["esm.mjs"], dir);
   run("node", ["cjs.cjs"], dir);
+  if (!run("npx", ["create-xevnox-app", "--help"], dir).includes("Usage")) throw new Error("create-xevnox-app does not start");
   if (!run("npx", ["xevnox", "help"], dir).includes("Usage")) throw new Error("the xevnox command does not start");
   console.log("Installed from tarballs: import, require() and the xevnox command work");
 } finally {

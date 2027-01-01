@@ -25,6 +25,19 @@ for (const [file, text] of pages)
     count++;
     await writeFile(`${out}/${file.replace(/\W+/g, "_")}_${count}.${lang}`, `${code}\nexport {};\n`);
   }
+// The example in llms.txt is the one that AI assistants copy.
+const [, copied] = (await read("packages/commerce/llms.txt")).match(/^```ts\n([\s\S]*?)^```/m);
+count++;
+await writeFile(
+  `${out}/llms.ts`,
+  `declare const apiUrl: string, publicKey: string, name: string, line1: string, city: string, postalCode: string, email: string;
+declare const couponCode: string | undefined, details: Record<string, string> | undefined;
+declare function showOrderPage(): void;
+declare function show(...text: string[]): void;
+${copied}
+export {};
+`,
+);
 // Names an example may use without declaring them.
 await writeFile(
   `${out}/globals.d.ts`,

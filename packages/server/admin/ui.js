@@ -167,7 +167,9 @@ export function printable(html, title) {
 
 // ---- Values ----
 const NO_DECIMALS = ["bif", "clp", "djf", "gnf", "jpy", "kmf", "krw", "mga", "pyg", "rwf", "vnd", "vuv", "xaf", "xof", "xpf"];
-const digits = () => (NO_DECIMALS.includes(me.store.currency) ? 0 : 2);
+/** The same list as on the server. Browsers have another opinion on some currencies: for PKR they show no paisa, but the server counts them. */
+export const decimals = (currency) => (NO_DECIMALS.includes(currency) ? 0 : 2);
+const digits = () => decimals(me.store.currency);
 export const cur = () => me.store.currency;
 export const money = (v) =>
   new Intl.NumberFormat("en-US", {

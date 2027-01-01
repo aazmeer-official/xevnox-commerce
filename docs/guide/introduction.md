@@ -11,6 +11,7 @@ XEVNOX Commerce is a backend for online shops, plus the packages you need to tal
 | `@xevnox/commerce-next` | Cached server-side data for the App Router, kept apart from browser code |
 | `@xevnox/commerce-server` | The API, admin dashboard, background worker and command line tool |
 | `@xevnox/commerce-stripe`, `-jazzcash`, `-easypaisa` | Payments, as plugins. Bank transfer and gift cards are built in |
+| `create-xevnox-app` | [A complete new shop](new-shop.md) with its server, in Next.js, React or plain TypeScript |
 | `@xevnox/commerce-smtp` | Email through any mail server. Resend is built in |
 
 How it is built: [Architecture](../../ARCHITECTURE.md).
@@ -26,4 +27,4 @@ How it is built: [Architecture](../../ARCHITECTURE.md).
 - One currency per store. No price lists for different customer groups.
 - One shipment per order.
 - Payment and email accounts belong to the server and are shared by its stores.
-- There is no hosted version and no tax filing. Tax rates are whatever you enter. Nothing here is tax or legal advice.
+- Nobody runs it for you: there is no hosted version you could rent. The [foundation for one](../operate/hosted.md) is in the server. No tax filing either. Tax rates are whatever you enter. Nothing here is tax or legal advice.

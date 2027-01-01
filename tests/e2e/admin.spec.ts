@@ -47,6 +47,28 @@ test("admin journey: products, stock, people, promotions, analytics, reports", a
     await expect(page.getByRole("region", { name: "Stock by location" }).getByRole("row", { name: `Store room ${id}` })).toContainText("2");
   });
 
+  await test.step("a category with one below it", async () => {
+    await menu(page, "Categories");
+    for (const [name, above] of [
+      [`Outside ${id}`, "no other category"],
+      [`Garden ${id}`, `Outside ${id}`],
+    ] as const) {
+      await page.getByText("New category").click();
+      await page.getByLabel("Name").fill(name);
+      await page.getByLabel("Below").selectOption({ label: above });
+      await page.getByRole("button", { name: "Create category" }).click();
+      await expect(page.getByRole("link", { name })).toBeVisible();
+    }
+    await page.goto(product);
+    await page.getByLabel("Category").fill(`Garden ${id}`);
+    await page.getByRole("button", { name: "Save product" }).click();
+    await menu(page, "Categories");
+    await expect(page.getByRole("row", { name: `Outside ${id}` })).toContainText("01"); // None directly, one below.
+    await page.getByRole("link", { name: `Outside ${id}` }).click();
+    await page.getByRole("button", { name: "Delete category" }).click();
+    await expect(page.getByRole("status")).toContainText("still used");
+  });
+
   await test.step("a collection", async () => {
     await menu(page, "Collections");
     await page.getByText("New collection").click();
