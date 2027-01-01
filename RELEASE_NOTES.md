@@ -6,7 +6,7 @@ Not released yet; the packages still say 0.2.0. The reasons are in [Security](SE
 
 **New:** two-step sign-in for staff, a new confirmation for sensitive changes, encrypted and tried-out daily backups with an alarm.
 
-**Corrected:** a webhook whose receiver could not be reached was marked as delivered when its name has both an IPv6 and an IPv4 address. It is now tried again like every other failure. Deliveries from before keep their state: look in the dashboard for delivered ones without a status, and send them again.
+**Corrected:** a webhook whose receiver could not be reached was marked as delivered when its name has both an IPv6 and an IPv4 address. It is now tried again like every other failure. Deliveries from before keep their state: look in the dashboard for delivered ones with an empty last result, and send them again.
 
 **What changes for you:**
 

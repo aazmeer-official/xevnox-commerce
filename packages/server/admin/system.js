@@ -505,7 +505,7 @@ const webhooks = {
         "Nothing sent yet.",
       ),
       pager("webhooks", query, deliveries.length),
-      el("p", {}, `Event format ${version}. Events that cannot be delivered are tried again for about a day.`),
+      el("p", {}, `Event format ${version}. Events that cannot be delivered are tried again for about an hour.`),
     ];
   },
 };
