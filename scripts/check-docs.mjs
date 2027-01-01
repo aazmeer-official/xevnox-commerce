@@ -121,7 +121,9 @@ same(
 );
 // Settings may be written in short form: `SMTP_HOST`, `_PORT`. ADMIN_PASSWORD belongs to one command and is described there.
 const config = await read("xevnox.config.mjs");
-const used = new Set([...`${cli}\n${config}`.matchAll(/env\.([A-Z_]{3,})|"([A-Z]+_[A-Z_]+)"/g)].map((m) => m[1] ?? m[2]));
+const used = new Set(
+  [...`${cli}\n${config}`.matchAll(/env\.([A-Z_]{3,})|"([A-Z]+_[A-Z_]+)"|(?:whole|choice)\("([A-Z]+)"/g)].map((m) => m[1] ?? m[2] ?? m[3]),
+);
 used.delete("ADMIN_PASSWORD");
 const settings = new Set();
 for (const [, cell] of table("ENVIRONMENT_SETUP.md", "## Settings\n").matchAll(/^\| (`[^|]+) \|/gm)) {

@@ -84,7 +84,7 @@ function settings() {
   // Browsers send only the scheme, the host and the port. Anything more would never be recognised.
   if (corsOrigins?.some((origin) => !/^[a-z][a-z0-9+.-]*:\/\/[^/\sA-Z]+$/.test(origin)))
     wrong("CORS_ORIGINS", "addresses like https://shop.example in small letters, without a path or a slash at the end");
-  const { RESEND_API_KEY: apiKey, EMAIL_FROM: from, TRUST_PROXY: trust } = env;
+  const [apiKey, from, trust] = [env.RESEND_API_KEY, env.EMAIL_FROM, env.TRUST_PROXY];
   // With only one of the two, every email would stay in the queue.
   if (apiKey && !from) throw new Error("Also set EMAIL_FROM, or leave out RESEND_API_KEY");
   if (from && !apiKey) throw new Error("Also set RESEND_API_KEY, or leave out EMAIL_FROM");
