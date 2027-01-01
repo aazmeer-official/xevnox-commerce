@@ -1,11 +1,30 @@
-// Runs the API and the three storefronts together. Ctrl+C stops all of them.
+// Runs the API, an inbox and the three storefronts together. Ctrl+C stops all of them.
+// --production serves the finished builds. --reuse does nothing when the demo is running already.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 
+const ADDRESSES = [
+  ["Taana, Next.js", "http://localhost:3000"],
+  ["Kilohertz, React", "http://localhost:3001"],
+  ["Nukkar, plain JavaScript", "http://localhost:3002"],
+  ["Admin dashboard", "http://localhost:4000/admin"],
+  ["Inbox of the demo", "http://localhost:8025"],
+];
+const answers = (url) =>
+  fetch(url, { signal: AbortSignal.timeout(20_000) }).then(
+    (r) => r.ok,
+    () => false,
+  );
+
+if (process.argv.includes("--reuse") && (await Promise.all(ADDRESSES.map(([, url]) => answers(url)))).every(Boolean)) {
+  console.log("Everything is running already");
+  await new Promise(() => setInterval(() => undefined, 1e6)); // until whoever started this ends it
+}
 if (!existsSync(".env.demo")) {
   console.error("Run `pnpm demo:setup` first");
   process.exit(1);
 }
+let stopping = false;
 const mode = process.argv.includes("--production") ? "start" : "dev";
 const children = [
   ["inbox", "node", ["scripts/mailbox.mjs"]],
@@ -23,7 +42,6 @@ const children = [
   });
   return child;
 });
-let stopping = false;
 function stop(code) {
   stopping = true;
   for (const c of children)
@@ -35,3 +53,8 @@ function stop(code) {
   setTimeout(() => process.exit(code), 1500);
 }
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => stop(0));
+
+for (const [, url] of ADDRESSES) while (!stopping && !(await answers(url))) await new Promise((r) => setTimeout(r, 250));
+// The browser tests wait for this line.
+if (!stopping)
+  console.log(`\nEverything is running. Ctrl+C stops it.\n${ADDRESSES.map(([name, url]) => `  ${name.padEnd(26)}${url}`).join("\n")}\n`);

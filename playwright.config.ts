@@ -10,11 +10,10 @@ export default defineConfig({
   reporter: [["list"]],
   use: { trace: "retain-on-failure", screenshot: "only-on-failure" },
   projects: [{ name: "chromium", use: devices["Desktop Chrome"] }],
-  webServer: [4000, 3000, 3001, 3002].map((port, i) => ({
-    command: i === 0 ? "node scripts/demo.mjs --production" : "sleep 100000",
-    url: port === 4000 ? "http://localhost:4000/health" : `http://localhost:${port}`,
-    reuseExistingServer: !process.env.CI,
+  webServer: {
+    command: `node scripts/demo.mjs --production ${process.env.CI ? "" : "--reuse"}`,
+    wait: { stdout: /Everything is running/ },
     timeout: 60_000,
-    gracefulShutdown: { signal: "SIGTERM" as const, timeout: 5_000 },
-  })),
+    gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+  },
 });
