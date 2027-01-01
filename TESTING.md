@@ -18,9 +18,9 @@ Measured on 1 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Lin
 
 | Check | Result |
 | --- | --- |
-| Unit and integration tests, 18 files | 320 of 320 passed |
+| Unit and integration tests, 18 files | 343 of 343 passed |
 | Browser journeys with production builds of the shops | 17 of 17 passed |
-| Protections removed on purpose | 59 of 59 noticed |
+| Protections removed on purpose | 62 of 62 noticed |
 | Container test | 19 of 19 passed, with stand-in base images, see [Docker](DOCKER.md#the-test) |
 | CI steps in fresh clones | All passed, except the download of the browser, which was already there |
 | Known vulnerabilities | None |
