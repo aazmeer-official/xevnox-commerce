@@ -69,6 +69,24 @@ Stripe's form is described in [Stripe](docs/payments/stripe.md).
 
 If no webhook ever comes, the worker asks the provider by itself: after a minute, later every ten minutes, as long as the payment is open.
 
+**What counts as paid.** Every provider has to prove three things: that it was paid, how much, and for which payment.
+
+| Provider | Proof |
+| --- | --- |
+| Stripe | The PaymentIntent, asked with our key: state, amount, currency, and our id in its metadata |
+| Easypaisa | `transactionStatus` is `PAID`, and the answer has our order number, our store number and the amount. Without one of them nothing is confirmed |
+| JazzCash | An answer signed by JazzCash, state `Completed`, payment code `000` or `121`. Its documented inquiry has no amount, which is the one exception: the amount was part of the request that we signed. If the answer does state amount, currency, reference or merchant, they must be ours |
+| Bank transfer | A member of staff types the amount and the bank's reference |
+
+What of this was checked against what, on 1 January 2027:
+
+| Provider | Official documentation | Sandbox | Stand-ins | Waiting for |
+| --- | --- | --- | --- | --- |
+| Stripe | Yes: signatures, idempotency keys (kept for at least 24 hours), refund lists (newest first, 100 a page) | No | Yes, also Stripe's own `stripe-mock` | Test keys |
+| JazzCash | In part: field names, the signature with its worked example, payment codes. Its public pages do **not** state the addresses of the interface, and the pages on the inquiry could not be opened again on that day | No | Yes | Merchant ID, password, integrity salt, and the addresses from the merchant portal |
+| Easypaisa | No official public page exists. Excerpts of the Merchant Integration Guide 4.1.2 list three calls (app, shop, inquiry) and **none for refunds** | No | Yes | Store ID, account number, username, password and the current guide |
+| Bank transfer | Not needed | Not needed | Yes | Nothing |
+
 **Late money.** A payment can succeed after its checkout has ended. If the goods, the gift cards and a discount code with a limit are still free, the order is created. If the customer had begun again with the same cart, the new checkout gives back what it held, and its payment is called off. If something is gone, or the customer has deleted the account since, the money goes back automatically. Bank transfers that come late are found under **Bank transfers**, by reference or email, and booked there.
 
 **Paid twice.** One payment becomes the order. The other is refunded automatically. That is also true when a customer started to pay, began again with the same cart, and then completed both payments: one cart becomes one order.

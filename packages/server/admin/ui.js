@@ -20,7 +20,54 @@ export async function loadMe() {
 export const can = (permission) => me.permissions.includes(permission);
 
 // ---- Requests ----
+/** Asks for the password again, and for the code when there is one. Answers false when the person closes the dialog. */
+let asking = null;
+const confirmIdentity = () => {
+  asking ??= new Promise((resolve) => {
+    const dialog = el("dialog", { "aria-label": "Confirm that it is you" });
+    const problem = el("p", { role: "alert" });
+    dialog.append(
+      el("h2", {}, "Confirm that it is you"),
+      el("p", {}, "This change needs your password again, because you signed in a while ago."),
+      form(
+        [
+          ["password", "Password", { type: "password", autocomplete: "current-password" }],
+          ...(me?.mfa.enabled ? [["code", "Code from your app, or a recovery code", { autocomplete: "one-time-code" }]] : []),
+        ],
+        "Confirm",
+        async (f) => {
+          try {
+            await send("/me/confirm", "POST", f);
+          } catch (e) {
+            problem.textContent = e.message;
+            return;
+          }
+          dialog.returnValue = "yes";
+          dialog.close("yes");
+        },
+      ),
+      problem,
+      el("button", { type: "button", className: "quiet", onclick: () => dialog.close() }, "Cancel"),
+    );
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      asking = null;
+      resolve(dialog.returnValue === "yes");
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+  return asking;
+};
 async function request(path, method, body, headers) {
+  try {
+    return await send(path, method, body, headers);
+  } catch (e) {
+    if (e.code !== "REAUTH_REQUIRED" || !(await confirmIdentity())) throw e;
+    return send(path, method, body, headers);
+  }
+}
+async function send(path, method, body, headers) {
   const raw = body instanceof Blob;
   const res = await fetch(`/v1/admin${path}`, {
     method,
@@ -33,12 +80,13 @@ async function request(path, method, body, headers) {
   });
   if (res.ok) return res;
   const problem = (await res.json().catch(() => null))?.error;
-  if (res.status === 401 && token) {
+  // Inside a session these two are about what was typed, and the session itself is fine.
+  if (res.status === 401 && token && path !== "/me/confirm") {
     setToken(null);
     await session.expired();
   }
   const details = Array.isArray(problem?.details) ? `: ${problem.details.map((d) => `${d.path} ${d.message}`).join(", ")}` : "";
-  throw new Error((problem?.message ?? "Request failed") + details);
+  throw Object.assign(new Error((problem?.message ?? "Request failed") + details), { code: problem?.code });
 }
 export const api = async (path, method = "GET", body, headers = {}) => (await request(path, method, body, headers)).json();
 export const text = async (path) => (await request(path, "GET")).text();
@@ -242,6 +290,7 @@ export function form(fields, submit, onSubmit, done) {
             ...(number && { step: o.step ?? (o.type === "money" ? "any" : "1"), min: o.min ?? "0" }),
             ...(o.accept && { accept: o.accept }),
             ...(o.type === "password" && { autocomplete: o.autocomplete ?? "new-password" }),
+            ...(o.type !== "password" && o.autocomplete && { autocomplete: o.autocomplete }),
             ...(o.placeholder && { placeholder: o.placeholder }),
           });
     if (o.value !== undefined && o.value !== null && !o.options && o.type !== "file")

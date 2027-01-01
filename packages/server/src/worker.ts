@@ -1,3 +1,4 @@
+import { backupAge, backupIsLate } from "./backups.js";
 import type { Pool } from "./db.js";
 import { deliverDue } from "./email.js";
 import { type DeliveryOptions, deliverWebhooks } from "./events.js";
@@ -23,6 +24,8 @@ export function createWorker(o: {
   plugins: PluginHost;
   webhooks: DeliveryOptions;
   flushUsage: () => Promise<void>;
+  /** Who looks after the server. Told once a day while backups that used to come stay away. */
+  operatorEmail?: string;
   log: (error: unknown) => void;
 }): Worker {
   let stopped = false;
@@ -30,6 +33,18 @@ export function createWorker(o: {
   const drain = (batch: number, run: () => Promise<number>) => async () => {
     for (let round = 0; round < 100 && !stopped; round++) if ((await run()) < batch) return;
   };
+  /** Somebody who never made a backup with our script may have another way, so only a series that ends is reported. */
+  async function watchBackups() {
+    const hours = await backupAge(o.pool);
+    if (hours === null || !backupIsLate(hours)) return;
+    const text = `The newest backup is ${Math.floor(hours)} hours old. Look at the service that makes backups, and at the space left on the disk.`;
+    if (o.operatorEmail && o.plugins.email)
+      await o.plugins.email.send(
+        { to: o.operatorEmail, subject: "Backups have stopped", text, html: `<p>${text}</p>` },
+        `xevnox-backups-${new Date().toISOString().slice(0, 10)}`, // The same all day, so the provider sends it once.
+      );
+    throw new Error(text); // Also in the log, and for whoever listens to onError.
+  }
   const jobs: [name: string, everyMs: number, run: () => Promise<unknown>][] = [
     ["webhooks", 2_000, drain(20, () => deliverWebhooks(o.pool, o.webhooks))],
     ["events", 2_000, drain(50, () => o.plugins.dispatchEvents(o.pool))],
@@ -39,6 +54,7 @@ export function createWorker(o: {
     ["usage", 60_000, o.flushUsage],
     ["reconciliation", 3_600_000, () => o.reconciliation.runDue()],
     ["cleanup", 3_600_000, () => cleanup(o.pool)],
+    ["backups", 3_600_000, watchBackups],
   ];
   const timers = new Set<NodeJS.Timeout>();
   const running = new Set<Promise<unknown>>();

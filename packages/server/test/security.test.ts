@@ -229,6 +229,7 @@ describe("ids of somebody else", () => {
       "POST webhooks/test": {},
       "POST webhook-deliveries/replay": {},
       "PATCH staff": { role: "support" },
+      "POST staff/mfa/reset": {},
       "POST api-keys/revoke": {},
     };
     const other = await createStore(pool, "Other store");

@@ -40,8 +40,15 @@ export interface AppOptions {
   trustProxy?: boolean | number | string;
   /** Lets webhooks reach http and private addresses. Development and tests only. */
   allowPrivateWebhooks?: boolean;
+  /**
+   * "required": staff who can move money or hand out rights must use two-step sign-in. Always so on a live server; "optional", which
+   * lets everybody decide, is the default in development and tests and is accepted nowhere else.
+   */
+  staffMfa?: "required" | "optional";
   /** Turns on GET /metrics for whoever sends this token. */
   metricsToken?: string;
+  /** Who looks after the server. Gets an email when daily backups stop. */
+  operatorEmail?: string;
   /** Called for every unexpected error, for example to forward it to an error tracker. It receives no request body and no headers. */
   onError?: (error: unknown, info: { requestId: string; method: string; route: string } | { job: string }) => void;
   logger?: boolean;
@@ -58,6 +65,7 @@ export async function buildApp(o: AppOptions) {
   const developing = process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";
   if (o.enableMock && !developing) throw new Error('Mock payments need NODE_ENV to be "development" or "test"');
   if (o.allowPrivateWebhooks && !developing) throw new Error('Private webhook addresses need NODE_ENV to be "development" or "test"');
+  if (o.staffMfa === "optional" && !developing) throw new Error('Optional two-step sign-in needs NODE_ENV to be "development" or "test"');
   if (o.metricsToken !== undefined && o.metricsToken.length < 16) throw new Error("The metrics token needs at least 16 characters");
   // NaN, for example from a mistyped setting, would be no limit at all.
   for (const max of [o.rateLimitMax, o.strictRateLimitMax])
@@ -111,6 +119,7 @@ export async function buildApp(o: AppOptions) {
     reconciliation,
     plugins,
     flushUsage,
+    operatorEmail: o.operatorEmail,
     webhooks: { allowPrivate: o.allowPrivateWebhooks },
     log: (e) => {
       log((e as Error)?.stack ?? String(e));
@@ -246,6 +255,7 @@ export async function buildApp(o: AppOptions) {
   }
 
   const context: RouteContext = {
+    staffMfaRequired: (o.staffMfa ?? (developing ? "optional" : "required")) === "required",
     app,
     pool,
     payments,

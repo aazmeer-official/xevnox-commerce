@@ -121,9 +121,14 @@ Send a secret key or a staff session. Which role may do what is under [Roles](do
 
 | Route | Permission | What it does |
 | --- | --- | --- |
-| `POST /v1/admin/login` | none | `{ email, password }`, returns `{ token }`, valid for 8 hours |
+| `POST /v1/admin/login` | none | `{ email, password, code }`, returns `{ token }`, valid for 8 hours. `code` is the one from the authenticator app or a recovery code. Without it, accounts with two-step sign-in get `MFA_REQUIRED` |
 | `POST /v1/admin/logout` | none | Ends the session |
-| `GET /v1/admin/me` | none | Who is signed in, with permissions |
+| `GET /v1/admin/me` | none | Who is signed in, with permissions and `mfa: { enabled, required, recoveryCodesLeft }` |
+| `POST /v1/admin/me/confirm` | none | `{ password, code }` proves again who is there, for the next 15 minutes of sensitive changes |
+| `POST /v1/admin/me/mfa/setup` | none | Starts two-step sign-in, or a change of phone. Returns `{ secret, uri, qr }`, where `qr` is an SVG |
+| `POST /v1/admin/me/mfa/enable` | none | `{ code }` from the app switches it on, signs out other devices and returns `{ recoveryCodes }`, once |
+| `POST /v1/admin/me/mfa/recovery-codes` | none | Ten new recovery codes. The old ones stop working |
+| `POST /v1/admin/me/mfa/disable` | none | Switches it off and signs out. Refused when the rights of the role need it |
 | `POST /v1/admin/me/password` | none | `{ currentPassword, newPassword }` |
 
 ## Admin: catalogue and stock
@@ -248,6 +253,7 @@ Send a secret key or a staff session. Which role may do what is under [Roles](do
 | `POST /v1/admin/staff` | `staff:write` | `{ email, password, role }` |
 | `PATCH /v1/admin/staff/:id` | `staff:write` | `{ role }` |
 | `DELETE /v1/admin/staff/:id` | `staff:write` | Removes the person |
+| `POST /v1/admin/staff/:id/mfa/reset` | `staff:write` | Switches off two-step sign-in for a colleague who lost the phone. Needs at least the same rights |
 | `GET /v1/admin/roles` | `staff:write` | Roles and all permissions |
 | `PUT /v1/admin/roles/:name` | `staff:write` | `{ permissions }` |
 | `DELETE /v1/admin/roles/:name` | `staff:write` | Only when nobody has it |

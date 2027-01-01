@@ -32,6 +32,9 @@ What could go wrong with money, what stops it, and which test shows that it does
 | The customer pays twice | The second payment is refunded | "returns the extra money when a customer pays twice" |
 | The customer begins again with the same cart, and then both payments arrive | A lock on the cart. One cart becomes one order, the other payment is refunded | "make one order when both payments arrive at the same moment", and the same one after the other |
 | A discount code with a limit is used up before late money arrives | The limit is checked again under the lock that checkouts use | "goes back when the limit of the discount code … was reached in the meantime" |
+| Several requests start the same payment at the same moment | One conditional `UPDATE` picks exactly one that may ask for the money. The others only look | `audit.test.ts` "asks the gateway for the money exactly once" |
+| The server dies after that and before the answer | Nobody can know whether the request went out. For two minutes it is only looked at. After that the customer can start a new one, and the old one is still watched. **Both could then be confirmed on the phone**: that makes one order, and the other payment goes back | `audit.test.ts` "does not block the customer forever when the server died …" |
+| The provider says "paid" but not how much, or for what | Not confirmed and not refused. Staff get one email, and the server keeps asking | `audit.test.ts` "is not believed when it leaves out …" |
 | The pay button is pressed twice, or the answer is lost | One open payment per checkout, and our row id is the provider's idempotency key | `integration.test.ts` "retrying payment creation reuses one intent" |
 | JazzCash cannot recognise repeats | A repeated request only looks and never asks for money again | `providers.test.ts` "does not ask for the money twice when the answer is lost or the button is pressed again" |
 | An answer in JazzCash's name has a wrong signature, or Easypaisa answers about another payment | The answer is thrown away. The payment stays open and is asked about again | `providers.test.ts` "does not believe an answer that is signed with another key", "does not believe a paid answer about another …" |
@@ -64,7 +67,7 @@ Two more cases lose only the answer: the database commits but the server never l
 
 ## Checks on the checks
 
-`node scripts/check-tests.mjs` removes 62 protections from the code one at a time, for example the unique key for events, the amount check and the row locks, and runs the tests each time. All 62 removals are noticed, so the tests above really fail when the protection is missing. This check has already earned its place: five protections worked but had no test that would have noticed their loss, among them the currency in the provider's answer and JazzCash's signature on it. They have one now.
+`node scripts/check-tests.mjs` removes 71 protections from the code one at a time, for example the unique key for events, the amount check and the row locks, and runs the tests each time. All 71 removals are noticed, so the tests above really fail when the protection is missing. This check has already earned its place: five protections worked but had no test that would have noticed their loss, among them the currency in the provider's answer and JazzCash's signature on it. They have one now.
 
 ## Card data
 

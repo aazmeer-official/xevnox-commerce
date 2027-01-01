@@ -8,7 +8,7 @@ import { emit } from "./events.js";
 import { blockOrderCards, credit, holdAgain, isCardProblem } from "./gift-cards.js";
 import { reserve } from "./inventory.js";
 import { finishCancel, getOrder, lockOrder, placeOrder } from "./orders.js";
-import { BankTransferProvider, guarded, type PaymentProvider, type ProviderEvent, type RefundStatus } from "./providers.js";
+import { BankTransferProvider, guarded, neverSent, type PaymentProvider, type ProviderEvent, type RefundStatus } from "./providers.js";
 import { settleReturn } from "./returns.js";
 import { assertTransition, canTransition, orderTransitions, paymentTransitions, refundTransitions } from "./states.js";
 
@@ -42,6 +42,8 @@ export interface RefundRequest {
   paymentId?: string;
 }
 export const MAX_EVENT_ATTEMPTS = 12;
+/** Longer than any provider call may take, so a request that is still running is never mistaken for a lost one. */
+const UNANSWERED_AFTER_MS = 2 * 60_000;
 type Outcome =
   | { state: "open" }
   /** `pointless`: other open requests for the same cart. Their providers are told after the commit. */
@@ -96,8 +98,10 @@ export class Payments {
   async start(storeId: string, checkoutId: string, token: string, requested: string, details: Record<string, string> = {}) {
     const offered = new Set((await this.offered(storeId)).map((p) => p.name));
     let step = await this.begin(storeId, checkoutId, token, requested, offered);
-    if (step.inTheWay) {
-      await this.giveUp(step.inTheWay);
+    // Pressed again long after a request that nobody ever answered: a new payment with a new reference, and the old one is still watched.
+    const unanswered = step.payment && Object.keys(details).length > 0 && this.unanswered(step.payment) ? step.payment : null;
+    if (step.inTheWay || unanswered) {
+      await this.giveUp(step.inTheWay ?? unanswered);
       step = await this.begin(storeId, checkoutId, token, requested, offered);
       if (step.inTheWay) fail("CONFLICT", "Another payment for this checkout was started at the same moment");
     }
@@ -118,21 +122,22 @@ export class Payments {
     const provider = this.provider(payment.provider);
     const store = (await one(this.pool, "SELECT payment_return_url, timezone FROM stores WHERE id=$1", [storeId]))!;
     const create = async () => {
-      // Written down before the request leaves, so a crash in between counts as "requested".
-      const before = await one(
-        this.pool,
-        `UPDATE payments p SET data=p.data || '{"requested":true}' FROM payments old WHERE p.id=$1 AND old.id=p.id RETURNING old.data->>'requested' AS requested`,
+      // Exactly one caller gets past this, however many arrive together: the others wait for the row and then see that it is taken. Written
+      // down before the request leaves, so a crash in between counts as "requested", because nobody can know whether it went out.
+      const claim = await this.pool.query(
+        `UPDATE payments SET data=data || jsonb_build_object('requested', true, 'requestedAt', now()) WHERE id=$1 AND status='pending' AND data->>'requested' IS DISTINCT FROM 'true'`,
         [payment.id],
       );
+      const first = claim.rowCount === 1;
       try {
-        return await provider.createIntent({
+        const intent = await provider.createIntent({
           amount: payment.amount,
           currency: payment.currency,
           idempotencyKey: payment.id,
           metadata: { storeId, checkoutId, paymentId: payment.id },
           details,
           expiresAt: co.expires_at,
-          repeated: before?.requested === "true",
+          repeated: !first,
           customer: {
             email: co.email,
             name: co.shipping_address.name ?? co.billing_address.name,
@@ -143,10 +148,12 @@ export class Payments {
               ? `${this.options.publicUrl.replace(/\/$/, "")}/payments/${provider.name}/return`
               : undefined,
         });
+        if (first) await this.pool.query(`UPDATE payments SET data=data || '{"answered":true}' WHERE id=$1`, [payment.id]);
+        return intent;
       } catch (e) {
-        // The customer's input was refused before anything was sent.
-        if (isCode(e, "VALIDATION_ERROR") && before?.requested !== "true")
-          await this.pool.query("UPDATE payments SET data=data - 'requested' WHERE id=$1", [payment.id]);
+        // The customer's input was refused, or there was no connection: in both cases nothing was sent, so the next try is a first one again.
+        if (first && (isCode(e, "VALIDATION_ERROR") || neverSent(e)))
+          await this.pool.query("UPDATE payments SET data=data - 'requested' - 'requestedAt' WHERE id=$1", [payment.id]);
         throw e;
       }
     };
@@ -189,6 +196,19 @@ export class Payments {
     };
   }
 
+  /**
+   * The server or the line died between our note and the provider's answer, so this payment may never have reached anybody. Only matters
+   * for providers that cannot recognise repeats: from them we would otherwise only ever ask, and the customer could not try again.
+   */
+  private unanswered(payment: any): boolean {
+    return (
+      this.uncancellable.includes(payment.provider) &&
+      payment.data.requested === true &&
+      !payment.data.answered &&
+      !!payment.data.requestedAt &&
+      Date.now() - Date.parse(payment.data.requestedAt) > UNANSWERED_AFTER_MS
+    );
+  }
   /** Commits our row before the provider is called: its id is the idempotency key, so a retry after a crash cannot create a second charge. */
   private begin(
     storeId: string,
@@ -341,7 +361,7 @@ export class Payments {
         ? "amount"
         : intent.currency.toLowerCase() !== pay.currency
           ? "currency"
-          : intent.paymentId && intent.paymentId !== pay.id
+          : intent.ref !== ref || (intent.paymentId && intent.paymentId !== pay.id)
             ? "reference"
             : null;
     if (problem) {
@@ -350,6 +370,20 @@ export class Payments {
         received: { amount: intent.amount, currency: intent.currency },
       });
       return { state: "mismatch", paymentId: pay.id, problem };
+    }
+    // "Paid" without saying how much, or for what, proves nothing. Neither confirmed nor refused: the next answer may be whole.
+    const missing = intent.incomplete ?? (intent.amount === null && !this.provider(providerName).amountSignedByUs ? "the amount" : null);
+    if (missing) {
+      await alertStore(
+        c,
+        pay.store_id,
+        "payment_review",
+        {
+          text: `${pay.provider} says that payment ${pay.id} (reference ${ref}) was paid, but its answer leaves out ${missing}. The order was not created. Look at the payment in the provider's dashboard. The server keeps asking.`,
+        },
+        `incomplete:${pay.id}`,
+      );
+      return { state: "open" };
     }
     await c.query("UPDATE payments SET status='succeeded', failure=NULL, watch_until=NULL, updated_at=now() WHERE id=$1", [pay.id]);
     await emit(c, pay.store_id, "payment.succeeded", event, `payment.succeeded:${pay.id}`);

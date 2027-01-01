@@ -35,6 +35,7 @@ Caddy then listens on 80 and 443 and gets a certificate for the domain. The doma
 | `api` | `xevnox-api` | API, dashboard, jobs. Uploads in the volume `media` |
 | `caddy` | `caddy:2` | HTTPS. Only with `--profile https` |
 | `backup` | `postgres:16` | Writes one backup to `./backups`: `docker compose run --rm backup` |
+| `backup-schedule` | `postgres:16` | Makes one every day and tries it out: `docker compose --profile backup up -d backup-schedule`. See [Database](DATABASE.md#backup-and-restore) |
 
 Every `xevnox` command works: `docker compose run --rm api doctor`.
 
@@ -63,6 +64,16 @@ docker compose run --rm -e DATABASE_URL=postgres://xevnox@db:5432/restored -e ME
   --entrypoint bash backup /deploy/restore.sh /backups/xevnox-20270101T120000Z
 docker compose run --rm -e DATABASE_URL=postgres://xevnox@db:5432/restored api doctor
 ```
+
+## Pinned images
+
+`node:22-slim`, `postgres:16` and `caddy:2` are names that get new content from time to time. To use exactly what you have tested, name the images by their content:
+
+```sh
+node scripts/pin-images.mjs >> .env
+```
+
+It needs Docker Hub, so it was not run here, and the repository contains no digests that nobody has checked. Run it again now and then: a pinned image gets no security updates by itself.
 
 ## The test
 

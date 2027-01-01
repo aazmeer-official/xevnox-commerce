@@ -5,12 +5,14 @@ import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type AppOptions, buildApp } from "./app.js";
+import { backupAge, backupIsLate } from "./backups.js";
 import { createProduct, productInput } from "./catalog.js";
 import { audit, createPool, createStore, migrate, newId, one, type Pool, pendingMigrations } from "./db.js";
 import { consoleEmail, resendEmail } from "./email.js";
 import { checkIntegrity } from "./integrity.js";
+import { PRIVILEGED } from "./mfa.js";
 import { type CommercePlugin, PluginHost } from "./plugins.js";
-import { createAdminUser } from "./staff.js";
+import { createAdminUser, resetMfaByEmail } from "./staff.js";
 import { diskStorage } from "./storage.js";
 
 const USAGE = `Usage: xevnox <command>
@@ -19,6 +21,7 @@ const USAGE = `Usage: xevnox <command>
   seed                                       create a small demo store and print its keys
   create-store <name> [currency] [timezone]  create an empty store and print its keys
   create-admin <email> [storeId] [role]      create a staff login (password from ADMIN_PASSWORD)
+  reset-mfa <email>                          switch off two-step sign-in for somebody who lost phone and recovery codes
   suspend-store <storeId>                    stop a store's public API (staff can still sign in)
   activate-store <storeId>                   undo suspend-store
   doctor                                     check the configuration, the database and the consistency of all data
@@ -99,6 +102,8 @@ function settings() {
     trustProxy: trust && /^\d+$/.test(trust) ? Number(trust) : trust,
     enableMock: choice("ENABLE_MOCK_PAYMENTS", "true", "false") === "true",
     allowPrivateWebhooks: choice("ALLOW_PRIVATE_WEBHOOKS", "true", "false") === "true",
+    operatorEmail: env.OPERATOR_EMAIL,
+    staffMfa: choice("STAFF_MFA", "required", "optional") as AppOptions["staffMfa"],
     worker: choice("WORKER", "on", "off") !== "off",
   };
 }
@@ -156,6 +161,10 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
     await createAdminUser(pool, storeId, email, password, role);
     console.log("Admin created. Sign in at /admin");
   },
+  async "reset-mfa"(pool) {
+    await resetMfaByEmail(pool, args[0] ?? stop(USAGE));
+    console.log("Two-step sign-in is off for this account, and it is signed out everywhere. It is set up again at the next sign-in.");
+  },
   "suspend-store": (pool) => setStatus(pool, "suspended"),
   "activate-store": (pool) => setStatus(pool, "active"),
   async doctor(pool) {
@@ -176,6 +185,19 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
       const broken = await checkIntegrity(pool);
       for (const b of broken) say(false, `${b.check}: ${b.count} wrong, for example ${b.examples.join(", ")}`);
       if (!broken.length) say(true, "Stock, orders, payments, refunds and gift cards are consistent");
+      const hours = await backupAge(pool);
+      if (hours === null) say("note", "deploy/backup.sh has never made a backup of this database");
+      else say(!backupIsLate(hours), `The newest backup is ${Math.floor(hours)} hours old`);
+      const open = (await one(
+        pool,
+        "SELECT count(*)::int AS n FROM admin_users u LEFT JOIN staff_roles r ON r.store_id=u.store_id AND r.name=u.role WHERE totp_enabled_at IS NULL AND (u.role IN ('owner','manager') OR r.permissions && $1)",
+        [PRIVILEGED],
+      ))!.n;
+      if (open)
+        say(
+          "note",
+          `${open} staff with far-reaching rights have not set up two-step sign-in yet. A live server asks them at the next sign-in`,
+        );
     }
     let checked: ReturnType<typeof settings> | undefined;
     try {

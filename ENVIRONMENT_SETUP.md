@@ -70,6 +70,7 @@ The server, the shops and the demo use nothing that Windows lacks, and work in f
 | `seed` | Creates a small demo store and prints its keys |
 | `create-store <name> [currency] [timezone]` | Creates an empty store and prints its keys |
 | `create-admin <email> [storeId] [role]` | Creates a staff login with the password in `ADMIN_PASSWORD` |
+| `reset-mfa <email>` | Switches off two-step sign-in for somebody who lost the phone and the recovery codes |
 | `suspend-store <storeId>`, `activate-store <storeId>` | Closes and opens a shop. Staff can still sign in |
 | `doctor` | Checks settings, database and the consistency of all data |
 | `dev` | Migrates and starts with development settings and simulated payments |
@@ -98,7 +99,9 @@ The server reads environment variables, and a `.env` file in the current folder.
 | `JAZZCASH_MERCHANT_ID`, `_PASSWORD`, `_INTEGRITY_SALT`, `_ENVIRONMENT`, `_METHODS` | JazzCash. `sandbox` or `production`; `wallet` or `wallet,page` |
 | `EASYPAISA_STORE_ID`, `_ACCOUNT_NUMBER`, `_USERNAME`, `_PASSWORD`, `_ENVIRONMENT`, `_METHODS` | Easypaisa. `staging` or `production`; `account` or `account,shop` |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Email through Resend. The domain in `EMAIL_FROM` must be verified there |
+| `OPERATOR_EMAIL` | Gets an email when daily backups stop |
 | `SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM`, `_INSECURE` | Email through any mail server |
+| `STAFF_MFA` | `required` tries out two-step sign-in in development, where it is `optional`. A live server always asks for it |
 | `ENABLE_MOCK_PAYMENTS`, `ALLOW_PRIVATE_WEBHOOKS` | Development only. The server refuses to start with them anywhere else |
 | `XEVNOX_CONFIG` | Path of the configuration file, default `xevnox.config.mjs` |
 

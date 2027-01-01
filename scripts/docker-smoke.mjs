@@ -2,6 +2,7 @@
 // updates, backup and restore. It uses a project of its own and removes it at the end.
 // Usage: node scripts/docker-smoke.mjs [--https] [--keep]      NODE_IMAGE, POSTGRES_IMAGE and CADDY_IMAGE can name other base images.
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -29,6 +30,8 @@ const compose = (...args) => docker("compose", "--env-file", "/dev/null", "--pro
 const container = (service) => compose("ps", "-a", "-q", service);
 const inspect = (service, format) => docker("inspect", "-f", format, container(service));
 
+const inspectIn = (service) => docker("inspect", "-f", "{{.State.Status}}", compose("--profile", "backup", "ps", "-a", "-q", service));
+
 let done = 0;
 function check(what, ok, more = "") {
   if (!ok) throw new Error(`${what}${more ? `: ${more}` : ""}`);
@@ -45,6 +48,15 @@ async function call(method, path, headers = {}, body) {
   const text = await res.text();
   if (!res.ok) throw new Error(`${method} ${path} answered ${res.status}: ${text}`);
   return text.startsWith("{") || text.startsWith("[") ? JSON.parse(text) : text;
+}
+/** What an authenticator app shows: RFC 6238. */
+function totp(secret) {
+  const bits = [...secret].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const key = Buffer.from(bits.match(/.{8}/g).map((b) => Number.parseInt(b, 2)));
+  const mac = createHmac("sha1", key).update(counter).digest();
+  return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 const ready = () =>
   fetch(`${API}/health/ready`).then(
@@ -99,9 +111,12 @@ async function main() {
   const key = made.match(/pk_\S+/)[0];
   const store = made.match(/store_\w+/)[0];
   compose("run", "--rm", "-T", "api", "create-admin", "owner@example.com", store);
-  const staff = {
-    "x-admin-token": (await call("POST", "/v1/admin/login", {}, { email: "owner@example.com", password: env.ADMIN_PASSWORD })).token,
-  };
+  const session = (await call("POST", "/v1/admin/login", {}, { email: "owner@example.com", password: env.ADMIN_PASSWORD })).token;
+  const staff = { "x-admin-token": session };
+  const refused = await fetch(`${API}/v1/admin/orders`, { headers: staff });
+  check("an owner can do nothing before two-step sign-in is set up", (await refused.text()).includes("MFA_SETUP_REQUIRED"));
+  const { secret } = await call("POST", "/v1/admin/me/mfa/setup", staff, {});
+  await call("POST", "/v1/admin/me/mfa/enable", staff, { code: totp(secret) });
   await call("PATCH", "/v1/admin/settings", staff, {
     bankTransfer: { bankName: "HBL", accountTitle: "Smoke Store", iban: "PK36SCBL0000001123456702" },
   });
@@ -251,6 +266,40 @@ async function main() {
   );
   const sums = await readFile(join(backups, folder, "SHA256SUMS"), "utf8");
   check("the backup carries checksums", sums.split("\n").length > 3);
+
+  // ---- The same, encrypted and tried out ----
+  const request = ["req", "-x509", "-newkey", "rsa:3072", "-nodes", "-days", "30", "-subj", "/CN=smoke"];
+  execFileSync("openssl", [...request, "-keyout", join(backups, "backup.key"), "-out", join(backups, "backup.crt")], { stdio: "ignore" });
+  const secret2 = ["-e", "BACKUP_VERIFY=1", "-e", "BACKUP_CERT=/backups/backup.crt", "-e", "BACKUP_KEEP=1"];
+  compose("run", "--rm", "-T", "-v", `${backups}:/backups`, ...secret2, "backup");
+  const kept = execFileSync("ls", [backups], { encoding: "utf8" })
+    .split("\n")
+    .filter((f) => f.startsWith("xevnox-"));
+  check(
+    "a backup is encrypted, restored on trial, and the older one is removed",
+    kept.length === 1 &&
+      kept[0] !== folder &&
+      existsSync(join(backups, kept[0], "database.dump.cms")) &&
+      !existsSync(join(backups, kept[0], "database.dump")),
+    kept.join(", "),
+  );
+  const noted = compose(
+    "exec",
+    "-T",
+    "db",
+    "psql",
+    "-U",
+    "xevnox",
+    "-Atc",
+    "SELECT encrypted, restored FROM backup_runs ORDER BY id DESC LIMIT 1",
+  );
+  check("and the server knows about it", noted === "t|t", noted);
+  compose("--profile", "backup", "up", "-d", "backup-schedule");
+  await until(
+    "a scheduled backup",
+    () => Number(compose("exec", "-T", "db", "psql", "-U", "xevnox", "-Atc", "SELECT count(*) FROM backup_runs")) === 3,
+  );
+  check("the schedule makes one at once and then waits", inspectIn("backup-schedule") === "running", inspectIn("backup-schedule"));
   console.log(`\n${done} checks passed in ${Math.round((Date.now() - started) / 1000)} s`);
 }
 
@@ -264,7 +313,7 @@ try {
   process.exitCode = 1;
 } finally {
   if (!KEEP) {
-    compose("down", "-v", "--remove-orphans");
+    compose("--profile", "backup", "down", "-v", "--remove-orphans");
     await rm(backups, { recursive: true, force: true }).catch(() => undefined);
   }
 }

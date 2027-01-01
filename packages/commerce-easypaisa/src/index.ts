@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { CommerceError, definePlugin, type Intent, type IntentStatus, type PaymentProvider } from "@xevnox/commerce-server";
+import { CommerceError, definePlugin, type Intent, type IntentStatus, neverSent, type PaymentProvider } from "@xevnox/commerce-server";
 import { z } from "zod";
 
 /*
@@ -85,12 +85,19 @@ export function easypaisaProviders(o: EasypaisaOptions): PaymentProvider[] {
       ((answer.orderId && String(answer.orderId) !== ref) || (answer.storeId && String(answer.storeId) !== o.storeId))
     )
       throw new Error("Easypaisa answered about another transaction");
+    // The guide lists all three in every answer. There is no signature that could stand in for them.
+    const missing = [
+      ["orderId", "the order number"],
+      ["storeId", "the store number"],
+      ["transactionAmount", "the amount"],
+    ].filter(([field]) => answer[field!] === undefined || answer[field!] === null || answer[field!] === "");
     return {
       ref,
       clientSecret: "",
       status,
       amount: toPaisa(answer.transactionAmount),
       currency: "pkr",
+      ...(status === "succeeded" && missing.length > 0 && { incomplete: missing.map(([, name]) => name).join(" and ") }),
       ...(status === "failed" && { failure: "Easypaisa could not complete the payment" }),
       ...(answer.paymentToken ? { token: String(answer.paymentToken), tokenExpiry: String(answer.paymentTokenExpiryDateTime ?? "") } : {}),
     };
@@ -127,7 +134,11 @@ export function easypaisaProviders(o: EasypaisaOptions): PaymentProvider[] {
           emailAddress: i.customer.email,
         },
         90_000,
-      ).catch(() => null);
+      ).catch((e) => {
+        if (neverSent(e)) throw e; // Nothing reached Easypaisa, so the customer may simply try again.
+        return null;
+      });
+      request.catch(() => undefined); // It may also fail after the browser has stopped waiting.
       const answer = await Promise.race([request, new Promise<null>((r) => setTimeout(r, o.waitMs ?? 8_000, null).unref())]);
       const code = String(answer?.responseCode ?? "");
       if (REFUSED[code]) return { ...waiting, status: "failed", failure: REFUSED[code] };

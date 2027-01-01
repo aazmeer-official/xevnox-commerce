@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { audit, many, newId, newToken, one, type Pool, type Q, sha256, tx } from "./db.js";
 import { fail } from "./errors.js";
+import { CONFIRMED_MINUTES, codesLeft, PRIVILEGED, removeMfa, useCode } from "./mfa.js";
 import { checkPassword, hashPassword } from "./passwords.js";
 
 /** Roles that always exist. A store can add its own, see saveRole(). */
@@ -153,14 +154,31 @@ export async function createAdminUser(
   });
   return id;
 }
-export async function adminLogin(pool: Pool, email: string, password: string) {
+/** Runs before a code is compared, and counts the attempt. */
+type BeforeCode = (adminId: string) => Promise<{ clear(): Promise<void> }>;
+async function secondFactor(pool: Pool, row: any, code: string | undefined, beforeCode: BeforeCode) {
+  if (!row.totp_enabled_at) return;
+  if (!code) fail("MFA_REQUIRED", "Enter the code from your authenticator app, or a recovery code");
+  const attempts = await beforeCode(row.id);
+  if (!(await useCode(pool, row, code))) {
+    await audit(pool, row.store_id, row.email, "staff.code_refused", row.id);
+    fail("UNAUTHORIZED", "This code is not right or was used already. Wait for the next one.");
+  }
+  await attempts.clear();
+}
+export async function adminLogin(pool: Pool, email: string, password: string, code: string | undefined, beforeCode: BeforeCode) {
   const row = await one(pool, "SELECT * FROM admin_users WHERE email=$1", [email.toLowerCase()]);
   const { ok, stronger } = await checkPassword(password, row?.password_hash);
   if (!row || !ok) fail("UNAUTHORIZED", "Invalid email or password");
   if (stronger)
     await pool.query("UPDATE admin_users SET password_hash=$2 WHERE id=$1 AND password_hash=$3", [row.id, stronger, row.password_hash]);
+  await secondFactor(pool, row, code, beforeCode);
   const token = newToken();
-  await pool.query("INSERT INTO admin_sessions VALUES ($1,$2,$3, now() + interval '8 hours')", [sha256(token), row.store_id, row.id]);
+  // "mfa" says what this sign-in has shown. Should two-step sign-in be switched on in this very moment, the session is worth nothing.
+  await pool.query(
+    "INSERT INTO admin_sessions (token_hash,store_id,admin_id,expires_at,mfa) VALUES ($1,$2,$3, now() + interval '8 hours', $4)",
+    [sha256(token), row.store_id, row.id, !!row.totp_enabled_at],
+  );
   await audit(pool, row.store_id, row.email, "staff.login", row.id);
   return { token };
 }
@@ -170,12 +188,64 @@ export interface StaffSession {
   email: string;
   role: string;
   permissions: readonly Permission[];
+  mfa: boolean;
+  /** Password, and code where there is one, were typed within the last minutes. */
+  confirmed: boolean;
+}
+export const needsMfa = (permissions: readonly Permission[]) => permissions.some((p) => PRIVILEGED.includes(p));
+export function assertConfirmed(s: { confirmed: boolean }) {
+  if (!s.confirmed) fail("REAUTH_REQUIRED", "Please confirm with your password that it is you");
+}
+/** Proves again who is sitting there. A stolen session alone can then not move money or hand out rights. */
+export async function confirmStaff(
+  pool: Pool,
+  s: StaffSession,
+  token: string,
+  password: string,
+  code: string | undefined,
+  beforeCode: BeforeCode,
+) {
+  const row = await one(pool, "SELECT * FROM admin_users WHERE id=$1", [s.id]);
+  if (!(await checkPassword(password, row.password_hash)).ok) fail("FORBIDDEN", "Password is incorrect");
+  await secondFactor(pool, row, code, beforeCode);
+  await pool.query("UPDATE admin_sessions SET confirmed_at=now() WHERE token_hash=$1", [sha256(token)]);
+}
+export const mfaState = async (q: Q, s: StaffSession, required: boolean) => ({
+  enabled: s.mfa,
+  required: required && needsMfa(s.permissions),
+  recoveryCodesLeft: s.mfa ? await codesLeft(q, s.id) : 0,
+});
+export async function disableMfa(pool: Pool, s: StaffSession, required: boolean) {
+  if (required && needsMfa(s.permissions))
+    fail("FORBIDDEN", "Your rights need two-step sign-in. You can change to another device instead.");
+  await tx(pool, (c) => removeMfa(c, s.storeId, s.id, s.email));
+}
+/** For a colleague whose phone is gone. Only somebody with at least the same rights can do it, and not for themselves. */
+export async function resetMfa(pool: Pool, storeId: string, id: string, actor: { name: string; permissions: readonly Permission[] }) {
+  await tx(pool, async (c) => {
+    const target =
+      (await one(c, "SELECT email, role FROM admin_users WHERE store_id=$1 AND id=$2 FOR UPDATE", [storeId, id])) ??
+      fail("NOT_FOUND", "Staff member not found");
+    if (target.email === actor.name) fail("FORBIDDEN", "Use your own account page for this");
+    assertCovers(actor.permissions, (await rolePermissions(c, storeId, target.role)) ?? []);
+    await removeMfa(c, storeId, id, actor.name);
+  });
+}
+/** From the command line, for the only owner. Whoever can do this can also write to the database. */
+export async function resetMfaByEmail(pool: Pool, email: string) {
+  await tx(pool, async (c) => {
+    const row =
+      (await one(c, "SELECT id, store_id FROM admin_users WHERE email=$1 FOR UPDATE", [email.toLowerCase()])) ??
+      fail("NOT_FOUND", "There is no staff login with this email");
+    await removeMfa(c, row.store_id, row.id, "system");
+  });
 }
 export async function staffSession(q: Q, token: string): Promise<StaffSession> {
   const row = await one(
     q,
-    `SELECT u.store_id AS "storeId", u.id, u.email, u.role, r.permissions FROM admin_sessions s JOIN admin_users u ON u.store_id=s.store_id AND u.id=s.admin_id
-    LEFT JOIN staff_roles r ON r.store_id=u.store_id AND r.name=u.role WHERE s.token_hash=$1 AND s.expires_at > now()`,
+    `SELECT u.store_id AS "storeId", u.id, u.email, u.role, r.permissions, u.totp_enabled_at IS NOT NULL AS mfa,
+    s.confirmed_at > now() - interval '${CONFIRMED_MINUTES} minutes' AS confirmed FROM admin_sessions s JOIN admin_users u ON u.store_id=s.store_id AND u.id=s.admin_id
+    LEFT JOIN staff_roles r ON r.store_id=u.store_id AND r.name=u.role WHERE s.token_hash=$1 AND s.expires_at > now() AND (s.mfa OR u.totp_enabled_at IS NULL)`,
     [sha256(token)],
   );
   if (!row) fail("UNAUTHORIZED", "Session is invalid or expired");
@@ -194,7 +264,11 @@ export async function changeStaffPassword(pool: Pool, s: StaffSession, token: st
   });
 }
 export const listStaff = (q: Q, storeId: string) =>
-  many(q, `SELECT id, email, role, created_at AS "createdAt" FROM admin_users WHERE store_id=$1 ORDER BY created_at`, [storeId]);
+  many(
+    q,
+    `SELECT id, email, role, totp_enabled_at IS NOT NULL AS mfa, created_at AS "createdAt" FROM admin_users WHERE store_id=$1 ORDER BY created_at`,
+    [storeId],
+  );
 
 /** role null removes the person. Either way they are signed out at once, and a store always keeps one owner. */
 export async function changeStaff(

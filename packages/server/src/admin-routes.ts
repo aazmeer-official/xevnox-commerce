@@ -4,10 +4,11 @@ import { adminOrderRoutes } from "./admin-orders-routes.js";
 import { adminSettingsRoutes } from "./admin-settings-routes.js";
 import * as catalog from "./catalog.js";
 import { audit, many, newId, one, sha256, tx } from "./db.js";
-import { fail } from "./errors.js";
+import { fail, isCode } from "./errors.js";
 import * as events from "./events.js";
 import * as inventory from "./inventory.js";
 import { clientKey, limitAttempts } from "./limits.js";
+import * as mfa from "./mfa.js";
 import * as reviews from "./reviews.js";
 import { header, page, param, type RouteContext } from "./routes.js";
 import * as staff from "./staff.js";
@@ -18,6 +19,8 @@ export interface Actor {
   actor: string;
   permissions: readonly staff.Permission[];
   person: boolean;
+  /** False when a signed-in person has not typed the password for a while. Keys have no password, so for them it is always true. */
+  confirmed: boolean;
 }
 type Req = Parameters<typeof header>[0];
 export type Authorize = (req: Req, permission: staff.Permission) => Promise<Actor>;
@@ -38,16 +41,26 @@ export async function adminRoutes(context: RouteContext) {
     let who: Actor;
     if (token) {
       const session = await staff.staffSession(pool, token);
-      who = { s: session.storeId, actor: session.email, permissions: session.permissions, person: true };
+      // Until it is set up, the session is good for nothing but setting it up.
+      if (context.staffMfaRequired && !session.mfa && staff.needsMfa(session.permissions))
+        fail("MFA_SETUP_REQUIRED", "Set up two-step sign-in first. Your role needs it.");
+      who = {
+        s: session.storeId,
+        actor: session.email,
+        permissions: session.permissions,
+        person: true,
+        confirmed: session.confirmed,
+      };
     } else {
       const key = await one(pool, "SELECT id, store_id, kind FROM api_keys WHERE key_hash=$1 AND revoked_at IS NULL", [
         sha256(header(req, "x-api-key")),
       ]);
       if (!key) fail("UNAUTHORIZED", "Sign in or provide a secret API key");
       if (key.kind !== "secret") fail("FORBIDDEN", "A secret key is required");
-      who = { s: key.store_id, actor: key.id, permissions: staff.PERMISSIONS.secret_key, person: false };
+      who = { s: key.store_id, actor: key.id, permissions: staff.PERMISSIONS.secret_key, person: false, confirmed: true };
     }
     if (!who.permissions.includes(permission)) fail("FORBIDDEN", `This action needs the ${permission} permission`);
+    if (req.method !== "GET" && mfa.SENSITIVE.includes(permission)) staff.assertConfirmed(who);
     return who;
   };
 
@@ -65,13 +78,19 @@ export async function adminRoutes(context: RouteContext) {
     const body = await readFile(new URL(`../admin/${file}`, import.meta.url), "utf8");
     app.get(path, async (_req, reply) => reply.type(`${type}; charset=utf-8`).send(body));
   }
+  /** Six digits can be guessed, so there are few tries, whatever address they come from. */
+  const beforeCode = (adminId: string) => limitAttempts(pool, "staff-code", [adminId], 5, 900);
   app.post("/v1/admin/login", strict, async (req) => {
     const b = z
-      .object({ email: z.email(), password: z.string().min(1).max(200) })
+      .object({ email: z.email(), password: z.string().min(1).max(200), code: z.string().max(40).optional() })
       .strict()
       .parse(req.body);
     const attempts = await limitAttempts(pool, "staff-login", [b.email.toLowerCase(), clientKey(req.ip)], 10, 900);
-    const result = await staff.adminLogin(pool, b.email, b.password);
+    const result = await staff.adminLogin(pool, b.email, b.password, b.code, beforeCode).catch(async (e) => {
+      // The password was right. It is the code that is missing or wrong, and those have a limit of their own.
+      if (isCode(e, "MFA_REQUIRED")) await attempts.clear();
+      throw e;
+    });
     await attempts.clear();
     return result;
   });
@@ -82,11 +101,55 @@ export async function adminRoutes(context: RouteContext) {
   app.get("/v1/admin/me", async (req) => {
     const me = await staff.staffSession(pool, header(req, "x-admin-token"));
     const store = await one(pool, "SELECT name, currency, timezone, status FROM stores WHERE id=$1", [me.storeId]);
-    return { email: me.email, role: me.role, permissions: me.permissions, store, paymentProviders: context.payments.names() };
+    return {
+      email: me.email,
+      role: me.role,
+      permissions: me.permissions,
+      store,
+      paymentProviders: context.payments.names(),
+      mfa: await staff.mfaState(pool, me, context.staffMfaRequired),
+    };
   });
-  app.post("/v1/admin/me/password", strict, async (req) => {
+  /** For a session's own affairs, which must also work while two-step sign-in still has to be set up. */
+  const own = async (req: Req, confirmed = false) => {
     const token = header(req, "x-admin-token");
     const me = await staff.staffSession(pool, token);
+    if (confirmed) staff.assertConfirmed(me);
+    return { me, token };
+  };
+  app.post("/v1/admin/me/confirm", strict, async (req) => {
+    const { me, token } = await own(req);
+    const b = z
+      .object({ password: z.string().max(200), code: z.string().max(40).optional() })
+      .strict()
+      .parse(req.body);
+    const attempts = await limitAttempts(pool, "staff-password", [me.id], 10, 900);
+    await staff.confirmStaff(pool, me, token, b.password, b.code, beforeCode);
+    await attempts.clear();
+    return { ok: true };
+  });
+  app.post("/v1/admin/me/mfa/setup", strict, async (req) => {
+    const { me } = await own(req, true);
+    const store = (await one(pool, "SELECT name FROM stores WHERE id=$1", [me.storeId]))!;
+    return mfa.startSetup(pool, me, store.name);
+  });
+  app.post("/v1/admin/me/mfa/enable", strict, async (req) => {
+    const { me, token } = await own(req, true);
+    const { code } = z
+      .object({ code: z.string().max(40) })
+      .strict()
+      .parse(req.body);
+    await limitAttempts(pool, "staff-setup", [me.id], 10, 900);
+    return mfa.finishSetup(pool, me, token, code);
+  });
+  app.post("/v1/admin/me/mfa/recovery-codes", strict, async (req) => mfa.renewRecoveryCodes(pool, (await own(req, true)).me));
+  app.post("/v1/admin/me/mfa/disable", strict, async (req) => {
+    await staff.disableMfa(pool, (await own(req, true)).me, context.staffMfaRequired);
+    return { ok: true };
+  });
+  app.post("/v1/admin/me/password", strict, async (req) => {
+    const { me, token } = await own(req);
+    if (me.mfa) staff.assertConfirmed(me);
     const b = z
       .object({ currentPassword: z.string().max(200), newPassword: z.string().max(200) })
       .strict()

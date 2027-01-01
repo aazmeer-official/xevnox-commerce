@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ADMIN, API, expect, fill, HTTP_4XX, menu, signInAdmin, staffPage, test, unique } from "./helpers";
 
@@ -220,4 +221,91 @@ test("staff journey: a role sees and does its own work, and the server refuses e
   expect(await ask("GET", `/orders/${order}`)).toBe(401);
   await nav.getByRole("link", { name: "Returns" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});
+
+/** What an authenticator app shows, `later` periods of 30 seconds from now. */
+function appCode(key: string, later = 0) {
+  const bits = [...key.replace(/\s/g, "")].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + later));
+  const secret = Buffer.from(bits.match(/.{8}/g)!.map((b) => Number.parseInt(b, 2)));
+  const mac = createHmac("sha1", secret).update(counter).digest();
+  return String((mac.readUInt32BE(mac[19]! & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+test("two-step sign-in: set up with a phone, sign in with a code, confirm a sensitive change, lose the phone", async ({
+  page,
+  browser,
+}) => {
+  const id = unique();
+  const owner = await staffPage(browser, "kilohertz");
+  await menu(owner, "Staff");
+  const person = { email: `second-${id}@example.com`, password: "a-long-password", giftCard: "" };
+  await owner.getByLabel("Email").fill(person.email);
+  await owner.getByLabel(/First password/).fill(person.password);
+  await owner.getByRole("combobox", { name: "Role", exact: true }).selectOption("owner");
+  await owner.getByRole("button", { name: "Add person" }).click();
+  await expect(owner.getByRole("cell", { name: person.email })).toBeVisible();
+
+  // The demo lets everybody decide. Here the server's answer says what a live server would.
+  await page.route("**/v1/admin/me", async (route) => {
+    const response = await route.fetch();
+    const me = await response.json();
+    await route.fulfill({ response, json: me.mfa ? { ...me, mfa: { ...me.mfa, required: true } } : me });
+  });
+  await signInAdmin(page, "kilohertz", person, "My account");
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText(["My account"]);
+  await expect(page.getByText("Your role can move money or hand out rights")).toBeVisible();
+  await page.getByRole("button", { name: "Set up" }).click();
+  await expect.poll(() => page.getByRole("img", { name: /QR code/ }).evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(20);
+  const key = await page.locator("code").first().innerText();
+  await page.getByLabel("Code").fill("000000");
+  await page.getByRole("button", { name: "Switch on" }).click();
+  await expect(page.getByText("This code is not right")).toBeVisible();
+  await page.getByLabel("Code").fill(appCode(key));
+  await page.getByRole("button", { name: "Switch on" }).click();
+  await expect(page.locator(".codes li")).toHaveCount(10);
+  const recovery = await page.locator(".codes li").first().innerText();
+  await page.getByRole("button", { name: "I have kept them" }).click();
+  await expect(page.getByText("On. You have 10 recovery codes left.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await fill(page, { Email: person.email, Password: person.password });
+  await page.getByRole("button", { name: "Sign in" }).click();
+  const second = page.getByLabel("Code from your app, or a recovery code");
+  await second.fill("000000");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("This code is not right or was used already")).toBeVisible();
+  await second.fill(appCode(key, 1));
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Second step" })).toBeHidden();
+
+  // As after a quarter of an hour: the first answer asks who is there, and the same change is then made without typing it again.
+  let asked = false;
+  await page.route("**/v1/admin/api-keys", async (route) => {
+    if (asked || route.request().method() !== "POST") return route.continue();
+    asked = true;
+    return route.fulfill({ status: 403, json: { error: { code: "REAUTH_REQUIRED", message: "Please confirm" } } });
+  });
+  await menu(page, "API keys");
+  await page.getByLabel("Name").fill(`key-${id}`);
+  await page.getByRole("button", { name: "Create key" }).click();
+  const dialog = page.getByRole("dialog", { name: "Confirm that it is you" });
+  await fill(dialog, { Password: "wrong", "Code from your app, or a recovery code": recovery });
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(dialog.getByText("Password is incorrect")).toBeVisible();
+  await fill(dialog, { Password: person.password });
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("cell", { name: `key-${id}`, exact: true })).toBeVisible();
+
+  await menu(owner, "My account");
+  await menu(owner, "Staff");
+  await owner
+    .getByRole("row", { name: new RegExp(person.email) })
+    .getByRole("button", { name: "Phone is lost" })
+    .click();
+  await expect(owner.getByRole("row", { name: new RegExp(person.email) }).getByRole("cell", { name: "off", exact: true })).toBeVisible();
+  await menu(page, "My account"); // It is the only page of somebody who has to set it up, and its buttons need a living session.
+  await page.getByRole("button", { name: "New recovery codes" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in", level: 1 })).toBeVisible();
 });

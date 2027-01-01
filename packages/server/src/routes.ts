@@ -20,6 +20,8 @@ export interface RouteContext {
   auth(req: FastifyRequest): Promise<string>;
   strict: { config: { rateLimit: { max: number; timeWindow: string } } };
   allowPrivateWebhooks: boolean;
+  /** Staff with far-reaching rights cannot do anything before they have set up two-step sign-in. */
+  staffMfaRequired: boolean;
 }
 export const header = (req: FastifyRequest, name: string): string => {
   const v = req.headers[name];

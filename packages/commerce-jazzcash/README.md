@@ -35,6 +35,10 @@ Set the IPN address in the merchant portal to `https://YOUR-API/webhooks/jazzcas
 
 Because of this the code never guesses: an answer it does not know counts as "still waiting", and every payment is confirmed by a second, separate inquiry.
 
+## What counts as paid
+
+An answer to the inquiry with JazzCash's signature, the state `Completed` and the payment code `000` or `121`. An answer without a signature is not believed: the order waits and staff get an email. If that happens with every sandbox payment, compare the inquiry in your merchant guide with `src/index.ts`.
+
 ## Good to know
 
 - The card page needs the merchant password as a hidden form field. That is how JazzCash built it, and every customer can read it. The integrity salt, which protects the amounts, is never sent. Prefer the wallet.

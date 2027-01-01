@@ -1,0 +1,6 @@
+# The actions are pinned to exact commits, because a tag can be moved. This proposes newer ones, so they do not grow old.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }

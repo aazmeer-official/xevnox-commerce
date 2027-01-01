@@ -35,6 +35,10 @@ export default { plugins: [localCourier({ city: "Lahore", price: 15000 })] };
 
 A longer version is in `examples/plugins/local-courier.mjs`.
 
+### What a payment provider must prove
+
+`retrieveIntent` may answer `succeeded` only together with the amount. If the provider's answer lacks something that ties it to this payment, set `incomplete: "the order number"`. Nothing is confirmed then, and staff are told. `amountSignedByUs: true` allows a missing amount. It is right only when your signature covered the amount and the provider's documentation says that its answer has none.
+
 ## Permissions
 
 A plugin says what it needs. Registering anything else stops it from loading.

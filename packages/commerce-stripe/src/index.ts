@@ -100,10 +100,10 @@ export function stripeProvider(options: StripeOptions): PaymentProvider {
     },
     async refund({ ref, amount, currency, idempotencyKey }) {
       // Stripe forgets idempotency keys after a day, but a refund may be continued later than that. Our id in its metadata never expires.
-      const earlier = (await stripe.refunds.list({ payment_intent: ref, limit: 100 })).data.find(
-        (r) => r.metadata?.refundId === idempotencyKey,
-      );
-      if (earlier) return { ref: earlier.id, status: refundStatus(earlier.status), failure: earlier.failure_reason ?? undefined };
+      // Iterating reads every page. One request would show the newest 100 only, and an older refund would be paid out again.
+      for await (const r of stripe.refunds.list({ payment_intent: ref, limit: 100 }))
+        if (r.metadata?.refundId === idempotencyKey)
+          return { ref: r.id, status: refundStatus(r.status), failure: r.failure_reason ?? undefined };
       try {
         const r = await stripe.refunds.create(
           { payment_intent: ref, amount: amount * factor(currency), metadata: { refundId: idempotencyKey } },

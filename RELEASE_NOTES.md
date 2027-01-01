@@ -1,5 +1,20 @@
 # Release notes
 
+## After the review of 1 January 2027
+
+Not released yet; the packages still say 0.2.0. The reasons are in [Security](SECURITY.md#found-by-the-second-review).
+
+**New:** two-step sign-in for staff, a new confirmation for sensitive changes, encrypted and tried-out daily backups with an alarm.
+
+**What changes for you:**
+
+- On a live server, owners, managers and everybody else who can move money or hand out rights set up an authenticator app when they next sign in. Until then their session can do nothing else. Passwords and roles stay. `xevnox reset-mfa` helps somebody who is locked out.
+- Code that signs in with `/v1/admin/login` has to handle `MFA_REQUIRED`, `MFA_SETUP_REQUIRED` and `REAUTH_REQUIRED`. Secret API keys work as before. Everything in the SDK stays as it was.
+- Payment plugins of your own: an answer `succeeded` with `amount: null` is no longer confirmed, unless the provider sets `amountSignedByUs`.
+- JazzCash: an unsigned answer, or one without a payment code, is no longer believed. Easypaisa: an answer without order number, store number or amount neither.
+
+**Update:** back up, run `xevnox migrate` (`008` to `010`), then `xevnox doctor`. `008` stops without changing anything if an old row breaks one of its two rules, and says which table to look at.
+
 ## 0.2.0, 1 January 2027
 
 The first version that is prepared for publishing. Nothing was published to npm yet.
@@ -88,7 +103,7 @@ Old orders, payments, refunds, customers, sessions and passwords keep working. P
 
 ### Known limits
 
-One shipment per order, one currency per store, no cash on delivery, no second factor for staff, emails in English only, provider accounts shared by all stores of a server. No real account of any payment or email provider has been used. See [Scope](FINAL_PROJECT_SCOPE.md#what-is-not-finished).
+One shipment per order, one currency per store, no cash on delivery, emails in English only, provider accounts shared by all stores of a server. No real account of any payment or email provider has been used. See [Scope](FINAL_PROJECT_SCOPE.md#what-is-not-finished).
 
 ## 0.1.0
 

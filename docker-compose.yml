@@ -37,6 +37,7 @@ x-api: &api
     EASYPAISA_METHODS: ${EASYPAISA_METHODS:-}
     RESEND_API_KEY: ${RESEND_API_KEY:-}
     EMAIL_FROM: ${EMAIL_FROM:-}
+    OPERATOR_EMAIL: ${OPERATOR_EMAIL:-}
     SMTP_HOST: ${SMTP_HOST:-}
     SMTP_PORT: ${SMTP_PORT:-}
     SMTP_USER: ${SMTP_USER:-}
@@ -104,6 +105,26 @@ services:
       MEDIA_DIR: /media
     volumes: ["./deploy:/deploy:ro", "media:/media:ro", "./backups:/backups"]
     entrypoint: [bash, /deploy/backup.sh, /backups]
+
+  # Every day, with a trial restore:  docker compose --profile backup up -d backup-schedule
+  # The files still lie on this machine. DEPLOYMENT.md shows how to copy them somewhere else.
+  backup-schedule:
+    profiles: [backup]
+    image: ${POSTGRES_IMAGE:-postgres:16}
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgres://xevnox@db:5432/xevnox
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      MEDIA_DIR: /media
+      BACKUP_VERIFY: "1"
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      BACKUP_HOUR: ${BACKUP_HOUR:-2}
+      # Path inside the container, for example /deploy/backup.crt. Only the certificate belongs on this machine, never the key.
+      BACKUP_CERT: ${BACKUP_CERT:-}
+    volumes: ["./deploy:/deploy:ro", "media:/media:ro", "./backups:/backups"]
+    entrypoint: [bash, /deploy/backup-schedule.sh]
+    <<: *logging
 
 volumes:
   pgdata:

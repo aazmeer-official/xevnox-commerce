@@ -458,3 +458,23 @@ main > .row,
 main > details {
   margin-bottom: 16px;
 }
+
+dialog {
+  width: min(26rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+.codes {
+  columns: 2 14rem;
+  padding: 0;
+  list-style: none;
+}
+.panel img {
+  display: block;
+  background: #fff;
+}

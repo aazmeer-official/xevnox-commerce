@@ -70,6 +70,8 @@ export class Metrics {
       "Work that is waiting or in progress",
       waiting.map((r) => [`queue="${r.queue}"`, r.n]),
     );
+    const backup = await one(this.pool, "SELECT extract(epoch FROM max(finished_at))::float8 AS at FROM backup_runs");
+    if (backup?.at) gauge("backup_last_success_seconds", "Unix time of the newest finished backup", [["", backup.at]]);
     const failed = await one(
       this.pool,
       `SELECT (SELECT count(*)::int FROM payment_events WHERE status='failed') AS payment_events, (SELECT count(*)::int FROM refunds WHERE status='failed') AS refunds, (SELECT count(*)::int FROM emails WHERE status='failed') AS emails,

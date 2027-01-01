@@ -233,7 +233,7 @@ async function grantDownloads(c: pg.PoolClient, storeId: string, orderId: string
 export const listDownloads = (q: Q, storeId: string, orderId: string) =>
   many(
     q,
-    `SELECT f.id, f.filename, f.size, d.remaining, d.expires_at AS "expiresAt" FROM downloads d JOIN digital_files f ON f.id=d.file_id WHERE d.store_id=$1 AND d.order_id=$2 ORDER BY f.filename`,
+    `SELECT f.id, f.filename, f.size, d.remaining, d.expires_at AS "expiresAt" FROM downloads d JOIN digital_files f ON f.store_id=d.store_id AND f.id=d.file_id WHERE d.store_id=$1 AND d.order_id=$2 ORDER BY f.filename`,
     [storeId, orderId],
   );
 /** Counts the download before the file is sent. Two requests at once cannot both use the last one. */
@@ -247,7 +247,7 @@ export async function useDownload(
       : ["d.store_id=$1 AND d.order_id=$2 AND d.file_id=$3", [key.storeId, key.orderId, key.fileId]];
   const row = await one(
     q,
-    `UPDATE downloads d SET remaining=d.remaining-1 FROM digital_files f, orders o WHERE ${where} AND f.id=d.file_id AND o.id=d.order_id AND d.remaining > 0 AND d.expires_at > now()
+    `UPDATE downloads d SET remaining=d.remaining-1 FROM digital_files f, orders o WHERE ${where} AND f.store_id=d.store_id AND f.id=d.file_id AND o.store_id=d.store_id AND o.id=d.order_id AND d.remaining > 0 AND d.expires_at > now()
     AND o.status<>'cancelled' AND o.payment_status<>'refunded' RETURNING f.storage_key AS "storageKey", f.filename, f.content_type AS "contentType"`,
     params as unknown[],
   );

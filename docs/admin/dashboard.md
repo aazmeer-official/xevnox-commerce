@@ -19,6 +19,8 @@ With more than one store, add the store id and a role: `create-admin you@example
 | Reports | 15 reports, on screen and as CSV |
 | Webhooks, Plugins, API keys, Staff, Activity, Settings | The rest |
 
+On a live server, people who can move money or hand out rights then set up two-step sign-in: they scan a QR code with an authenticator app and get ten recovery codes. Refunds, keys, staff and bank details also ask for the password again, a quarter of an hour after it was last typed. A lost phone is reset by another owner on the page **Staff**, or with `pnpm xevnox reset-mfa you@example.com`.
+
 ## Roles
 
 | Can | Support | Manager | Owner | Permission |

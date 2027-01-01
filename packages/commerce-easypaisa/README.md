@@ -28,6 +28,10 @@ export default {
 
 Easypaisa's Merchant Integration Guide (version 4.1.2) is given to merchants and is not a public page any more. The requests, answers and codes come from excerpts of that guide and agree with two independent open source integrations. **Nothing was tested with a real merchant account.** Ask Easypaisa for the current guide, compare it with `src/index.ts`, and run payments in the staging environment first. Use `baseUrl` if your address differs.
 
+## What counts as paid
+
+`transactionStatus` is `PAID`, and the answer repeats our order number, our store number and the amount. If one is missing, the order waits and staff get an email.
+
 ## Good to know
 
 - Easypaisa has no signed webhook that could be checked, so the server accepts none. It asks for the state of every open payment itself: after a minute, and later every ten minutes. A page that is open asks more often.

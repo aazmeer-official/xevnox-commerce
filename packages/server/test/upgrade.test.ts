@@ -7,6 +7,15 @@ import ids from "./fixtures/phase3.json" with { type: "json" };
 import { pool } from "./helpers.js";
 
 /** The fixture was written by the code of the previous version (commit fe4c820), not by hand. It contains work that was interrupted on purpose. */
+const AFTER_PHASE_3 = [
+  "004_payment_ledger.sql",
+  "005_commerce.sql",
+  "006_speed.sql",
+  "007_late_payments.sql",
+  "008_audit.sql",
+  "009_staff_mfa.sql",
+  "010_backup_runs.sql",
+];
 const rows = async (sql: string, params: unknown[] = []) => (await pool.query(sql, params)).rows;
 async function oldDatabase() {
   await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
@@ -43,10 +52,10 @@ afterAll(async () => {
 
 describe("upgrading a database with real data", () => {
   it("applies all migrations once and keeps every amount, unit and account", async () => {
-    expect(await pendingMigrations(pool)).toEqual(["004_payment_ledger.sql", "005_commerce.sql", "006_speed.sql", "007_late_payments.sql"]);
+    expect(await pendingMigrations(pool)).toEqual(AFTER_PHASE_3);
     // Two servers that start at the same moment do not get in each other's way.
     const applied = await Promise.all([migrate(pool), migrate(pool)]);
-    expect(applied.flat().sort()).toEqual(["004_payment_ledger.sql", "005_commerce.sql", "006_speed.sql", "007_late_payments.sql"]);
+    expect(applied.flat().sort()).toEqual(AFTER_PHASE_3);
     expect(await migrate(pool)).toEqual([]);
     expect(await snapshot("p.order_id=o.id")).toEqual(before);
     expect(before.orders.length).toBeGreaterThanOrEqual(8);
@@ -116,7 +125,7 @@ describe("a migration that cannot be applied", () => {
       ids.orders.member,
     ]);
     await expect(migrate(pool)).rejects.toThrow("An order has a payment from another checkout");
-    expect(await pendingMigrations(pool)).toEqual(["004_payment_ledger.sql", "005_commerce.sql", "006_speed.sql", "007_late_payments.sql"]);
+    expect(await pendingMigrations(pool)).toEqual(AFTER_PHASE_3);
     expect(await rows("SELECT 1 FROM information_schema.columns WHERE table_name='payments' AND column_name='order_id'")).toEqual([]);
     expect(await rows("SELECT 1 FROM information_schema.columns WHERE table_name='orders' AND column_name='payment_id'")).toHaveLength(1);
   });

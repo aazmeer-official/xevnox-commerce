@@ -8,6 +8,9 @@ import { z } from "zod";
  *   (their worked example is in our tests), response codes 000, 121 and 124, and the fields of a status inquiry.
  *   Not confirmed there, taken from open source integrations: the exact addresses below. Accounts differ, so compare them with your
  *   merchant portal and pass `urls` if yours are different.
+ * What proves a payment: an answer that carries JazzCash's signature, a state of "Completed" and the payment code 000 or 121. The documented
+ * inquiry has no amount. It was signed by us when the request was made, which is the one exception (amountSignedByUs) to the rule that a
+ * provider must report it. Whatever the answer repeats (reference, amount, currency, merchant) has to be ours.
  * Because of that, anything this code does not recognise counts as "pending". It is never read as paid.
  */
 const HOSTS = { sandbox: "https://sandbox.jazzcash.com.pk", production: "https://payments.jazzcash.com.pk" } as const;
@@ -48,7 +51,7 @@ export function inquiryStatus(answer: Record<string, unknown>): IntentStatus | "
   const code = String(answer.pp_PaymentResponseCode ?? "").trim();
   if (/^(reversed|refunded|voided)$/.test(text)) return "reversed";
   if (/^(failed|rejected|declined|dropped|expired|cancelled|canceled)$/.test(text)) return "failed";
-  if (/^completed?$/.test(text) && (code === "" || code === "000" || code === "121")) return "succeeded";
+  if (/^completed?$/.test(text) && (code === "000" || code === "121")) return "succeeded";
   return "pending";
 }
 
@@ -90,6 +93,9 @@ export function jazzcashProviders(o: JazzCashOptions): PaymentProvider[] {
   };
   const inquire = async (ref: string): Promise<Intent> => {
     const answer = await post(urls.inquiry, { pp_MerchantID: o.merchantId, pp_Password: o.password, pp_TxnRefNo: ref, pp_Version: "1.1" });
+    const other = (field: string, ours: string) =>
+      answer[field] !== undefined && answer[field] !== null && answer[field] !== "" && String(answer[field]) !== ours;
+    if (other("pp_TxnRefNo", ref) || other("pp_MerchantID", o.merchantId)) throw new Error("JazzCash answered about another transaction");
     const status = inquiryStatus(answer);
     const paisa = /^\d+$/.test(String(answer.pp_Amount ?? "")) ? Number(answer.pp_Amount) : null;
     return {
@@ -98,7 +104,9 @@ export function jazzcashProviders(o: JazzCashOptions): PaymentProvider[] {
       status: status === "reversed" ? "cancelled" : status,
       // The documented answer has no amount. It was part of the signed request, so it cannot have been changed on the way.
       amount: paisa,
-      currency: "pkr",
+      currency: String(answer.pp_TxnCurrency || "PKR").toLowerCase(),
+      // Without it, anybody between us and JazzCash could have written the answer.
+      ...(status === "succeeded" && !answer.pp_SecureHash && { incomplete: "its signature" }),
       ...(status === "failed" && {
         failure: String(answer.pp_PaymentResponseMessage ?? answer.pp_ResponseMessage ?? "JazzCash declined the payment"),
       }),
@@ -125,6 +133,7 @@ export function jazzcashProviders(o: JazzCashOptions): PaymentProvider[] {
     currencies: ["pkr"],
     /** There is no call that takes back a payment the customer may still confirm. */
     cancellable: false,
+    amountSignedByUs: true,
     retrieveIntent: inquire,
     cancelIntent: async (ref: string): Promise<IntentStatus> => (await inquire(ref)).status,
     webhookReply: { pp_ResponseCode: "000", pp_ResponseMessage: "Received" },

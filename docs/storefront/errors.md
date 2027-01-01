@@ -25,9 +25,12 @@ try {
 | `GIFT_CARD_EXPIRED` | 400 | Too old |
 | `GIFT_CARD_EMPTY` | 400 | Nothing left on it |
 | `UNAUTHORIZED` | 401 | Bad key, or session expired |
+| `MFA_REQUIRED` | 401 | Staff only: the password is right, now the code from the app is needed |
 | `PAYMENT_FAILED` | 402 | The payment cannot be used |
 | `REFUND_FAILED` | 402 | The provider declined the refund |
 | `FORBIDDEN` | 403 | Signed in, but not allowed |
+| `MFA_SETUP_REQUIRED` | 403 | Staff only: set up two-step sign-in first |
+| `REAUTH_REQUIRED` | 403 | Staff only: confirm with the password, then repeat the request |
 | `STORE_SUSPENDED` | 403 | The shop is closed |
 | `NOT_FOUND`, `PRODUCT_NOT_FOUND`, `CART_NOT_FOUND`, `CHECKOUT_NOT_FOUND`, `ORDER_NOT_FOUND` | 404 | Does not exist, or is not yours |
 | `INSUFFICIENT_STOCK` | 409 | `details.available` has the number left |

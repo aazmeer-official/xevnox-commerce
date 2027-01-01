@@ -12,7 +12,7 @@
 | `docker` | Builds the image and runs the container test with HTTPS, crashes, backup and restore |
 | `archive` | Creates `XEVNOX-FINAL-PRODUCTION.zip`, unpacks it in an empty folder, installs, builds and tests it there, and uploads it |
 
-The workflow may only read the repository. It needs no secrets.
+The workflow may only read the repository. It needs no secrets. The actions it uses are pinned to exact commits, and Dependabot proposes newer ones.
 
 ## Run it on your machine
 

@@ -47,6 +47,8 @@ The three stores share one backend, each with its own store id, keys, products, 
 2. **Phase 3:** React and Next.js packages, the three stores, documentation site, analytics, outgoing webhooks, plugins, roles, shipments, promotions. Its report claimed 223 of 225 tasks, with gift cards missing and the Docker image not built.
 3. **This phase:** several payments per order, gift cards, stored provider messages and crash recovery, reconciliation, JazzCash, Easypaisa, bank transfer, SMTP, returns, reviews, files for sale, locations, zones, regional taxes, own roles, reports with CSV, plugin permissions, a security audit, a load test and what it showed, containers that were really run, and these documents. [Release notes](RELEASE_NOTES.md) has the details.
 
+4. **After a second review:** the [findings](SECURITY.md#found-by-the-second-review), two-step sign-in for staff, and daily encrypted backups.
+
 ## What is not finished
 
 The full list with evidence is in the [master checklist](MASTER_CHECKLIST.md). This needs something from outside:
@@ -58,11 +60,11 @@ The full list with evidence is in the [master checklist](MASTER_CHECKLIST.md). T
 | A run of the CI on GitHub | A repository on GitHub |
 | The containers on the official base images | A network that can reach Docker Hub |
 | Publishing to npm | The `@xevnox` organisation and a decision |
-| An independent security review | Somebody other than the author |
+| A security review by an independent expert | A person other than the author. The review of 1 January 2027 was made by an AI assistant that read the source and did not run it |
 
 **Named in the original prompt for later, and not built:** PayPal, other international gateways, subscription plans and invoices for a hosted cloud version. Each gateway would be a plugin like the one for Stripe.
 
-**Left out, and in no list of requirements:** cash on delivery and wishlist (an order here exists only when its money is confirmed), several shipments for one order, several currencies or customer groups per store, second factor for staff.
+**Left out, and in no list of requirements:** cash on delivery and wishlist (an order here exists only when its money is confirmed), several shipments for one order, several currencies or customer groups per store.
 
 ## If Campus Eats should use this engine
 

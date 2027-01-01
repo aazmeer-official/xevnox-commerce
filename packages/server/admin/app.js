@@ -12,7 +12,9 @@ const GROUPS = [
   ["Catalogue", ["products", "collections", "stock", "discounts", "reviews"]],
   ["Store", ["settings", "staff", "plugins", "webhooks", "keys", "audit"]],
 ];
-const allowed = (name) => !pages[name].permission || can(pages[name].permission);
+/** Until two-step sign-in is set up, the server refuses everything else, so nothing else is offered. */
+const mustSetUp = () => me.mfa.required && !me.mfa.enabled;
+const allowed = (name) => (mustSetUp() ? name === "account" : !pages[name].permission || can(pages[name].permission));
 const menu = $("menu");
 function openMenu(open) {
   menu.setAttribute("aria-expanded", String(open));
@@ -40,7 +42,7 @@ async function route() {
   const [name, id] = path.split("/");
   const page = pages[name];
   if (!page || !allowed(name)) {
-    location.hash = home();
+    location.hash = mustSetUp() ? "account" : home();
     return;
   }
   const mine = ++visit;
@@ -67,20 +69,32 @@ async function start() {
   frame();
   if (me) return route();
   document.title = "Sign in";
-  view.replaceChildren(
-    el("h1", {}, "Sign in"),
-    form(
-      [
-        ["email", "Email", { type: "email" }],
-        ["password", "Password", { type: "password", autocomplete: "current-password" }],
-      ],
-      "Sign in",
-      async (f) => {
-        setToken((await api("/login", "POST", f)).token);
-        await start();
-      },
-    ),
+  const enter = async (f) => {
+    setToken((await api("/login", "POST", f)).token);
+    await start();
+  };
+  const first = form(
+    [
+      ["email", "Email", { type: "email" }],
+      ["password", "Password", { type: "password", autocomplete: "current-password" }],
+    ],
+    "Sign in",
+    async (f) => {
+      try {
+        await enter(f);
+      } catch (e) {
+        if (e.code !== "MFA_REQUIRED") throw e;
+        const second = form(
+          [["code", "Code from your app, or a recovery code", { autocomplete: "one-time-code" }]],
+          "Continue",
+          ({ code }) => enter({ ...f, code }),
+        );
+        view.replaceChildren(el("h1", {}, "Second step"), second, button("Back", start));
+        second.querySelector("input").focus();
+      }
+    },
   );
+  view.replaceChildren(el("h1", {}, "Sign in"), first);
 }
 router.route = route;
 session.expired = start;

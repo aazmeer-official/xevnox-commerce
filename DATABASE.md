@@ -58,6 +58,9 @@ Files in `packages/server/migrations` run in order, all missing ones in **one** 
 | `005_commerce` | Collections, files for sale, locations, zones, tax rules, returns, reviews, roles |
 | `006_speed` | Indexes and the search text |
 | `007_late_payments` | How long an abandoned JazzCash or Easypaisa request is still asked about |
+| `008_audit` | A download only for a file of the same store, a payment only for the order of its own checkout. Stops without changing anything when old rows break one of the rules |
+| `009_staff_mfa` | Two-step sign-in and recovery codes for staff |
+| `010_backup_runs` | When the last backup was made |
 
 `005` computes each old order line's share of discount and tax, to the last paisa. `upgrade.test.ts` runs all of this on a database that the phase 3 version has filled, and compares every amount, unit and account before and after.
 
@@ -97,7 +100,29 @@ It checks 15 rules over all data, among them: stock equals the sum of its moveme
 DATABASE_URL=postgres://... MEDIA_DIR=.media deploy/backup.sh ./backups
 ```
 
-This writes one folder with the database, the uploaded files and checksums. The shop keeps running. The folder gets its final name only when everything worked. Nothing is ever deleted, so let your storage remove old backups.
+This writes one folder with the database, the uploaded files and checksums. The shop keeps running. The folder gets its final name only when everything worked. Three settings add to it:
+
+| Setting | Does |
+| --- | --- |
+| `BACKUP_VERIFY=1` | Restores the dump into a database of its own, compares it and removes it again, every time |
+| `BACKUP_CERT=backup.crt` | Encrypts database and files. Only the private key can open them, and it does not belong on the server |
+| `BACKUP_KEEP=14` | Deletes all but the newest 14. Without it nothing is ever deleted |
+
+Make the key pair once, on your own computer, and copy only `backup.crt` to the server. **Without `backup.key` nobody can read the backups, also not you.** Keep it in two places.
+
+```sh
+openssl req -x509 -newkey rsa:3072 -nodes -days 3650 -subj /CN=backup -keyout backup.key -out backup.crt
+```
+
+To restore an encrypted backup, add `BACKUP_KEY=backup.key BACKUP_CERT=backup.crt` to the command below. Opening one needs about as much memory as the file is large.
+
+**Every day, with containers:** `docker compose --profile backup up -d backup-schedule` does all of this at 2 o'clock UTC. When the newest backup is older than 26 hours, `doctor` fails, the log and `/metrics` say so, and `OPERATOR_EMAIL` gets an email. Without containers, call the script from cron.
+
+**Somewhere else:** the files still lie on the same machine. Copy them away, for example with [rclone](https://rclone.org), which speaks to most cheap storage services. As a cron line on the host, not tried by us:
+
+```sh
+30 3 * * * rclone copy /srv/xevnox/backups remote:xevnox-backups --exclude "incomplete-*/**"
+```
 
 ```sh
 createdb xevnox_restored
@@ -108,7 +133,7 @@ DATABASE_URL=postgres://.../xevnox_restored pnpm xevnox doctor
 
 `restore.sh` refuses a database that is not empty, so it can never overwrite a shop. Point `DATABASE_URL` and `MEDIA_DIR` at the restored data and restart. `node scripts/docker-smoke.mjs` does all of this with containers and compares the orders.
 
-A backup holds personal data, webhook secrets and password hashes. Encrypt it and keep it away from the server.
+A backup holds personal data, webhook secrets, password hashes and the keys of two-step sign-in. Encrypt it and keep it away from the server.
 
 **After a restore, run a reconciliation for the days since the backup.** Payments that customers made in between are missing here but exist at the provider.
 

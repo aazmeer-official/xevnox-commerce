@@ -69,6 +69,7 @@ export type {
   ProviderTransaction,
   RefundStatus,
 } from "./providers.js";
+export { neverSent } from "./providers.js";
 export { ISSUE_KINDS, type IssueKind } from "./reconciliation.js";
 export { csvCell } from "./reports.js";
 export type { ShippingProvider, ShippingRate, ShippingRequest } from "./shipping.js";

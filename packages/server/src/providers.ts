@@ -23,8 +23,10 @@ export interface Intent {
   ref: string;
   clientSecret: string;
   status: IntentStatus;
-  /** null when the provider's status call does not report an amount. Allowed only if the amount was signed into the payment when it was created. */
+  /** null when the provider's status call does not report an amount. "succeeded" then counts only for a provider with amountSignedByUs. */
   amount: number | null;
+  /** The provider says "paid" but leaves out something that proves it is this payment, for example "the order number". Nothing is confirmed then. */
+  incomplete?: string;
   currency: string;
   /** Our payment id, if the provider returns what we sent. Checked against our record before anything is confirmed. */
   paymentId?: string;
@@ -86,6 +88,11 @@ export interface PaymentProvider {
   readonly holdMinutes?: number;
   /** false: a payment the customer walked away from cannot be called off. We give up on it, and return the money if it arrives after all. */
   readonly cancellable?: boolean;
+  /**
+   * true only when the provider's documentation says that its status call has no amount, and our signature covered the amount when the
+   * payment was created, so that nobody could have changed it on the way. Everybody else must report what was paid.
+   */
+  readonly amountSignedByUs?: boolean;
   /** Names of `details` the storefront must collect, with a label for the form. */
   readonly fields?: readonly { name: string; label: string; pattern?: string }[];
   /** For providers where the merchant chooses the reference. It is saved before the first call, so a crash cannot lose it. */
@@ -124,6 +131,12 @@ export class ProviderError extends Error {
     super(cause instanceof Error ? cause.message : String(cause), { cause });
     this.name = "ProviderError";
   }
+}
+const NO_CONNECTION = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
+/** True when no connection was made at all. A lost answer is something else: then the provider may well have acted. */
+export function neverSent(e: unknown): boolean {
+  for (let at = e as any, depth = 0; at && depth < 6; at = at.cause, depth++) if (NO_CONNECTION.has(at.code)) return true;
+  return false;
 }
 const CALLS = ["createIntent", "retrieveIntent", "cancelIntent", "refund", "retrieveRefund", "listTransactions", "listRefunds"];
 /** The same provider, with its failures told apart from ours. A CommerceError passes as it is, because it is written for the customer. */

@@ -58,7 +58,8 @@ export function adminSettingsRoutes({ app, pool, payments, plugins, allowPrivate
     })
     .strict();
   app.patch("/v1/admin/settings", async (req) => {
-    const { s, actor, person } = await authorize(req, "settings:write");
+    const who = await authorize(req, "settings:write");
+    const { s, actor, person } = who;
     const b = z
       .object({
         name: z.string().min(1).max(200),
@@ -77,6 +78,8 @@ export function adminSettingsRoutes({ app, pool, payments, plugins, allowPrivate
       .partial()
       .strict()
       .parse(req.body);
+    // These decide where money, customers and warnings go.
+    if (["storefrontUrl", "alertEmail", "paymentReturnUrl", "bankTransfer"].some((f) => f in b)) staff.assertConfirmed(who);
     // Whoever changes the account number receives the customers' money, so a server key is not enough and the store is told.
     if (b.bankTransfer !== undefined && !person) fail("FORBIDDEN", "Bank details can only be changed by a signed-in member of staff");
     // Password reset links point to this address. A leaked server key must not be able to redirect them.
@@ -394,6 +397,11 @@ export function adminSettingsRoutes({ app, pool, payments, plugins, allowPrivate
   app.delete("/v1/admin/staff/:id", async (req) => {
     const who = await authorize(req, "staff:write");
     await staff.changeStaff(pool, who.s, param(req, "id"), null, by(who));
+    return { ok: true };
+  });
+  app.post("/v1/admin/staff/:id/mfa/reset", async (req) => {
+    const who = await authorize(req, "staff:write");
+    await staff.resetMfa(pool, who.s, param(req, "id"), by(who));
     return { ok: true };
   });
   app.get("/v1/admin/roles", async (req) => ({

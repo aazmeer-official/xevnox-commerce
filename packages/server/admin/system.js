@@ -304,7 +304,7 @@ const staff = {
       ),
       table(
         "Staff",
-        ["Email", "Role", "Added", ""],
+        ["Email", "Role", "Two-step sign-in", "Added", "", ""],
         people.map((p) => [
           p.email,
           el(
@@ -326,7 +326,17 @@ const staff = {
             },
             names.map((r) => el("option", { selected: r === p.role }, r)),
           ),
+          p.mfa ? "on" : "off",
           when(p.createdAt),
+          p.mfa &&
+            p.email !== me.email &&
+            button(
+              "Phone is lost",
+              ask(`Switch off two-step sign-in for ${p.email}? First make sure that it is really them who asks.`, async () => {
+                await api(`/staff/${p.id}/mfa/reset`, "POST", {});
+                await reload();
+              }),
+            ),
           button(
             "Remove",
             ask(`Remove ${p.email}?`, async () => {
@@ -576,10 +586,84 @@ const audit = {
 };
 
 // ---- My account ----
+/** Recovery codes are shown once. Only their hashes are stored. */
+function showCodes(codes) {
+  const text = codes.join("\n");
+  view.replaceChildren(
+    el("h1", {}, "Your recovery codes"),
+    panel(
+      el("p", {}, "Each one works once, when your phone is gone. Keep them where you would keep a spare key. They are not shown again."),
+      el(
+        "ul",
+        { className: "codes" },
+        codes.map((code) => el("li", {}, el("code", {}, code))),
+      ),
+      el("p", { className: "row" }, [
+        el("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "recovery-codes.txt" }, "Save as a file"),
+        button("I have kept them", async () => {
+          await loadMe();
+          await reload();
+        }),
+      ]),
+    ),
+  );
+}
+async function setUpMfa() {
+  const { secret, qr } = await api("/me/mfa/setup", "POST", {});
+  view.replaceChildren(
+    el("h1", {}, "Set up two-step sign-in"),
+    panel(
+      el(
+        "p",
+        {},
+        "1. Scan this with an authenticator app on your phone, for example Google Authenticator, Microsoft Authenticator or Aegis.",
+      ),
+      el("img", { src: `data:image/svg+xml,${encodeURIComponent(qr)}`, alt: "QR code for the authenticator app", width: 220, height: 220 }),
+      el("p", {}, "No camera? Type this key into the app: ", el("code", {}, secret.match(/.{4}/g).join(" "))),
+      el("p", {}, "2. Type the six digits that the app shows."),
+    ),
+    form([["code", "Code", { autocomplete: "one-time-code" }]], "Switch on", async (f) =>
+      showCodes((await api("/me/mfa/enable", "POST", f)).recoveryCodes),
+    ),
+    button("Cancel", reload, "quiet"),
+  );
+}
+const twoSteps = () => {
+  const { enabled, required, recoveryCodesLeft } = me.mfa;
+  return panel(
+    el("h2", {}, "Two-step sign-in"),
+    enabled
+      ? el("p", {}, `On. You have ${recoveryCodesLeft} recovery codes left.`)
+      : el(
+          "p",
+          {},
+          required
+            ? "Your role can move money or hand out rights, so it needs a second step at sign-in. Set it up now to go on."
+            : "Off. A code from your phone protects the account even when somebody knows your password.",
+        ),
+    el("p", { className: "row" }, [
+      button(enabled ? "Use another phone" : "Set up", setUpMfa),
+      enabled &&
+        button("New recovery codes", async () => showCodes((await api("/me/mfa/recovery-codes", "POST", {})).recoveryCodes), "quiet"),
+      enabled &&
+        !required &&
+        button(
+          "Switch off",
+          async () => {
+            await api("/me/mfa/disable", "POST", {});
+            setToken(null);
+            await session.expired();
+          },
+          "quiet",
+        ),
+    ]),
+  );
+};
 const account = {
   title: "My account",
   async render() {
     return [
+      twoSteps(),
       panel(
         facts([
           ["Email", me.email],

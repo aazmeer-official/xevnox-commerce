@@ -24,7 +24,10 @@ Start it in the repository folder, so that `xevnox.config.mjs` is found, under a
 - [ ] Payments were tried with the provider's test account, refunds included. See [Payments](PAYMENTS.md#set-up-a-provider).
 - [ ] An email provider is set, otherwise nobody can reset a password.
 - [ ] In the dashboard: shop address, payment return address, alert email, shipping zones, tax rates.
-- [ ] A backup runs every day, is stored elsewhere, and was restored once as a trial. See [Database](DATABASE.md#backup-and-restore).
+- [ ] Every owner and manager has set up two-step sign-in, and at least two people are owners.
+- [ ] `OPERATOR_EMAIL` is somebody who reads it.
+- [ ] With containers: the base images are pinned, see [Docker](DOCKER.md#pinned-images).
+- [ ] A backup runs every day, is encrypted, is stored elsewhere, and was restored once as a trial. See [Database](DATABASE.md#backup-and-restore).
 - [ ] `/metrics` is read by something that wakes somebody up.
 
 ## HTTPS and reverse proxy

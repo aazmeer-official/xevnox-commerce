@@ -26,7 +26,9 @@ export function fakeStripe(webhookSecret = "whsec_test_only", run = "") {
         (!q.payment_intent || r.payment_intent === q.payment_intent) &&
         (!q.created || (r.created >= q.created.gte && r.created < q.created.lt)),
     );
-    return Object.assign(Promise.resolve({ data }), {
+    // One page holds the newest 100 at most, as at Stripe. Only iterating goes further.
+    const page = [...data].reverse().slice(0, q.limit ?? 10);
+    return Object.assign(Promise.resolve({ data: page, has_more: data.length > page.length }), {
       async *[Symbol.asyncIterator]() {
         yield* data;
       },

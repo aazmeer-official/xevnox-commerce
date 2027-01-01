@@ -1,6 +1,6 @@
 # Security
 
-What the software does, what an internal audit found, what remains, and what is left to you. There has been **no independent security audit**, and no certification is claimed. Money has its own page: [Payment security](PAYMENT_SECURITY.md).
+What the software does, what two audits found, what remains, and what is left to you. A second AI assistant reviewed the source on 1 January 2027 without running it; its findings are below. There has been **no review by an independent security expert**, and no certification is claimed. Money has its own page: [Payment security](PAYMENT_SECURITY.md).
 
 To report a problem, contact the maintainer privately. Please do not open a public issue.
 
@@ -9,6 +9,8 @@ To report a problem, contact the maintainer privately. Please do not open a publ
 | Area | Protection | Checked by |
 | --- | --- | --- |
 | Signing in | scrypt (N=2^14, r=8, p=5) with a random salt. Wrong passwords: 10 per email and address in 15 minutes, counted in the database for all servers. At most three hashes at once, so a flood of sign-ins does not stop the shop | `security.test.ts`, `hardening.test.ts` |
+| Second step for staff | Codes of an authenticator app (RFC 6238), each accepted once, five tries in 15 minutes per account. Ten recovery codes of 80 bits, stored as hashes, each good once. On a live server, everybody who can move money or hand out rights must set it up before anything else works | `staff-mfa.test.ts`, `admin.spec.ts` |
+| Sensitive changes | Refunds, payments, gift cards, cancellations, staff, keys, plugins, webhooks, bank details and the shop's addresses need the password (and code) from the last 15 minutes. A stolen session alone is not enough | `staff-mfa.test.ts` |
 | Sessions | Random 256-bit tokens, stored only as hashes. Customers 7 days, staff 8 hours. Changing the password ends the other sessions | `email-admin.test.ts`, `commerce.test.ts` |
 | Password reset | One use, one hour, five per email and hour. The answer is the same whether or not the account exists | `email-admin.test.ts` |
 | Permissions | 22 permissions, checked on the server in every admin route. Roles cannot give away more than their owner has | A test walks over every admin route with every role |
@@ -54,9 +56,24 @@ All of these were reproduced with a failing test first and are fixed.
 | `/media/` passed any name to the storage plugin | Low | Only image names |
 | Two inputs caused a server error instead of a clear refusal | Low | 400 and 404 |
 
+### Found by the second review
+
+Each was first reproduced against a real PostgreSQL with the code as it was. The tests are in `audit.test.ts`.
+
+| Found | Now |
+| --- | --- |
+| Requests that started the same payment at the same moment were all told to be the first. With JazzCash and Easypaisa the customer could have been asked for the money several times | One atomic claim. Everybody else only asks how it went |
+| The database allowed a download that led to a file of another store, and the query handed it out. No way to create one through the API is known | A foreign key with the store, and the same check in the query |
+| The database allowed a payment to point to the order of another checkout | A foreign key with the checkout |
+| A refund was looked up among Stripe's newest 100 only, so a very late repetition could have paid twice | All pages are read |
+| No second step for staff | See above |
+| A provider's "paid" without an amount was believed | Not confirmed, and staff get an email. See [Payment security](PAYMENT_SECURITY.md) |
+
 ## What remains
 
-- **No second factor for staff.** Use long passwords and give the owner role to few people. You can also allow `/admin` and `/v1/admin` only from your network, in the reverse proxy.
+- The keys of two-step sign-in are readable in the database, because the server has to compute the codes. Whoever reads the database still needs the password.
+- Secret API keys work without a second step, because a program has no phone. Keep them on servers.
+- Use long passwords and give the owner role to few people. You can also allow `/admin` and `/v1/admin` only from your network, in the reverse proxy.
 - Registering with an email that has an account says so. Reset and sign-in do not.
 - The customer's session is in `localStorage`. A script injected into **your shop** could read it. Escape all output and set a Content Security Policy. The three example shops escape everything; the Next.js one has no strict rule for scripts, because Next.js puts inline scripts into its pages.
 - Sign-in attempts are counted per email and address. Somebody with very many addresses gets more tries.

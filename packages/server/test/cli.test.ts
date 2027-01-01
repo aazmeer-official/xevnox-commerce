@@ -122,12 +122,25 @@ describe("a new project from the command line", () => {
     [{ CORS_ORIGINS: "http://localhost:3000, https://shop.example/" }, "CORS_ORIGINS must be addresses like https://shop.example"],
     [{ CORS_ORIGINS: "*" }, "CORS_ORIGINS must be addresses"],
     [{ PUBLIC_URL: "api.shop.example" }, "PUBLIC_URL must be a whole address"],
+    [{ STAFF_MFA: "off" }, "STAFF_MFA must be required or optional"],
     [{ ENABLE_MOCK_PAYMENTS: "yes" }, "ENABLE_MOCK_PAYMENTS must be true or false"],
     [{ RESEND_API_KEY: "re_test" }, "Also set EMAIL_FROM, or leave out RESEND_API_KEY"],
   ])("does not start with a mistake in the settings: %o", async (mistake, text) => {
     const env = { NODE_ENV: "development", PORT: String(await freePort()), ...(mistake as Record<string, string>) };
     for (const command of ["serve", "doctor"])
       expect(await run([command], env)).toMatchObject({ status: 1, text: expect.stringContaining(text) });
+  });
+  it("asks for two-step sign-in on a live server, whatever the settings say, and can reset it", async () => {
+    const live = { PORT: String(await freePort()), STAFF_MFA: "optional" };
+    expect(await run(["serve"], live)).toMatchObject({
+      status: 1,
+      text: expect.stringContaining("Optional two-step sign-in needs NODE_ENV"),
+    });
+    expect((await run(["doctor"], { NODE_ENV: "development" })).text).toContain("1 staff with far-reaching rights have not set up");
+    expect(await run(["reset-mfa", "me@example.com"])).toMatchObject({ status: 1, text: expect.stringContaining("not switched on") });
+    await pool.query("UPDATE admin_users SET totp_secret='ABCDEFGH', totp_enabled_at=now()");
+    expect(await run(["reset-mfa", "me@example.com"])).toMatchObject({ status: 0 });
+    expect((await pool.query("SELECT totp_secret FROM admin_users")).rows).toEqual([{ totp_secret: null }]);
   });
   it("can close a shop and open it again", async () => {
     await run(["suspend-store", storeId]);
