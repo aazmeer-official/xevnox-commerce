@@ -16,11 +16,15 @@ What was done for the directive of 1 January 2027, phase by phase. Work began at
 | 9. Hosted service | Accounts, plans, limits, invoices, a page for the operator | [P](MODULE_STATUS.md#p-hosted-service). A foundation |
 | 10. Validation | Everything in [Test results](TEST_RESULTS.md) | [Release readiness](RELEASE_READINESS.md) |
 
+## After it, on 2 January 2027
+
+The owner cannot test banks at the moment, so everything that needs none came first: cash on delivery, copies of backups elsewhere, Firefox, WebKit, Windows, macOS, a security scan, pinned images, and a front page for the website.
+
 ## Next, in this order
 
-1. Write to JazzCash and Easypaisa for sandbox accounts. Others have to answer, so it takes longest.
-2. Real emails with your own domain.
+1. Real emails with your own domain.
+2. One small shop of your own on a real server with cash on delivery, and backups elsewhere.
 3. Decide about npm. Until then the short command does not work for others.
-4. One small shop of your own on a real server, with backups elsewhere.
-5. A review by an independent expert, before the first customer who is not a friend.
+4. A review by an independent expert, before the first customer who is not a friend.
+5. Write to JazzCash and Easypaisa for sandbox accounts as soon as you can. Others have to answer.
 6. Only then: payment accounts per store, if the hosted service is still the plan.

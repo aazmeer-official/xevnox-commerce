@@ -70,7 +70,7 @@ export async function shelves(params) {
     h("label", { className: "check" }, h("input", { name: "stock", type: "checkbox" }), "In stock"),
   );
   for (const [k, v] of params) {
-    const input = filters.elements[k];
+    const input = filters.elements.namedItem(k); // Not elements[k]: the address of the page could name something that is no field.
     if (input?.type === "checkbox") input.checked = true;
     else if (input) input.value = v;
   }

@@ -2,11 +2,11 @@
 
 ## Verdict: DEVELOPMENT READY
 
-A developer, or an AI assistant, can build and try a complete shop on it today. It is not ready for customers.
+As of 2 January 2027. A developer, or an AI assistant, can build and try a complete shop on it today. It is not ready for customers in general, but **a first small shop with cash on delivery is now possible without any bank**.
 
-**Why not less:** every module of the self-hosted part is built and tested, [424 tests and 20 browser journeys](TEST_RESULTS.md) pass here and on GitHub, a new project works without a repair, and three shops were built on it by assistants that had never seen it.
+**Why not less:** every module of the self-hosted part is built and tested. [447 tests and 22 browser journeys](TEST_RESULTS.md) pass here and on GitHub, in three browsers, and a new project works without a repair on Linux, Windows and macOS. Three shops were built on it by assistants that had never seen it.
 
-**Why not BETA READY:** a beta needs somebody who pays. No payment provider has ever answered this software, only stand-ins written after their documentation, and for JazzCash and Easypaisa that documentation is incomplete. No real email has been delivered. Nobody can install the packages from npm. No server on the internet has ever run it.
+**Why not BETA READY:** nobody has sold anything with it. No real email has been delivered, nobody can install the packages from npm, and no server on the internet has ever run it. Cash on delivery and bank transfer need no provider, so those two are not held up by one. Cards and wallets still are: Stripe, JazzCash and Easypaisa have only ever been answered by stand-ins.
 
 **Why never PRODUCTION READY by tests alone:** there was no independent security review.
 
@@ -14,7 +14,7 @@ A developer, or an AI assistant, can build and try a complete shop on it today. 
 
 | To reach | Needed |
 | --- | --- |
-| BETA READY | One provider tried in its sandbox with payment, refusal, refund and repeated messages. Real emails from your domain. The packages on npm, or a decision that they stay private. One shop on a real server for some weeks, with a backup restored from elsewhere |
+| BETA READY | Real emails from your domain. The packages on npm, or a decision that they stay private. One shop on a real server for some weeks, with a backup restored from elsewhere. Cash on delivery and bank transfer are enough for it; each other provider counts only after its own sandbox test |
 | PRODUCTION CANDIDATE | The independent security review, and its findings corrected. Real payments and refunds with small amounts. Monitoring that wakes somebody |
 | PRODUCTION READY | The first real customers for some months without a loss of money or data |
 

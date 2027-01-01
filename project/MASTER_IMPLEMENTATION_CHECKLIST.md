@@ -8,9 +8,9 @@ Every line of the module inventory of 1 January 2027, 513 in all, with the state
 | PARTIALLY IMPLEMENTED | A part exists; the note says what is missing | 14 |
 | IMPLEMENTED | Exists, without a test of its own | 29 |
 | LOCALLY TESTED | A test ran without a database of its own, or in a browser on one machine | 109 |
-| INTEGRATION TESTED | Tested through the HTTP API with a real PostgreSQL. Other companies' services are stand-ins | 347 |
+| INTEGRATION TESTED | Tested through the HTTP API with a real PostgreSQL. Other companies' services are stand-ins | 349 |
 | EXTERNALLY VERIFIED | Also proven outside of the machine where it was made | 9 |
-| BLOCKED | Cannot be finished here, see [EXTERNAL_BLOCKERS.md](EXTERNAL_BLOCKERS.md) | 3 |
+| BLOCKED | Cannot be finished here, see [EXTERNAL_BLOCKERS.md](EXTERNAL_BLOCKERS.md) | 2 |
 
 The tests of this list also run on GitHub, see [TEST_RESULTS.md](TEST_RESULTS.md). That shows that they do not depend on one machine, and nothing about real customers.
 
@@ -380,6 +380,7 @@ Built in `providers.ts`. Tried by `payments.test.ts`, `providers.test.ts`.
 | D2.3 | JazzCash | INTEGRATION TESTED | With a stand-in. Addresses of the interface are not confirmed by an official page. Real account: BLOCKED |
 | D2.4 | Easypaisa | INTEGRATION TESTED | With a stand-in. No official public documentation. Real account: BLOCKED |
 | D2.5 | Bank payment integration | INTEGRATION TESTED | Transfers that staff confirm. No connection to a bank |
+| D2.6 | Cash on delivery, added later | INTEGRATION TESTED | Staff book the cash. No other company is involved |
 
 ## D3 Payment Security
 
@@ -699,7 +700,7 @@ Built in `deploy/backup.sh`, `deploy/restore.sh`. Tried by `backup.test.ts`, `do
 | L3.3 | PostgreSQL compatibility | INTEGRATION TESTED |  |
 | L3.4 | Restore procedure | INTEGRATION TESTED |  |
 | L3.5 | Restore testing | INTEGRATION TESTED |  |
-| L3.6 | Offsite backup configuration | BLOCKED | Documented with an example. Never tried, because it needs a storage account |
+| L3.6 | Offsite backup configuration | INTEGRATION TESTED | `deploy/offsite.sh`, with an S3 service on the same machine. A real storage account is the owner's |
 | L3.7 | Failure reporting | INTEGRATION TESTED |  |
 
 ## L4 Deployment Readiness

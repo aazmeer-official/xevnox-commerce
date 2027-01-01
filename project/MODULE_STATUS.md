@@ -1,6 +1,6 @@
 # Module status
 
-The sixteen modules as they are on 1 January 2027. The words in capitals are explained in [the checklist](MASTER_IMPLEMENTATION_CHECKLIST.md), which has every single line. The tests are in [TEST_RESULTS.md](TEST_RESULTS.md).
+The sixteen modules as they are on 2 January 2027. The words in capitals are explained in [the checklist](MASTER_IMPLEMENTATION_CHECKLIST.md), which has every single line. The tests are in [TEST_RESULTS.md](TEST_RESULTS.md).
 
 | Module | Final status | Not done or only partly |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ The sixteen modules as they are on 1 January 2027. The words in capitals are exp
 | [I. Shops and examples](#i-shops-and-examples) | LOCALLY TESTED, also on GitHub | nothing |
 | [J. Plugins](#j-plugins) | INTEGRATION TESTED, without isolation | 3 |
 | [K. Database](#k-database) | INTEGRATION TESTED | nothing |
-| [L. Infrastructure](#l-infrastructure) | Containers EXTERNALLY VERIFIED on GitHub. Backups elsewhere BLOCKED | 1 |
+| [L. Infrastructure](#l-infrastructure) | Containers EXTERNALLY VERIFIED on GitHub. Backups elsewhere INTEGRATION TESTED | nothing |
 | [M. Packages](#m-packages) | LOCALLY TESTED. Publishing BLOCKED | nothing |
 | [N. Project generator](#n-project-generator) | LOCALLY TESTED, also on GitHub | 1 |
 | [O. For AI assistants](#o-for-ai-assistants) | LOCALLY TESTED | nothing |
@@ -68,13 +68,13 @@ The sixteen modules as they are on 1 January 2027. The words in capitals are exp
 | | |
 | --- | --- |
 | Existed before | Core, simulated payments, Stripe, JazzCash, Easypaisa, bank transfer |
-| Work now | Nothing new. All tests run again |
+| Work now | Cash on delivery |
 | Defects found | None new; the earlier ones are in `SECURITY.md` |
 | Missing or partly | PayPal (Deferred: a plugin like the one for Stripe. Not started without an account to try it with)<br>Subscription payments (Deferred: recurring charges need an agreement with a provider first. Plans and invoices of a hosted service exist, see P4)<br>Provider sandbox testing (Needs sandbox accounts, see EXTERNAL_BLOCKERS.md)<br>Real-account integration verification (Needs merchant accounts, see EXTERNAL_BLOCKERS.md) |
-| Tests | `audit.test.ts`, `contract.test.ts`, `crash.test.ts`, `payments.test.ts`, `providers.test.ts`. All passed |
+| Tests | `cash.test.ts`, `cash.spec.ts`, `audit.test.ts`, `contract.test.ts`, `crash.test.ts`, `payments.test.ts`, `providers.test.ts`. All passed |
 | Security | Signatures, amounts, repeats and races tested with stand-ins |
 | Documentation | `PAYMENTS.md`, `PAYMENT_SECURITY.md` |
-| Blocked by | **Merchant accounts.** No real payment was ever made |
+| Blocked by | **Merchant accounts**, for cards and wallets. No real payment was ever made. Cash on delivery and bank transfer need none |
 | **Status** | **INTEGRATION TESTED with stand-ins. Real providers BLOCKED** |
 
 ## E. Email
@@ -144,7 +144,7 @@ The sixteen modules as they are on 1 January 2027. The words in capitals are exp
 | Tests | `card.spec.ts`, `check-starters.mjs`, `customer.spec.ts`, `stores.spec.ts`. All passed |
 | Security | Secrets searched in the browser files |
 | Documentation | `docs/guide/new-shop.md` |
-| Blocked by | Firefox, Safari, screen readers |
+| Blocked by | Safari on a real device, screen readers |
 | **Status** | **LOCALLY TESTED, also on GitHub** |
 
 ## J. Plugins
@@ -182,12 +182,12 @@ The sixteen modules as they are on 1 January 2027. The words in capitals are exp
 | Existed before | Containers, encrypted backups, health, metrics |
 | Work now | Tried with the official images on GitHub |
 | Defects found | Backups made with tools of another version could not be restored. Now refused |
-| Missing or partly | Offsite backup configuration (Documented with an example. Never tried, because it needs a storage account) |
+| Missing or partly | Nothing of the list. Copies elsewhere were tried with an S3 service on the same machine |
 | Tests | `backup.test.ts`, `cli.test.ts`, `crash.test.ts`, `docker-smoke.mjs`, `features.test.ts`. All passed |
 | Security | Ordinary user, read-only file system |
 | Documentation | `DOCKER.md`, `DEPLOYMENT.md` |
-| Blocked by | A storage account, a server, Docker Hub for pinned versions |
-| **Status** | **Containers EXTERNALLY VERIFIED on GitHub. Backups elsewhere BLOCKED** |
+| Blocked by | A storage account and a server of your own |
+| **Status** | **Containers EXTERNALLY VERIFIED on GitHub. Backups elsewhere INTEGRATION TESTED** |
 
 ## M. Packages
 

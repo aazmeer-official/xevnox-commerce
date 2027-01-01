@@ -39,6 +39,30 @@ The third review, for everything that was added with the ecosystem, and a second
 | Logs and errors | No tokens, no bodies, no stack traces |
 | Dependencies | `pnpm audit`: see [TEST_RESULTS.md](TEST_RESULTS.md) |
 
+## Cash on delivery, 2 January 2027
+
+| Danger | Guard | Test |
+| --- | --- | --- |
+| An unpaid order passes for a paid one | It says `pending` everywhere, and `order.paid` is sent only when staff book the cash | `cash.test.ts` |
+| Somebody orders without end for fun | A limit per email address and phone number that also holds when the orders arrive together, a maximum amount, a list of countries | `cash.test.ts`, with six orders at once |
+| The cash is booked twice, with a wrong amount, or for another store | One booking under a lock, the exact amount, the right `payments:write`, the activity log | `cash.test.ts`, `security.test.ts` |
+| A refund for money that never came | Only received money can be refunded | `cash.test.ts` |
+
+Somebody with many phone numbers and addresses can still place false orders. Staff should call before they send something expensive.
+
+## What CodeQL found
+
+GitHub's scanner went through the whole source on 2 January 2027 with its larger set of rules. 13 findings, none of them in the payment code:
+
+| Finding | Judged |
+| --- | --- |
+| `shelves.js`, twice: a name from the address of the page selects a form field | Real but harmless, since it only concerns the visitor's own page. Corrected |
+| `db.ts`: a fast hash for something that looks like a password | Not a password. These are random tokens of 256 bits, which nobody can guess. Passwords use scrypt |
+| Ten in tests and tools of the repository | Nothing there is part of the packages or reachable from outside |
+| The workflows | Nothing found |
+
+A scanner finds known patterns. It does not replace the review below.
+
 ## What remains
 
 - **Everything under [What remains](../SECURITY.md#what-remains)** in the main document.

@@ -55,7 +55,7 @@ After the release, an empty folder will be enough: `npm install @xevnox/commerce
 
 ## Windows
 
-The server, the shops and the demo use nothing that Windows lacks, and work in folders with spaces in the name. They were only run on Linux so far. Three things are different:
+The server, the shops and the demo use nothing that Windows lacks, and work in folders with spaces in the name. A new project from every template was made, built and bought from on Windows, on a machine of GitHub. The demo and the tests were only run on Linux. Three things are different:
 
 - In PowerShell, a variable is set before the command: `$env:ADMIN_PASSWORD='at least 12 characters'; pnpm xevnox create-admin you@example.com`.
 - `createdb` and `psql` are in the `bin` folder of PostgreSQL. The program pgAdmin, which comes with it, can create the user and the databases as well.

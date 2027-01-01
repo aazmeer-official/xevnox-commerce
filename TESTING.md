@@ -15,14 +15,14 @@
 
 ## Results
 
-Measured on 1 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Linux.
+Measured on 2 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Linux.
 
 | Check | Result |
 | --- | --- |
-| Unit and integration tests, 25 files | 424 of 424 passed |
-| Browser journeys with production builds of the shops | 20 of 20 passed |
-| Protections removed on purpose | 81 of 81 noticed |
-| A new project from each template, installed, built and used to buy something | 3 of 3 passed |
+| Unit and integration tests, 26 files | 447 of 447 passed |
+| Browser journeys with production builds of the shops | 22 of 22 passed in Chromium, and on GitHub also in Firefox and in WebKit, the engine of Safari |
+| Protections removed on purpose | 88 of 88 noticed |
+| A new project from each template, installed, built and used to buy something | 3 of 3 passed on Linux, and on GitHub also on Windows and macOS |
 | Answers of the server compared with `openapi.json` in all tests | No difference left |
 | Container test | 23 of 23 passed, on GitHub with the official base images, see [Docker](DOCKER.md#the-test) |
 | The workflow on GitHub | All five jobs passed, see [Test results](project/TEST_RESULTS.md). The [first run](CI_CD.md#status) had failed in three |
@@ -146,7 +146,7 @@ The first run found queries that were fine with a few hundred orders and useless
 ## Not tested
 
 - Real accounts of Stripe, JazzCash, Easypaisa and Resend. See [Payments](PAYMENTS.md#providers).
-- Firefox and Safari. All journeys ran in Chromium, on desktop size. Phone layouts were checked by measuring that no page scrolls sideways at 390 pixels.
+- Safari on a real Mac or iPhone; only its engine was tried. All journeys ran on desktop size. Phone layouts were checked by measuring that no page scrolls sideways at 390 pixels.
 - Screen readers.
 - Load over hours or days, and more than one server under load.
 - Anything by people other than the author.

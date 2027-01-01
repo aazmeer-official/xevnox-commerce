@@ -12,6 +12,15 @@
 | `docker` | Builds the image and runs the container test with HTTPS, crashes, backup and restore |
 | `archive` | Creates `XEVNOX-FINAL-PRODUCTION.zip`, unpacks it in an empty folder, installs, builds and tests it there, and uploads it |
 
+Two more workflows run for every proposed change and once a week:
+
+| Workflow | Does |
+| --- | --- |
+| `systems.yml` | Every journey in Firefox and WebKit, and a new project from every template on Windows and macOS |
+| `codeql.yml` | GitHub's own scanner for security mistakes. What it finds is in the log and under **Security** |
+
+`pages.yml` publishes this documentation as a website and `release.yml` the packages. Both wait until somebody starts them, and nobody has.
+
 The workflow may only read the repository. It needs no secrets. The actions it uses are pinned to exact commits, and Dependabot proposes newer ones.
 
 ## Run it on your machine

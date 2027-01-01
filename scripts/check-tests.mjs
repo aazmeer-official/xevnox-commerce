@@ -200,7 +200,7 @@ const CHANGES = [
   [
     "open requests stay open after the cart was paid",
     "payments.js",
-    "for (const other of result.pointless ?? [])",
+    "for (const other of pointless)",
     "for (const other of [])",
     ["payments"],
   ],
