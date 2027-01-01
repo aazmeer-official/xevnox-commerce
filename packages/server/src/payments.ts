@@ -477,13 +477,13 @@ export class Payments {
   private async run(storeId: string, key: string): Promise<RefundResult> {
     const open = await many(
       this.pool,
-      "SELECT id FROM refunds WHERE store_id=$1 AND group_key=$2 AND status='pending' ORDER BY created_at, id",
+      "SELECT id FROM refunds WHERE store_id=$1 AND group_key=$2 AND status='pending' ORDER BY length(idempotency_key), idempotency_key",
       [storeId, key],
     );
     for (const r of open) await this.execute(r.id).catch((e) => this.log(`refund ${r.id} will be retried: ${(e as Error).message}`));
     const refunds = await many(
       this.pool,
-      `SELECT r.id, r.payment_id AS "paymentId", p.provider, r.amount, r.status, r.failure FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE r.store_id=$1 AND r.group_key=$2 ORDER BY r.created_at, r.id`,
+      `SELECT r.id, r.payment_id AS "paymentId", p.provider, r.amount, r.status, r.failure FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE r.store_id=$1 AND r.group_key=$2 ORDER BY length(r.idempotency_key), r.idempotency_key`,
       [storeId, key],
     );
     const has = (status: RefundStatus) => refunds.some((r) => r.status === status);
@@ -539,12 +539,13 @@ export class Payments {
     const r = (await one(c, "SELECT * FROM refunds WHERE id=$1 FOR UPDATE", [refundId]))!;
     if (ref) await c.query("UPDATE refunds SET provider_ref=COALESCE(provider_ref,$2) WHERE id=$1", [refundId, ref]);
     if (r.status === status || !canTransition(refundTransitions, r.status, status)) return;
-    if (info.gift_card_id)
-      ref = await credit(c, { id: refundId, amount: r.amount, store_id: r.store_id, payment_id: r.payment_id }, info.gift_card_id, {
-        email: info.email,
-        id: info.customer_id,
-        orderId: info.order_id,
-      });
+    const giftCardId = info.gift_card_id
+      ? await credit(c, { id: refundId, amount: r.amount, store_id: r.store_id, payment_id: r.payment_id }, info.gift_card_id, {
+          email: info.email,
+          id: info.customer_id,
+          orderId: info.order_id,
+        })
+      : undefined;
     await c.query("UPDATE refunds SET status=$2, provider_ref=COALESCE(provider_ref,$3), failure=$4, settled_at=now() WHERE id=$1", [
       refundId,
       status,
@@ -552,7 +553,7 @@ export class Payments {
       failure ?? null,
     ]);
     if (order) await updatePaymentStatus(c, order.id);
-    await audit(c, r.store_id, "system", `refund.${status}`, r.payment_id, { refundId, amount: r.amount, failure });
+    await audit(c, r.store_id, "system", `refund.${status}`, r.payment_id, { refundId, amount: r.amount, failure, giftCardId });
     const refund = { id: refundId, paymentId: r.payment_id, provider: info.provider, amount: r.amount, currency: info.currency };
     if (status === "succeeded") {
       await enqueue(
@@ -899,6 +900,22 @@ export class Payments {
       (SELECT id FROM refunds WHERE status='pending' AND next_check_at <= now() ORDER BY next_check_at LIMIT 50 FOR UPDATE SKIP LOCKED) RETURNING id`,
     );
     await this.each(due, (r) => this.execute(r.id));
+    // Nobody should have to notice by themselves that a customer is still waiting for money.
+    const stuck = await many(
+      this.pool,
+      `SELECT r.id, r.store_id, r.amount, p.currency, o.number FROM refunds r JOIN payments p ON p.id=r.payment_id LEFT JOIN orders o ON o.id=p.order_id
+      WHERE r.status='pending' AND r.created_at < now() - interval '7 days' AND r.created_at > now() - interval '8 days'`,
+    );
+    for (const r of stuck)
+      await alertStore(
+        this.pool,
+        r.store_id,
+        "payment_review",
+        {
+          text: `A refund${r.number ? ` for order #${r.number}` : ""} has been pending for a week. Check it in the dashboard under Payments (${r.id}).`,
+        },
+        `refund_stuck:${r.id}`,
+      );
   }
   private async checkSurplus() {
     const due = await many(

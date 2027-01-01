@@ -25,16 +25,15 @@ export function createWorker(o: {
   flushUsage: () => Promise<void>;
   log: (error: unknown) => void;
 }): Worker {
+  let stopped = false;
+  /** Repeats a job as long as it finds full batches, so a rush of orders is not handled at the speed of the timer. */
+  const drain = (batch: number, run: () => Promise<number>) => async () => {
+    for (let round = 0; round < 100 && !stopped; round++) if ((await run()) < batch) return;
+  };
   const jobs: [name: string, everyMs: number, run: () => Promise<unknown>][] = [
-    ["webhooks", 2_000, () => deliverWebhooks(o.pool, o.webhooks)],
-    ["events", 2_000, () => o.plugins.dispatchEvents(o.pool)],
-    [
-      "emails",
-      5_000,
-      async () => {
-        if (o.plugins.email) await deliverDue(o.pool, o.plugins.email);
-      },
-    ],
+    ["webhooks", 2_000, drain(20, () => deliverWebhooks(o.pool, o.webhooks))],
+    ["events", 2_000, drain(50, () => o.plugins.dispatchEvents(o.pool))],
+    ["emails", 5_000, drain(10, async () => (o.plugins.email ? deliverDue(o.pool, o.plugins.email) : 0))],
     ["payments", 30_000, () => o.payments.work()],
     ["expiry", 60_000, () => o.payments.expireDue()],
     ["usage", 60_000, o.flushUsage],
@@ -44,7 +43,6 @@ export function createWorker(o: {
   const timers = new Set<NodeJS.Timeout>();
   const running = new Set<Promise<unknown>>();
   const finished: Record<string, number> = {};
-  let stopped = false;
   const timed = async (name: string, run: () => Promise<unknown>) => {
     await run();
     finished[name] = Date.now();
