@@ -1,6 +1,6 @@
 # Test results
 
-1 January 2027, branch `ecosystem`. Node.js 22.24, PostgreSQL 16.16, Linux, two processors, and the same on GitHub's machines. **No real payment or email account was used anywhere.**
+1 January 2027, made on the branch `ecosystem` and then taken into `main`. Node.js 22.24, PostgreSQL 16.16, Linux, two processors, and the same on GitHub's machines. **No real payment or email account was used anywhere.**
 
 | What | Command | Result |
 | --- | --- | --- |
@@ -14,7 +14,7 @@
 | Known vulnerabilities | `pnpm audit` | None |
 | Load, with 50,000 orders | `node scripts/load-test.mjs 10` | 54 to 58 purchases a second, see [Testing](../TESTING.md#performance) |
 | Four shops made by AI assistants | `node benchmark/acceptance.mjs` | 17 of 17 each, see [Benchmark](../BENCHMARK.md) |
-| The whole workflow on GitHub | [Actions](https://github.com/aazmeer-official/xevnox-commerce/actions) | Passed, all five jobs |
+| The whole workflow on GitHub | [run 53184378882](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53184378882), commit `1908af9` | **All five jobs passed** |
 
 ## What failed on the way
 
