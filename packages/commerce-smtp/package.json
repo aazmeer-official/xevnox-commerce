@@ -1,6 +1,6 @@
 {
   "name": "@xevnox/commerce-smtp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Sends the emails of XEVNOX Commerce through any SMTP server",
   "keywords": [
     "commerce",
