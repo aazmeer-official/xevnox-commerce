@@ -89,7 +89,7 @@ export const addressFields = (a = {}) => [
   field("Name", "name", { autocomplete: "name", value: a.name ?? "" }),
   field("Street and house", "line1", { autocomplete: "address-line1", value: a.line1 ?? "" }),
   field("City", "city", { autocomplete: "address-level2", value: a.city ?? "" }),
-  field("Postal code", "postalCode", { autocomplete: "postal-code", value: a.postalCode ?? "" }),
+  field("Postal code (optional)", "postalCode", { autocomplete: "postal-code", required: false, value: a.postalCode ?? "" }),
   field("Phone (optional)", "phone", { type: "tel", autocomplete: "tel", required: false, value: a.phone ?? "" }),
   choice("Country", "country", COUNTRIES, a.country ?? "PK"),
 ];

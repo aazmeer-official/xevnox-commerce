@@ -14,7 +14,7 @@ export const readAddress = (form: FormData): Address => ({
   ...(text(form, "line2") && { line2: text(form, "line2") }),
   city: text(form, "city"),
   ...(text(form, "region") && { region: text(form, "region") }),
-  postalCode: text(form, "postalCode"),
+  ...(text(form, "postalCode") && { postalCode: text(form, "postalCode") }),
   country: text(form, "country"),
   ...(text(form, "phone") && { phone: text(form, "phone") }),
 });
@@ -42,7 +42,7 @@ export function AddressFields({
         City <input name="city" required autoComplete="address-level2" defaultValue={saved?.city} />
       </label>
       <label>
-        Postal code <input name="postalCode" required autoComplete="postal-code" defaultValue={saved?.postalCode} />
+        Postal code (optional) <input name="postalCode" autoComplete="postal-code" defaultValue={saved?.postalCode} />
       </label>
       <label>
         Province (optional)

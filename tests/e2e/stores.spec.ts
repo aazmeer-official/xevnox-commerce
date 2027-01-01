@@ -172,7 +172,7 @@ test.describe("Nukkar, the plain JavaScript store", () => {
 
     await page.getByRole("link", { name: "Basket (5)" }).click();
     await page.getByRole("link", { name: "Go to the counter" }).click();
-    await fill(page, { "Street and house": "9 Gali", City: "Lahore", "Postal code": "54000" });
+    await fill(page, { "Street and house": "9 Gali", City: "Lahore" });
     await page.getByLabel("Discount code").fill("KHATA");
     await page.getByLabel("Discount code").press("Enter"); // Applies the code. It does not place the order.
     // 5 x 280 = 1,400 - 100 + delivery 150 + 50 for 600 g

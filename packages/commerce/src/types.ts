@@ -129,7 +129,8 @@ export interface Address {
   line2?: string;
   city: string;
   region?: string;
-  postalCode: string;
+  /** Leave it out where there is none. */
+  postalCode?: string;
   country: string;
   phone?: string;
 }

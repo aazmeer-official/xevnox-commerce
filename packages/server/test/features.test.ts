@@ -586,6 +586,14 @@ describe("orders for everybody", () => {
     const elsewhere = await createStore(pool, "Third");
     expect(await code(env.shop(elsewhere.publicKey).guestOrders.get(token))).toBe("ORDER_NOT_FOUND");
   });
+  it("takes an address without a postal code, because many places have none", async () => {
+    const { postalCode: _, ...short } = address;
+    for (const shippingAddress of [short, { ...short, postalCode: " " }]) {
+      const order = await env.buy(env.shop(), (await env.product(5)).id, 1, { email: "dubai@example.com", shippingAddress });
+      expect(order.shippingAddress).toEqual(short);
+      expect(await env.admin.orders.invoice(order.id)).not.toContain("undefined");
+    }
+  });
   it("collects notes and history, and can be searched", async () => {
     const order = await env.buy(env.shop(), (await env.product(5)).id, 1, { email: "needle@example.com", metadata: { giftWrap: "yes" } });
     await env.admin.orders.addNote(order.id, "Called the customer");

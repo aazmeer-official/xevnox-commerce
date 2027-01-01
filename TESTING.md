@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | `pnpm test` | Unit and integration tests | PostgreSQL. **Empties** the database in `TEST_DATABASE_URL`, by default `xevnox_test` on this machine |
 | `pnpm test:unit` | Only those without a database | `pnpm build` before it |
-| `pnpm test:integration` | The rest | The same, and `STRIPE_MOCK` for the three Stripe contract tests |
+| `pnpm test:integration` | The rest | The same, and `STRIPE_MOCK` for the four Stripe contract tests |
 | `pnpm test:e2e` | Sets up the demo, builds the three shops, runs every journey in Chromium | A database whose name contains `demo` |
 | `pnpm check` | Lint, types, examples and facts in the documentation, package contents, browser boundaries, secrets | Nothing |
 | `node scripts/check-tests.mjs` | Removes protections from the code one by one and checks that a test notices | PostgreSQL |

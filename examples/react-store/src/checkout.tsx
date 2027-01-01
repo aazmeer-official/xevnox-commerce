@@ -101,7 +101,9 @@ function Finish({ email, address, country, currency, onEdit }: FinishProps) {
     <div className="columns">
       <section>
         <p>
-          {address ? `To ${address.name}, ${address.line1}, ${address.city} ${address.postalCode}.` : `To ${email}.`}{" "}
+          {address
+            ? `To ${address.name}, ${address.line1}, ${[address.city, address.postalCode].filter(Boolean).join(" ")}.`
+            : `To ${email}.`}{" "}
           <button type="button" className="plain" onClick={onEdit}>
             {address ? "Change address" : "Change email"}
           </button>

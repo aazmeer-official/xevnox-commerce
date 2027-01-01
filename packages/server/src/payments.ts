@@ -353,7 +353,8 @@ export class Payments {
     }
     await c.query("UPDATE payments SET status='succeeded', failure=NULL, watch_until=NULL, updated_at=now() WHERE id=$1", [pay.id]);
     await emit(c, pay.store_id, "payment.succeeded", event, `payment.succeeded:${pay.id}`);
-    if (ordered) {
+    // A customer who has deleted the account in the meantime left no address to send anything to.
+    if (ordered || co.email.endsWith(".invalid")) {
       // When another checkout of the same cart was faster, nothing that this one holds is needed any more.
       if (co.status === "awaiting_payment") await releaseCheckout(c, co, "cancelled");
       return { state: "surplus", paymentId: pay.id };

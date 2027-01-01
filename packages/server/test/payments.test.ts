@@ -694,6 +694,24 @@ describe("money that comes after the checkout has ended", () => {
     ]);
     expect(await env.stock(product.id)).toEqual({ on_hand: 4, reserved: 0 });
   });
+  it("goes back when the customer has deleted the account since, because nobody knows the address any more", async () => {
+    const c = env.shop();
+    await c.auth.register({ email: "gone@example.com", password: "a-long-password", name: "Gone" });
+    const product = await env.product(5, 1000);
+    await c.cart.add(product.id);
+    const checkout = await c.checkout.create({
+      email: "gone@example.com",
+      shippingAddress: address,
+      shippingMethodId: env.shippingMethodId,
+    });
+    const pay = await c.payments.create({ checkoutId: checkout.id, provider: "stripe" });
+    await c.checkout.cancel(checkout.id);
+    await c.customers.deleteAccount("a-long-password");
+    stripe.pay(pay.providerRef);
+    await stripe.send(env.url, succeeded({ pay }));
+    expect(await count("orders WHERE checkout_id=$1", [checkout.id])).toBe(0);
+    expect(await rows("SELECT amount, status FROM refunds WHERE payment_id=$1", [pay.id])).toEqual([{ amount: 1200, status: "succeeded" }]);
+  });
   it("uses a discount code once when two late payments arrive at the same moment", async () => {
     const { start, uses } = await discount({ usageLimit: 1 });
     const both = [await start("a@example.com")];

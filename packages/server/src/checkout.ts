@@ -28,7 +28,13 @@ export const address = z
     line2: z.string().max(200).optional(),
     city: z.string().min(1).max(100),
     region: z.string().max(100).optional(),
-    postalCode: z.string().min(1).max(20),
+    /** The United Arab Emirates have none, and many people in Pakistan do not know theirs. */
+    postalCode: z
+      .string()
+      .trim()
+      .max(20)
+      .transform((v) => v || undefined)
+      .optional(),
     country: z.string().regex(/^[A-Z]{2}$/),
     phone: z.string().max(40).optional(),
   })

@@ -58,6 +58,7 @@ The first version that is prepared for publishing. Nothing was published to npm 
 | `Payments.reconcile`, for code that uses the server as a library | `Payments.sync`. Reconciliation is now the comparison of a period |
 | `FreeProvider` and a payment row for orders that cost nothing | No row. `payments.create` answers with `provider: "free"` and `id: null` |
 | The `webhookSecret` of Stripe was one value | One or several |
+| An address needed a postal code | It is optional. `address.postalCode` can be missing |
 
 ### Fixed
 
@@ -72,6 +73,7 @@ The first version that is prepared for publishing. Nothing was published to npm 
 - Card payments in ISK charged a hundredth of the price, because Stripe wants that currency written with two decimals.
 - With a wrong Stripe key, customers saw "Bad request" and the log stayed empty. Now they are told to pay in another way, the log has the reason, and `xevnox doctor` checks the key.
 - A return could never be finished when its refund was first refused because part of the money had gone back already.
+- The commands of this repository only worked in a shell like bash, and the demo not in a folder with spaces in its name.
 - 16 findings of the security audit, see [Security](SECURITY.md#what-the-audit-found).
 
 ### Update
@@ -85,7 +87,7 @@ Old orders, payments, refunds, customers, sessions and passwords keep working. P
 
 ### Known limits
 
-One shipment per order, one currency per store, no second factor for staff, emails in English only, provider accounts shared by all stores of a server. No real account of any payment or email provider has been used. See [Scope](FINAL_PROJECT_SCOPE.md#what-is-not-finished).
+One shipment per order, one currency per store, no cash on delivery, no second factor for staff, emails in English only, provider accounts shared by all stores of a server. No real account of any payment or email provider has been used. See [Scope](FINAL_PROJECT_SCOPE.md#what-is-not-finished).
 
 ## 0.1.0
 

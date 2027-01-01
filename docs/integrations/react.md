@@ -68,7 +68,7 @@ export function AddButton({ variantId }: { variantId: string }) {
 ```tsx
 import { useCheckout, useCoupons, useQuote, useShippingOptions } from "@xevnox/commerce-react";
 
-export function Pay({ address }: { address: { name: string; line1: string; city: string; postalCode: string; country: string } }) {
+export function Pay({ address }: { address: { name: string; line1: string; city: string; postalCode?: string; country: string } }) {
   const shipping = useShippingOptions({ country: address.country });
   const method = shipping.options[0];
   const { quote } = useQuote({ country: address.country, shippingMethodId: method?.id });

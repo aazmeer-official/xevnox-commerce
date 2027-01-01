@@ -2,7 +2,7 @@ import { email, expect, fill, linkIn, menu, staffPage, TAANA, test, unique } fro
 
 // The second message comes from the test itself: it reads the invoice, and the frame of the invoice runs no scripts at all.
 test.use({ allowed: /status of 4\d\d|Blocked script execution in 'about:srcdoc'/ });
-const lahore = { "Full name": "Sana Tariq", "Street and house number": "12 Mall Road", City: "Lahore", "Postal code": "54000" };
+const lahore = { "Full name": "Sana Tariq", "Street and house number": "12 Mall Road", City: "Lahore", "Postal code (optional)": "54000" };
 
 test("customer journey: register, browse, pay, track, review, return, refund", async ({ page, browser }) => {
   test.setTimeout(120_000);

@@ -100,7 +100,7 @@ async function payByCard(page: Page, seen: Awaited<ReturnType<typeof withStripe>
   for (const number of [DECLINED, GOOD]) expect(seen.sent).not.toContain(number);
 }
 
-const lahore = { "Full name": "Sana Tariq", "Street and house number": "12 Mall Road", City: "Lahore", "Postal code": "54000" };
+const lahore = { "Full name": "Sana Tariq", "Street and house number": "12 Mall Road", City: "Lahore" };
 test.use({ allowed: /status of (4\d\d|503)/ });
 test("Taana takes a card", async ({ page }) => {
   const seen = await withStripe(page);
@@ -129,6 +129,12 @@ test("Nukkar takes a card", async ({ page }) => {
   await page.getByRole("button", { name: "Put in basket" }).click();
   await page.getByRole("link", { name: "Basket (1)" }).click();
   await page.getByRole("link", { name: "Go to the counter" }).click();
-  await fill(page, { Email: "card@example.com", Name: "Bilal", "Street and house": "9 Gali", City: "Lahore", "Postal code": "54000" });
+  await fill(page, {
+    Email: "card@example.com",
+    Name: "Bilal",
+    "Street and house": "9 Gali",
+    City: "Lahore",
+    "Postal code (optional)": "54000",
+  });
   await payByCard(page, seen, /Order #\d+ is in/);
 });
