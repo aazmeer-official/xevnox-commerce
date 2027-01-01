@@ -380,6 +380,18 @@ export interface Discount extends Omit<NewDiscount, "code" | "title"> {
   active: boolean;
   used: number;
 }
+export interface EmailRecord {
+  id: number;
+  recipient: string;
+  /** For example order_confirmed or password_reset. */
+  template: string;
+  status: "queued" | "sent" | "failed";
+  attempts: number;
+  lastError: string | null;
+  /** null for emails from before this was kept. */
+  createdAt: string | null;
+  sentAt: string | null;
+}
 /** suggestedRefund is what the items cost after discounts and with tax, or what is left to refund. */
 export type AdminReturn = Return & { suggestedRefund: number };
 export type AdminCustomerDetails = AdminCustomer & {
@@ -534,6 +546,10 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
     media: {
       /** Uploads a PNG, JPEG, GIF or WebP image (up to 5 MB) and returns its URL for product images. */
       upload: (image: Uint8Array | Blob) => upload<{ url: string }>(`${admin}/media`, image, "image/*"),
+    },
+    emails: {
+      /** What was sent to whom. The contents are not kept. */
+      list: (query: Paging & { status?: EmailRecord["status"]; search?: string } = {}) => http<EmailRecord[]>(`${admin}/emails`, { query }),
     },
     categories: {
       /** All of them, also empty ones. The counts include drafts. */

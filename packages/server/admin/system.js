@@ -576,6 +576,29 @@ const keys = {
   },
 };
 
+// ---- Emails ----
+const emails = {
+  title: "Emails",
+  permission: "customers:read",
+  async render(_id, query) {
+    const list = await api(`/emails?${listQuery(query)}`);
+    return [
+      el("p", {}, "What was sent to whom. The text is not kept, because it can hold links that open an account."),
+      filters("emails", [
+        ["status", "Status", { options: [["", "any"], "queued", "sent", "failed"], value: query.get("status") ?? "" }],
+        ["search", "To", { value: query.get("search") ?? "" }],
+      ]),
+      table(
+        "Emails",
+        ["Asked for", "To", "About", "Status", num("Attempts"), "Last problem"],
+        list.map((e) => [when(e.createdAt), e.recipient, words(e.template), state(e.status), num(e.attempts), e.lastError]),
+        "No emails.",
+      ),
+      pager("emails", query, list.length),
+    ];
+  },
+};
+
 // ---- Activity ----
 const audit = {
   title: "Activity",
@@ -706,4 +729,4 @@ const account = {
   },
 };
 
-export const systemPages = { settings, staff, plugins, webhooks, keys, audit, account };
+export const systemPages = { settings, staff, plugins, webhooks, keys, emails, audit, account };

@@ -17,6 +17,7 @@ const AFTER_PHASE_3 = [
   "010_backup_runs.sql",
   "011_categories_keys.sql",
   "012_platform.sql",
+  "013_staff_reset_emails.sql",
 ];
 const rows = async (sql: string, params: unknown[] = []) => (await pool.query(sql, params)).rows;
 async function oldDatabase() {

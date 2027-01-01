@@ -20,6 +20,8 @@ export interface RouteContext {
   auth(req: FastifyRequest): Promise<string>;
   /** Notes that a key is still in use. */
   keyUsed(id: string): void;
+  /** The address of this server, as people reach it. */
+  publicUrl?: string;
   strict: { config: { rateLimit: { max: number; timeWindow: string } } };
   allowPrivateWebhooks: boolean;
   /** Staff with far-reaching rights cannot do anything before they have set up two-step sign-in. */

@@ -10,6 +10,7 @@ import * as inventory from "./inventory.js";
 import { clientKey, limitAttempts } from "./limits.js";
 import * as mfa from "./mfa.js";
 import { countUpload } from "./platform.js";
+import * as recovery from "./recovery.js";
 import * as reviews from "./reviews.js";
 import { header, page, param, type RouteContext } from "./routes.js";
 import * as staff from "./staff.js";
@@ -97,6 +98,20 @@ export async function adminRoutes(context: RouteContext) {
     });
     await attempts.clear();
     return result;
+  });
+  app.post("/v1/admin/password-reset", strict, async (req) => {
+    const { email } = z.object({ email: z.email() }).strict().parse(req.body);
+    await limitAttempts(pool, "staff-reset", [email.toLowerCase()], 5, 3600);
+    await recovery.requestStaffReset(pool, email, context.publicUrl);
+    return { ok: true };
+  });
+  app.post("/v1/admin/password-reset/confirm", strict, async (req) => {
+    const b = z
+      .object({ token: z.string().max(200), password: z.string().max(200) })
+      .strict()
+      .parse(req.body);
+    await recovery.confirmStaffReset(pool, b.token, b.password);
+    return { ok: true };
   });
   app.post("/v1/admin/logout", async (req) => {
     await pool.query("DELETE FROM admin_sessions WHERE token_hash=$1", [sha256(header(req, "x-admin-token"))]);

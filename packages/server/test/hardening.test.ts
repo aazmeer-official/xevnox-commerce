@@ -291,7 +291,7 @@ describe("staff permissions", () => {
     expect(log[0]).toMatchObject({ actor: "owner@example.com", action: "staff.role_changed", data: { from: "manager", to: "support" } });
   });
   it("protects every admin route", async () => {
-    const routes = adminRoutes().filter((r) => !/login|logout|\/me/.test(r.path));
+    const routes = adminRoutes().filter((r) => !/login|logout|password-reset|\/me/.test(r.path));
     expect(routes.length).toBeGreaterThan(90);
     for (const { method, url } of routes) {
       const body = method === "GET" || method === "DELETE" ? undefined : url.endsWith("/orders/x") ? { status: "cancelled" } : {};

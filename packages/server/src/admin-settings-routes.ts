@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Actor, Authorize } from "./admin-routes.js";
 import { timezone } from "./analytics.js";
 import { audit, createApiKey, many, newId, one, type Q, tx } from "./db.js";
-import { alertStore } from "./email.js";
+import { alertStore, listEmails } from "./email.js";
 import { fail } from "./errors.js";
 import * as events from "./events.js";
 import { page, param, type RouteContext } from "./routes.js";
@@ -466,6 +466,13 @@ export function adminSettingsRoutes({ app, pool, payments, plugins, allowPrivate
       `SELECT id, actor, action, target, data, created_at AS "createdAt" FROM audit_logs WHERE store_id=$1 AND ($4::text IS NULL OR action LIKE $4 || '%') AND ($5::text IS NULL OR actor=$5) AND ($6::text IS NULL OR target=$6) ORDER BY id DESC LIMIT $2 OFFSET $3`,
       [s, q.limit, q.offset, q.action ?? null, q.actor ?? null, q.target ?? null],
     );
+  });
+  app.get("/v1/admin/emails", async (req) => {
+    const { s } = await authorize(req, "customers:read");
+    const q = page
+      .extend({ status: z.enum(["queued", "sent", "failed"]).optional(), search: z.string().max(254).optional() })
+      .parse(req.query);
+    return listEmails(pool, s, q);
   });
   app.get("/v1/admin/usage", async (req) => {
     const { s } = await authorize(req, "analytics:read");

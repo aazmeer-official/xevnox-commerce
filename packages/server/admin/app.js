@@ -10,7 +10,7 @@ const GROUPS = [
   ["Sell", ["overview", "orders", "returns", "customers"]],
   ["Money", ["payments", "refunds", "transfers", "reconciliation", "gift-cards", "reports"]],
   ["Catalogue", ["products", "categories", "collections", "stock", "discounts", "reviews"]],
-  ["Store", ["settings", "staff", "plugins", "webhooks", "keys", "audit"]],
+  ["Store", ["settings", "staff", "plugins", "webhooks", "keys", "emails", "audit"]],
 ];
 /** Until two-step sign-in is set up, the server refuses everything else, so nothing else is offered. */
 const mustSetUp = () => me.mfa.required && !me.mfa.enabled;
@@ -62,6 +62,31 @@ async function route() {
   document.title = `${page.title}, ${me.store.name}`;
   view.replaceChildren(el("h1", {}, page.title), ...content.flat(9).filter((c) => c !== null && c !== undefined && c !== false));
 }
+function forgotten() {
+  view.replaceChildren(
+    el("h1", {}, "Forgotten password"),
+    form(
+      [["email", "Email", { type: "email" }]],
+      "Send link",
+      (f) => api("/password-reset", "POST", f),
+      "If there is a login with this email, a link is on its way. It is valid for one hour.",
+    ),
+    button("Back", start),
+  );
+}
+/** Opened from the email. The link works once, so it is taken out of the address afterwards. */
+function choosePassword(token) {
+  view.replaceChildren(
+    el("h1", {}, "Choose a new password"),
+    form([["password", "New password", { type: "password", hint: "At least 12 characters" }]], "Save password", async ({ password }) => {
+      await api("/password-reset/confirm", "POST", { token, password });
+      history.replaceState(null, "", "/admin");
+      await start();
+      say("Your password is changed. Please sign in.", true);
+      return false;
+    }),
+  );
+}
 async function start() {
   visit++; // Whatever is still loading belongs to the session before.
   view.inert = false;
@@ -69,6 +94,8 @@ async function start() {
   frame();
   if (me) return route();
   document.title = "Sign in";
+  const [, link] = /^#reset\/([\w-]+)$/.exec(location.hash) ?? [];
+  if (link) return choosePassword(link);
   const enter = async (f) => {
     setToken((await api("/login", "POST", f)).token);
     await start();
@@ -94,7 +121,7 @@ async function start() {
       }
     },
   );
-  view.replaceChildren(el("h1", {}, "Sign in"), first);
+  view.replaceChildren(el("h1", {}, "Sign in"), first, button("Forgotten password", forgotten));
 }
 router.route = route;
 session.expired = start;

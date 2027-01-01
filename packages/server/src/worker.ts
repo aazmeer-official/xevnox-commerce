@@ -117,7 +117,7 @@ export async function cleanup(pool: Pool): Promise<void> {
     "carts",
     "status IN ('expired','merged') AND expires_at < now() - interval '30 days' AND NOT EXISTS (SELECT 1 FROM checkouts k WHERE k.cart_id=t.id)",
   );
-  for (const table of ["sessions", "admin_sessions", "order_links"]) await remove(table, "expires_at <= now()");
+  for (const table of ["sessions", "admin_sessions", "order_links", "admin_reset_tokens"]) await remove(table, "expires_at <= now()");
   await remove("auth_tokens", "expires_at < now() - interval '7 days'");
   await remove("rate_limits", "reset_at <= now()");
   await remove(

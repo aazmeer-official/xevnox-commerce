@@ -13,6 +13,7 @@ import { reasonOf } from "./errors.js";
 import { checkIntegrity } from "./integrity.js";
 import { PRIVILEGED } from "./mfa.js";
 import { type CommercePlugin, PluginHost } from "./plugins.js";
+import { resetStaffPassword } from "./recovery.js";
 import { createAdminUser, resetMfaByEmail } from "./staff.js";
 import { diskStorage } from "./storage.js";
 
@@ -22,6 +23,7 @@ const USAGE = `Usage: xevnox <command>
   seed                                       create a small demo store and print its keys
   create-store <name> [currency] [timezone]  create an empty store and print its keys
   create-admin <email> [storeId] [role]      create a staff login (password from ADMIN_PASSWORD)
+  reset-password <email>                     set a new password (from ADMIN_PASSWORD) for a staff login
   reset-mfa <email>                          switch off two-step sign-in for somebody who lost phone and recovery codes
   suspend-store <storeId>                    stop a store's public API (staff can still sign in)
   activate-store <storeId>                   undo suspend-store
@@ -161,6 +163,10 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
           ));
     await createAdminUser(pool, storeId, email, password, role);
     console.log("Admin created. Sign in at /admin");
+  },
+  async "reset-password"(pool) {
+    await resetStaffPassword(pool, args[0] ?? stop(USAGE), env.ADMIN_PASSWORD ?? stop("Set ADMIN_PASSWORD (at least 12 characters)"));
+    console.log("The password is changed, and the account is signed out everywhere. Two-step sign-in stays as it was.");
   },
   async "reset-mfa"(pool) {
     await resetMfaByEmail(pool, args[0] ?? stop(USAGE));

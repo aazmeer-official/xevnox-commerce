@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { ADMIN, API, expect, fill, HTTP_4XX, menu, signInAdmin, staffPage, test, unique } from "./helpers";
+import { ADMIN, API, credentials, email, expect, fill, HTTP_4XX, menu, signInAdmin, staffPage, test, unique } from "./helpers";
 
 test.use({ allowed: HTTP_4XX });
 
@@ -330,4 +330,24 @@ test("two-step sign-in: set up with a phone, sign in with a code, confirm a sens
   await menu(page, "My account"); // It is the only page of somebody who has to set it up, and its buttons need a living session.
   await page.getByRole("button", { name: "New recovery codes" }).click();
   await expect(page.getByRole("heading", { name: "Sign in", level: 1 })).toBeVisible();
+});
+
+test("somebody who forgot the password gets back in with the email", async ({ page }) => {
+  const who = credentials.taana!;
+  await page.goto(ADMIN);
+  await page.getByRole("button", { name: "Forgotten password" }).click();
+  await page.getByLabel("Email").fill(who.email);
+  await page.getByRole("button", { name: "Send link" }).click();
+  await expect(page.getByRole("status")).toContainText("a link is on its way");
+  const mail = await email(who.email, /dashboard password/);
+  await page.goto(/http\S+#reset\S+/.exec(mail.text)![0]);
+  await page.reload(); // Only the part after the "#" is different, and people open it in a new tab.
+  await page.getByLabel("New password").fill(who.password); // The same again, because the other tests use it too.
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page.getByRole("status")).toContainText("Your password is changed");
+  await signInAdmin(page, "taana");
+  await menu(page, "Emails");
+  await page.getByLabel("To").fill(who.email);
+  await page.getByRole("button", { name: "Show" }).click();
+  await expect(page.getByRole("region", { name: "Emails" })).toContainText("staff password reset");
 });

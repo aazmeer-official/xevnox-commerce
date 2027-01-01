@@ -124,6 +124,8 @@ Send a secret key or a staff session. Which role may do what is under [Roles](do
 | Route | Permission | What it does |
 | --- | --- | --- |
 | `POST /v1/admin/login` | none | `{ email, password, code }`, returns `{ token }`, valid for 8 hours. `code` is the one from the authenticator app or a recovery code. Without it, accounts with two-step sign-in get `MFA_REQUIRED` |
+| `POST /v1/admin/password-reset` | none | `{ email }`. Always the same answer. The email has a link to the dashboard |
+| `POST /v1/admin/password-reset/confirm` | none | `{ token, password }`. Signs out everywhere. Two-step sign-in stays |
 | `POST /v1/admin/logout` | none | Ends the session |
 | `GET /v1/admin/me` | none | Who is signed in, with permissions and `mfa: { enabled, required, recoveryCodesLeft }` |
 | `POST /v1/admin/me/confirm` | none | `{ password, code }` proves again who is there, for the next 15 minutes of sensitive changes |
@@ -229,6 +231,7 @@ Send a secret key or a staff session. Which role may do what is under [Roles](do
 | `GET /v1/admin/analytics` | `analytics:read` | `from`, `to`, `timezone` |
 | `GET /v1/admin/reports` | `analytics:read` | The reports this person may see |
 | `GET /v1/admin/reports/:name` | `analytics:read` and what the report shows | `from`, `to`, `timezone`, `product`, `category`, `format=csv` |
+| `GET /v1/admin/emails` | `customers:read` | What was sent to whom, and what went wrong: `status`, `search` |
 | `GET /v1/admin/usage` | `analytics:read` | Requests per day |
 
 ## Admin: settings

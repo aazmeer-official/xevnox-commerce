@@ -1883,6 +1883,80 @@
     }
    }
   },
+  "/v1/admin/emails": {
+   "get": {
+    "operationId": "getAdminEmails",
+    "tags": [
+     "admin"
+    ],
+    "summary": "What was sent to whom, and what went wrong: status, search",
+    "x-permission": "customers:read",
+    "security": [
+     {
+      "secretKey": []
+     },
+     {
+      "staffSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "number"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "number"
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "failed",
+        "queued",
+        "sent"
+       ]
+      }
+     },
+     {
+      "name": "search",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/EmailRecord"
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/v1/admin/files/{id}": {
    "delete": {
     "operationId": "deleteAdminFilesId",
@@ -4048,6 +4122,126 @@
            "data"
           ]
          }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/v1/admin/password-reset": {
+   "post": {
+    "operationId": "postAdminPasswordReset",
+    "tags": [
+     "admin"
+    ],
+    "summary": "{ email }. Always the same answer. The email has a link to the dashboard",
+    "security": [
+     {
+      "secretKey": []
+     },
+     {
+      "staffSession": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "email"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "const": true
+          }
+         },
+         "required": [
+          "ok"
+         ]
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/v1/admin/password-reset/confirm": {
+   "post": {
+    "operationId": "postAdminPasswordResetConfirm",
+    "tags": [
+     "admin"
+    ],
+    "summary": "{ token, password }. Signs out everywhere. Two-step sign-in stays",
+    "security": [
+     {
+      "secretKey": []
+     },
+     {
+      "staffSession": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "token": {
+          "type": "string"
+         },
+         "password": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "token",
+         "password"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "const": true
+          }
+         },
+         "required": [
+          "ok"
+         ]
         }
        }
       }
@@ -15239,6 +15433,72 @@
      "size",
      "remaining",
      "expiresAt"
+    ]
+   },
+   "EmailRecord": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "number"
+     },
+     "recipient": {
+      "type": "string"
+     },
+     "template": {
+      "type": "string",
+      "description": "For example order_confirmed or password_reset."
+     },
+     "status": {
+      "enum": [
+       "failed",
+       "queued",
+       "sent"
+      ]
+     },
+     "attempts": {
+      "type": "number"
+     },
+     "lastError": {
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "createdAt": {
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "description": "null for emails from before this was kept."
+     },
+     "sentAt": {
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "recipient",
+     "template",
+     "status",
+     "attempts",
+     "lastError",
+     "createdAt",
+     "sentAt"
     ]
    },
    "EventType": {

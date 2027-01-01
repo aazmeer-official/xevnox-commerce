@@ -29,6 +29,8 @@ export interface Rest {
     body: { email: string; password: string /** From the authenticator app, or a recovery code. */; code?: string };
     answer: { token: string };
   };
+  "POST /v1/admin/password-reset": { body: { email: string }; answer: Ok };
+  "POST /v1/admin/password-reset/confirm": { body: { token: string /** At least 12 characters. */; password: string }; answer: Ok };
   "POST /v1/admin/logout": { answer: Ok };
   "GET /v1/admin/me": {
     answer: {

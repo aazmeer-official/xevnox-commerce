@@ -289,6 +289,7 @@ export async function buildApp(o: AppOptions) {
     log,
     allowPrivateWebhooks: o.allowPrivateWebhooks ?? false,
     keyUsed,
+    publicUrl: o.publicUrl,
     strict: {
       config: { rateLimit: { max: Math.min(o.strictRateLimitMax ?? 20, o.rateLimitMax ?? 300), timeWindow: "1 minute" } },
     },

@@ -44,6 +44,16 @@ const templates = {
     lines: ["Choose a new password. The link is valid for 1 hour. Ignore this email if you did not ask for it."],
     ...withToken(d, "reset-password", "Choose a new password"),
   }),
+  /** The secret comes after the "#", so no server and no log ever sees it. */
+  staff_password_reset: (d: any): Content => ({
+    subject: `Your dashboard password for ${d.store}`,
+    lines: [
+      "Choose a new password. The link is valid for 1 hour and works once. Ignore this email if you did not ask for it: your old password stays.",
+    ],
+    ...(d.server
+      ? { action: { label: "Choose a new password", url: `${d.server.replace(/\/$/, "")}/admin#reset/${d.token}` } }
+      : { code: d.token }),
+  }),
   order_confirmed: (d: any): Content => ({
     subject: `Order #${d.number} confirmed`,
     lines: [
@@ -185,20 +195,29 @@ export async function deliverDue(pool: Pool, provider: EmailProvider): Promise<n
     try {
       await provider.send({ to: e.recipient, ...renderEmail(e.template, e.data) }, `xevnox-email-${e.store_id}-${e.id}`);
       // Drop the data: it may contain a live reset token or a gift card code.
-      await pool.query("UPDATE emails SET status='sent', data='{}' WHERE id=$1", [e.id]);
+      await pool.query("UPDATE emails SET status='sent', data='{}', sent_at=now(), last_error=NULL WHERE id=$1", [e.id]);
       sent++;
     } catch (error) {
       console.error("email failed", e.id, reasonOf(error));
       await pool.query(
         `UPDATE emails SET status=CASE WHEN attempts >= $2 THEN 'failed' ELSE 'queued' END,
         data=CASE WHEN attempts >= $2 THEN '{}'::jsonb ELSE data END,
-        next_attempt_at=now() + (interval '1 minute' * power(2, attempts - 1)) WHERE id=$1`,
-        [e.id, MAX_EMAIL_ATTEMPTS],
+        last_error=$3, next_attempt_at=now() + (interval '1 minute' * power(2, attempts - 1)) WHERE id=$1`,
+        [e.id, MAX_EMAIL_ATTEMPTS, reasonOf(error).slice(0, 300)],
       );
     }
   }
   return sent;
 }
+
+/** What was sent to whom, newest first. The contents are not kept, because they can hold links that open an account. */
+export const listEmails = (q: Q, storeId: string, f: { status?: string; search?: string; limit: number; offset: number }) =>
+  many(
+    q,
+    `SELECT id, recipient, template, status, attempts, last_error AS "lastError", created_at AS "createdAt", sent_at AS "sentAt" FROM emails
+    WHERE store_id=$1 AND ($2::text IS NULL OR status=$2) AND ($3::text IS NULL OR strpos(lower(recipient), lower($3)) > 0) ORDER BY id DESC LIMIT $4 OFFSET $5`,
+    [storeId, f.status ?? null, f.search ?? null, f.limit, f.offset],
+  );
 
 /** Development only: prints the whole message, including tokens. */
 export const consoleEmail: EmailProvider = {

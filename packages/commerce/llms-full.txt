@@ -1055,9 +1055,12 @@ await admin.reviews.update(review.id, { status: "approved", reply: "Thank you!" 
 | To | Emails |
 | --- | --- |
 | Customers | Email verification, password reset, how to pay by transfer, payment failed, order confirmed with downloads, shipped, delivered, cancelled, refunded, return updates, gift card |
+| Staff | A link for a forgotten password |
 | The store | Low stock, failed refund, dispute or payment difference, new return, webhook that does not arrive, changed bank details |
 
 An email is queued in the same database transaction as the change it is about, so it is never sent for something that did not happen. A worker sends it and tries up to five times. Each email has a key that stops duplicates.
+
+The page **Emails** in the dashboard shows what was sent to whom, what still waits and why something failed. The text itself is deleted after sending, because it can hold links that open an account.
 
 Every email goes out as plain text and as simple HTML, with the store's name as the sender.
 

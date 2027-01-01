@@ -70,6 +70,7 @@ The server, the shops and the demo use nothing that Windows lacks, and work in f
 | `seed` | Creates a small demo store and prints its keys |
 | `create-store <name> [currency] [timezone]` | Creates an empty store and prints its keys |
 | `create-admin <email> [storeId] [role]` | Creates a staff login with the password in `ADMIN_PASSWORD` |
+| `reset-password <email>` | Sets a new password, from `ADMIN_PASSWORD`, for a staff login. Two-step sign-in stays |
 | `reset-mfa <email>` | Switches off two-step sign-in for somebody who lost the phone and the recovery codes |
 | `suspend-store <storeId>`, `activate-store <storeId>` | Closes and opens a shop. Staff can still sign in |
 | `doctor` | Checks settings, database and the consistency of all data |
