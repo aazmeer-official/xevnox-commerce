@@ -51,103 +51,87 @@ export async function analytics(q: Q, storeId: string, f: z.infer<typeof analyti
   const { from, to, tz, currency, lowStockThreshold } = await dateRange(q, storeId, f, now);
   const p = [storeId, from, to, tz];
   const refunds = `SELECT r.amount, r.created_at, r.status FROM ${ORDER_REFUNDS} WHERE r.store_id=$1 AND ${within("r.created_at")}`;
-  const [
-    sales,
-    refundRow,
-    series,
-    statuses,
-    products,
-    categories,
-    coupons,
-    methods,
-    funnel,
-    lowStock,
-    customers,
-    buyers,
-    shipments,
-    returns,
-  ] = await Promise.all([
-    one(
-      q,
-      `SELECT count(*)::int AS orders, COALESCE(sum(total),0)::bigint AS gross, COALESCE(sum(discount),0)::bigint AS discounts, COALESCE(sum(tax),0)::bigint AS tax,
-      COALESCE(sum(shipping),0)::bigint AS shipping, count(*) FILTER (WHERE status='cancelled')::int AS cancelled FROM orders WHERE store_id=$1 AND ${within("created_at")}`,
-      p,
-    ),
-    one(
-      q,
-      `SELECT COALESCE(sum(amount) FILTER (WHERE status='succeeded'),0)::bigint AS amount, count(*) FILTER (WHERE status='succeeded')::int AS count,
-      count(*) FILTER (WHERE status='pending')::int AS pending, count(*) FILTER (WHERE status='failed')::int AS failed FROM (${refunds}) x`,
-      p,
-    ),
-    many(
-      q,
-      `SELECT to_char(d,'YYYY-MM-DD') AS date, COALESCE(o.orders,0)::int AS orders, COALESCE(o.gross,0)::bigint AS gross, COALESCE(r.amount,0)::bigint AS refunded
-      FROM generate_series($2::date::timestamp, $3::date::timestamp, interval '1 day') d
-      LEFT JOIN (SELECT (created_at AT TIME ZONE $4)::date AS day, count(*) AS orders, sum(total) AS gross FROM orders WHERE store_id=$1 AND ${within("created_at")} GROUP BY 1) o ON o.day=d::date
-      LEFT JOIN (SELECT (created_at AT TIME ZONE $4)::date AS day, sum(amount) AS amount FROM (${refunds}) x WHERE status='succeeded' GROUP BY 1) r ON r.day=d::date ORDER BY d`,
-      p,
-    ),
-    many(
-      q,
-      `SELECT status, payment_status AS "paymentStatus", fulfillment_status AS "fulfillmentStatus", count(*)::int AS count FROM orders WHERE store_id=$1 AND ${within("created_at")} GROUP BY 1,2,3 ORDER BY 4 DESC, 1, 2, 3`,
-      p,
-    ),
-    many(
-      q,
-      `SELECT i.product_id AS "productId", max(COALESCE(pr.title, i.title)) AS title, sum(i.quantity)::int AS units, sum(i.quantity*i.unit_price - i.discount)::bigint AS revenue
-      FROM order_items i JOIN orders o ON o.store_id=i.store_id AND o.id=i.order_id LEFT JOIN products pr ON pr.id=i.product_id
-      WHERE i.store_id=$1 AND o.status<>'cancelled' AND ${within("o.created_at")} GROUP BY 1 ORDER BY units DESC, revenue DESC, 1 LIMIT 10`,
-      p,
-    ),
-    many(
-      q,
-      `SELECT COALESCE(pr.category,'No category') AS name, sum(i.quantity)::int AS units, sum(i.quantity*i.unit_price - i.discount)::bigint AS revenue FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN products pr ON pr.id=i.product_id
-      WHERE i.store_id=$1 AND o.status<>'cancelled' AND ${within("o.created_at")} GROUP BY 1 ORDER BY revenue DESC, 1 LIMIT 10`,
-      p,
-    ),
-    many(
-      q,
-      `SELECT COALESCE(c.code, c.title) AS label, c.automatic, count(*)::int AS orders, sum(d.amount)::bigint AS discount FROM orders o JOIN checkout_discounts d ON d.checkout_id=o.checkout_id JOIN coupons c ON c.id=d.coupon_id
-      WHERE o.store_id=$1 AND ${within("o.created_at")} GROUP BY c.id ORDER BY 3 DESC, 1 LIMIT 20`,
-      p,
-    ),
-    many(
-      q,
-      `SELECT x.provider AS method, count(*)::int AS payments, sum(x.amount)::bigint AS amount FROM payments x JOIN orders o ON o.id=x.order_id WHERE x.store_id=$1 AND ${within("o.created_at")} AND x.status='succeeded' AND x.amount > 0 GROUP BY 1 ORDER BY 3 DESC, 1`,
-      p,
-    ),
-    one(
-      q,
-      `SELECT count(*)::int AS started, count(*) FILTER (WHERE status<>'pending')::int AS "reachedPayment", count(*) FILTER (WHERE status='completed')::int AS completed FROM checkouts WHERE store_id=$1 AND ${within("created_at")}`,
-      p,
-    ),
-    many(
-      q,
-      `SELECT v.id AS "variantId", p.title, v.title AS "variantTitle", v.sku, v.on_hand - v.reserved AS available FROM variants v JOIN products p ON p.id=v.product_id
-      WHERE v.store_id=$1 AND v.active AND p.status='active' AND p.kind='physical' AND v.on_hand - v.reserved <= $2 ORDER BY 5, 4 LIMIT 50`,
-      [storeId, lowStockThreshold],
-    ),
-    one(q, `SELECT count(*)::int AS n FROM customers WHERE store_id=$1 AND ${within("created_at")}`, p),
-    // A buyer is counted by email, so guests are included. Returning means: bought before this range.
-    one(
-      q,
-      `SELECT count(*)::int AS buyers, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM orders e WHERE e.store_id=$1 AND e.email=b.email AND e.created_at < ($2::date::timestamp AT TIME ZONE $4)))::int AS returning
-      FROM (SELECT DISTINCT email FROM orders WHERE store_id=$1 AND ${within("created_at")}) b`,
-      p,
-    ),
-    one(
-      q,
-      `SELECT count(*)::int AS shipped, count(*) FILTER (WHERE s.status='delivered')::int AS delivered, count(*) FILTER (WHERE s.status='returned')::int AS returned,
-      round(avg(extract(epoch FROM s.created_at - o.created_at))/3600,1)::float8 AS "hoursToShip", round(avg(extract(epoch FROM s.updated_at - s.created_at)) FILTER (WHERE s.status='delivered')/3600,1)::float8 AS "hoursToDeliver"
-      FROM shipments s JOIN orders o ON o.id=s.order_id WHERE s.store_id=$1 AND ${within("s.created_at")}`,
-      p,
-    ),
-    one(
-      q,
-      `SELECT count(*)::int AS requested, count(*) FILTER (WHERE status='refunded')::int AS refunded, COALESCE(sum(refund_amount) FILTER (WHERE status='refunded'),0)::bigint AS amount FROM returns WHERE store_id=$1 AND ${within("created_at")}`,
-      p,
-    ),
-  ]);
+  // One after the other, on purpose: together they would take every connection of the server away from the customers.
+  const sales = await one(
+    q,
+    `SELECT count(*)::int AS orders, COALESCE(sum(total),0)::bigint AS gross, COALESCE(sum(discount),0)::bigint AS discounts, COALESCE(sum(tax),0)::bigint AS tax,
+    COALESCE(sum(shipping),0)::bigint AS shipping, count(*) FILTER (WHERE status='cancelled')::int AS cancelled FROM orders WHERE store_id=$1 AND ${within("created_at")}`,
+    p,
+  );
+  const refundRow = await one(
+    q,
+    `SELECT COALESCE(sum(amount) FILTER (WHERE status='succeeded'),0)::bigint AS amount, count(*) FILTER (WHERE status='succeeded')::int AS count,
+    count(*) FILTER (WHERE status='pending')::int AS pending, count(*) FILTER (WHERE status='failed')::int AS failed FROM (${refunds}) x`,
+    p,
+  );
+  const series = await many(
+    q,
+    `SELECT to_char(d,'YYYY-MM-DD') AS date, COALESCE(o.orders,0)::int AS orders, COALESCE(o.gross,0)::bigint AS gross, COALESCE(r.amount,0)::bigint AS refunded
+    FROM generate_series($2::date::timestamp, $3::date::timestamp, interval '1 day') d
+    LEFT JOIN (SELECT (created_at AT TIME ZONE $4)::date AS day, count(*) AS orders, sum(total) AS gross FROM orders WHERE store_id=$1 AND ${within("created_at")} GROUP BY 1) o ON o.day=d::date
+    LEFT JOIN (SELECT (created_at AT TIME ZONE $4)::date AS day, sum(amount) AS amount FROM (${refunds}) x WHERE status='succeeded' GROUP BY 1) r ON r.day=d::date ORDER BY d`,
+    p,
+  );
+  const statuses = await many(
+    q,
+    `SELECT status, payment_status AS "paymentStatus", fulfillment_status AS "fulfillmentStatus", count(*)::int AS count FROM orders WHERE store_id=$1 AND ${within("created_at")} GROUP BY 1,2,3 ORDER BY 4 DESC, 1, 2, 3`,
+    p,
+  );
+  const products = await many(
+    q,
+    `SELECT i.product_id AS "productId", max(COALESCE(pr.title, i.title)) AS title, sum(i.quantity)::int AS units, sum(i.quantity*i.unit_price - i.discount)::bigint AS revenue
+    FROM order_items i JOIN orders o ON o.store_id=i.store_id AND o.id=i.order_id LEFT JOIN products pr ON pr.id=i.product_id
+    WHERE i.store_id=$1 AND o.status<>'cancelled' AND ${within("o.created_at")} GROUP BY 1 ORDER BY units DESC, revenue DESC, 1 LIMIT 10`,
+    p,
+  );
+  const categories = await many(
+    q,
+    `SELECT COALESCE(pr.category,'No category') AS name, sum(i.quantity)::int AS units, sum(i.quantity*i.unit_price - i.discount)::bigint AS revenue FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN products pr ON pr.id=i.product_id
+    WHERE i.store_id=$1 AND o.status<>'cancelled' AND ${within("o.created_at")} GROUP BY 1 ORDER BY revenue DESC, 1 LIMIT 10`,
+    p,
+  );
+  const coupons = await many(
+    q,
+    `SELECT COALESCE(c.code, c.title) AS label, c.automatic, count(*)::int AS orders, sum(d.amount)::bigint AS discount FROM orders o JOIN checkout_discounts d ON d.checkout_id=o.checkout_id JOIN coupons c ON c.id=d.coupon_id
+    WHERE o.store_id=$1 AND ${within("o.created_at")} GROUP BY c.id ORDER BY 3 DESC, 1 LIMIT 20`,
+    p,
+  );
+  const methods = await many(
+    q,
+    `SELECT x.provider AS method, count(*)::int AS payments, sum(x.amount)::bigint AS amount FROM payments x JOIN orders o ON o.id=x.order_id WHERE x.store_id=$1 AND ${within("o.created_at")} AND x.status='succeeded' AND x.amount > 0 GROUP BY 1 ORDER BY 3 DESC, 1`,
+    p,
+  );
+  const funnel = await one(
+    q,
+    `SELECT count(*)::int AS started, count(*) FILTER (WHERE status<>'pending')::int AS "reachedPayment", count(*) FILTER (WHERE status='completed')::int AS completed FROM checkouts WHERE store_id=$1 AND ${within("created_at")}`,
+    p,
+  );
+  const lowStock = await many(
+    q,
+    `SELECT v.id AS "variantId", p.title, v.title AS "variantTitle", v.sku, v.on_hand - v.reserved AS available FROM variants v JOIN products p ON p.id=v.product_id
+    WHERE v.store_id=$1 AND v.active AND p.status='active' AND p.kind='physical' AND v.on_hand - v.reserved <= $2 ORDER BY 5, 4 LIMIT 50`,
+    [storeId, lowStockThreshold],
+  );
+  const customers = await one(q, `SELECT count(*)::int AS n FROM customers WHERE store_id=$1 AND ${within("created_at")}`, p);
+  // A buyer is counted by email, so guests are included. Returning means: bought before this range.
+  const buyers = await one(
+    q,
+    `SELECT count(*)::int AS buyers, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM orders e WHERE e.store_id=$1 AND e.email=b.email AND e.created_at < ($2::date::timestamp AT TIME ZONE $4)))::int AS returning
+    FROM (SELECT DISTINCT email FROM orders WHERE store_id=$1 AND ${within("created_at")}) b`,
+    p,
+  );
+  const shipments = await one(
+    q,
+    `SELECT count(*)::int AS shipped, count(*) FILTER (WHERE s.status='delivered')::int AS delivered, count(*) FILTER (WHERE s.status='returned')::int AS returned,
+    round(avg(extract(epoch FROM s.created_at - o.created_at))/3600,1)::float8 AS "hoursToShip", round(avg(extract(epoch FROM s.updated_at - s.created_at)) FILTER (WHERE s.status='delivered')/3600,1)::float8 AS "hoursToDeliver"
+    FROM shipments s JOIN orders o ON o.id=s.order_id WHERE s.store_id=$1 AND ${within("s.created_at")}`,
+    p,
+  );
+  const returns = await one(
+    q,
+    `SELECT count(*)::int AS requested, count(*) FILTER (WHERE status='refunded')::int AS refunded, COALESCE(sum(refund_amount) FILTER (WHERE status='refunded'),0)::bigint AS amount FROM returns WHERE store_id=$1 AND ${within("created_at")}`,
+    p,
+  );
   const rate = (part: number, whole: number) => (whole ? Math.round((part / whole) * 1000) / 10 : null);
   return {
     range: { from, to, timezone: tz },

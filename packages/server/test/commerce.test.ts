@@ -137,6 +137,14 @@ describe("cart", () => {
     await env.worker.runOnce();
     expect((await pool.query("SELECT status FROM carts WHERE id=$1", [old])).rows[0].status).toBe("expired");
   });
+  it("cleans up a long backlog in portions", async () => {
+    await pool.query("INSERT INTO rate_limits SELECT 'old-'||n, 1, now() - interval '1 day' FROM generate_series(1,4500) n");
+    await pool.query("INSERT INTO rate_limits VALUES ('still-needed', 1, now() + interval '1 day')");
+    await env.worker.runOnce();
+    expect((await pool.query("SELECT key FROM rate_limits WHERE key LIKE 'old-%' OR key='still-needed'")).rows).toEqual([
+      { key: "still-needed" },
+    ]);
+  });
   it("starts a new cart after an order without touching a newer one", async () => {
     const p = await env.product(5);
     const storage = memoryStorage();

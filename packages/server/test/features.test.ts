@@ -104,6 +104,37 @@ describe("catalogue", () => {
       expect((await env.shop().products.list({ search })).items.map((x) => x.id)).toEqual([p.id]);
     expect((await env.shop().products.list({ featured: true })).items.map((x) => x.id)).toEqual([p.id]);
   });
+  it("is found by its newest texts and numbers, whoever changed them", async () => {
+    const find = async (search: string) => (await env.shop().products.list({ search })).items.map((x) => x.slug);
+    const p = await env.admin.products.create({
+      title: "Zephyr lamp",
+      slug: "zephyr",
+      status: "active",
+      category: "Lighting",
+      tags: ["brass"],
+      description: "Hangs over a table",
+      variants: [{ sku: "ZPH-1", title: "Default", price: 3000, stock: 2 }],
+    });
+    // Parts of words, any case, any order, and across title, category, tags, description and SKU.
+    for (const words of ["zephyr", "ephy", "LAMP zeph", "lighting brass", "table zph-1", "z"])
+      expect([words, await find(words)]).toEqual([words, ["zephyr"]]);
+    for (const words of ["zephyr sofa", "%", "z_phyr", "zephyrlamp"]) expect([words, await find(words)]).toEqual([words, []]);
+    await env.admin.products.update(p.id, { title: "Monsoon lamp", tags: ["copper"] });
+    await env.admin.products.updateVariant(p.variants[0]!.id, { sku: "MNS-1", barcode: "4006381333931" });
+    await env.admin.products.addVariant(p.id, { sku: "MNS-BIG", title: "Big", price: 5000 });
+    for (const words of ["monsoon", "copper", "mns-1", "4006381333931", "mns-big"])
+      expect([words, await find(words)]).toEqual([words, ["zephyr"]]);
+    for (const words of ["zephyr", "brass", "zph-1"]) expect([words, await find(words)]).toEqual([words, []]);
+    // Also when somebody works on the database directly, for example to import products.
+    await pool.query("UPDATE products SET description='Ships from Multan' WHERE id=$1", [p.id]);
+    await pool.query("UPDATE variants SET sku='OTHER-BIG' WHERE sku='MNS-BIG'");
+    expect([await find("multan"), await find("other-big"), await find("mns-big")]).toEqual([["zephyr"], ["zephyr"], []]);
+    // Selling must not touch the product row, or every order would wait for it.
+    const version = async () => (await rows("SELECT xmin::text FROM products WHERE id=$1", [p.id]))[0].xmin;
+    const before = await version();
+    await env.buy(env.shop(), p.variants[0]!.id);
+    expect(await version()).toBe(before);
+  });
   it("deletes only what nobody bought", async () => {
     const [unused, sold] = [await env.product(3), await env.product(3)];
     await env.shop().cart.add(unused.id);

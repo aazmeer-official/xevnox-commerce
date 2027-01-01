@@ -299,8 +299,8 @@ export function storefrontRoutes({ app, pool, payments, plugins, shipping, mock,
       })
       .strict()
       .parse(req.body);
-    // Coupon codes are guessable, so failed guesses are limited per visitor.
-    const guess = b.couponCode ? await limitAttempts(pool, "coupon", [s, clientKey(req.ip)], 30, 600) : null;
+    // Coupon codes are guessable, so failed guesses are limited per address. A whole campus or mobile network can share one address.
+    const guess = b.couponCode ? await limitAttempts(pool, "coupon", [s, clientKey(req.ip)], 100, 600) : null;
     const run = async () => cart.quoteCart(pool, services, s, param(req, "id"), await cartAccess(req, s), b);
     const quote = b.giftCards?.length ? await guessing(req, s, run) : await run();
     await guess?.undo();

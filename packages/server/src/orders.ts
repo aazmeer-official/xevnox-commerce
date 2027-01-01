@@ -33,23 +33,22 @@ export interface OrderFilter {
   offset: number;
 }
 export async function listOrders(q: Q, storeId: string, f: OrderFilter) {
+  const params: unknown[] = [storeId];
+  let where = "o.store_id=$1";
+  if (f.customerId) where += ` AND o.customer_id=$${params.push(f.customerId)}`;
+  if (f.status) where += ` AND o.status=$${params.push(f.status)}`;
+  if (f.fulfillment) where += ` AND o.fulfillment_status=$${params.push(f.fulfillment)}`;
   const search = f.search?.trim();
-  const rows = await many(
-    q,
-    `${SELECT} WHERE o.store_id=$1 AND ($2::text IS NULL OR o.customer_id=$2) AND ($3::text IS NULL OR o.status=$3) AND ($4::text IS NULL OR o.fulfillment_status=$4)
-    AND ($5::text IS NULL OR o.number::text=ltrim($5,'#') OR o.email ILIKE $6 OR o.shipping_address->>'name' ILIKE $6 OR s.tracking_number=$5) ORDER BY o.number DESC LIMIT $7 OFFSET $8`,
-    [
-      storeId,
-      f.customerId ?? null,
-      f.status ?? null,
-      f.fulfillment ?? null,
-      search || null,
-      `%${(search ?? "").replace(/[\\%_]/g, "\\$&")}%`,
-      f.limit,
-      f.offset,
-    ],
-  );
-  return rows.map(shape);
+  if (search) {
+    const number = Number(search.match(/^#?(\d{1,15})$/)?.[1] ?? -1);
+    // Each way of searching uses an index of its own. One condition with OR across two tables would read every order.
+    where += ` AND o.id IN (SELECT id FROM orders WHERE store_id=$1 AND number=$${params.push(number)}
+      UNION ALL SELECT order_id FROM shipments WHERE store_id=$1 AND tracking_number=$${params.push(search)}
+      UNION ALL SELECT id FROM orders WHERE store_id=$1 AND (email || ' ' || COALESCE(shipping_address->>'name', '')) ILIKE $${params.push(`%${search.replace(/[\\%_]/g, "\\$&")}%`)})`;
+  }
+  // First the ids of this page, then the details of those orders only.
+  const page = `SELECT o.id FROM orders o WHERE ${where} ORDER BY o.number DESC LIMIT $${params.push(f.limit)} OFFSET $${params.push(f.offset)}`;
+  return (await many(q, `${SELECT} WHERE o.id IN (${page}) ORDER BY o.number DESC`, params)).map(shape);
 }
 export async function getOrder(q: Q, storeId: string, id: string, customerId: string | null) {
   const row = await one(q, `${SELECT} WHERE o.store_id=$1 AND o.id=$2 AND ($3::text IS NULL OR o.customer_id=$3)`, [

@@ -231,9 +231,9 @@ export async function deleteAddress(pool: Pool, storeId: string, customerId: str
 export async function listCustomers(q: Q, storeId: string, f: { search?: string; limit: number; offset: number }) {
   return many(
     q,
-    `SELECT c.id, c.email, c.name, c.email_verified_at IS NOT NULL AS "emailVerified", c.disabled_at IS NOT NULL AS disabled, c.tax_exempt AS "taxExempt", c.created_at AS "createdAt", count(o.id)::int AS orders
-    FROM customers c LEFT JOIN orders o ON o.store_id=c.store_id AND o.customer_id=c.id
-    WHERE c.store_id=$1 AND ($2::text IS NULL OR c.email ILIKE $2 OR c.name ILIKE $2) GROUP BY c.store_id, c.id ORDER BY c.created_at DESC, c.id LIMIT $3 OFFSET $4`,
+    `SELECT c.id, c.email, c.name, c.email_verified_at IS NOT NULL AS "emailVerified", c.disabled_at IS NOT NULL AS disabled, c.tax_exempt AS "taxExempt", c.created_at AS "createdAt",
+      (SELECT count(*)::int FROM orders o WHERE o.store_id=c.store_id AND o.customer_id=c.id) AS orders
+    FROM (SELECT * FROM customers WHERE store_id=$1 AND ($2::text IS NULL OR email ILIKE $2 OR name ILIKE $2) ORDER BY created_at DESC, id LIMIT $3 OFFSET $4) c ORDER BY c.created_at DESC, c.id`,
     [storeId, f.search ? `%${f.search.replace(/[\\%_]/g, "\\$&")}%` : null, f.limit, f.offset],
   );
 }

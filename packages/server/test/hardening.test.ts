@@ -378,10 +378,10 @@ describe("abuse limits", () => {
     const c = env.shop();
     await c.cart.add((await env.product(5)).id);
     let last = "";
-    for (let i = 0; i < 31; i++) last = await code(c.cart.quote({ couponCode: `GUESS${i}` }));
+    for (let i = 0; i < 101; i++) last = await code(c.cart.quote({ couponCode: `GUESS${i}` }));
     expect(last).toBe("RATE_LIMITED");
     await pool.query("DELETE FROM rate_limits");
-    for (let i = 0; i < 35; i++) expect(await code(c.cart.quote({ couponCode: "real" }))).toBe("OK");
+    for (let i = 0; i < 105; i++) expect(await code(c.cart.quote({ couponCode: "real" }))).toBe("OK");
   });
 });
 

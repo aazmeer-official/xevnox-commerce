@@ -122,12 +122,10 @@ export async function listProducts(q: Q, storeId: string, f: z.infer<typeof list
   if (collection) where += ` AND EXISTS (SELECT 1 ${inCollection})`;
   const ranked = found ? params.push(found) : 0;
   if (ranked) where += ` AND p.id = ANY($${ranked})`;
-  // Every word must appear somewhere in the title, description, tags, category or a SKU.
+  // Every word must appear somewhere in the title, description, tags, category, a SKU or a barcode. The database keeps them together in search_text.
   else
-    for (const word of (f.search ?? "").split(/\s+/).filter(Boolean).slice(0, 8)) {
-      const n = params.push(`%${word.replace(/[\\%_]/g, "\\$&")}%`);
-      where += ` AND (p.title ILIKE $${n} OR p.description ILIKE $${n} OR p.category ILIKE $${n} OR array_to_string(p.tags,' ') ILIKE $${n} OR EXISTS (SELECT 1 FROM variants v WHERE v.product_id=p.id AND (v.sku ILIKE $${n} OR v.barcode ILIKE $${n})))`;
-    }
+    for (const word of (f.search ?? "").split(/\s+/).filter(Boolean).slice(0, 8))
+      where += ` AND p.search_text LIKE lower($${params.push(`%${word.replace(/[\\%_]/g, "\\$&")}%`)})`;
   const variantFilters: string[] = [];
   if (f.minPrice !== undefined) variantFilters.push(`v.price >= $${params.push(f.minPrice)}`);
   if (f.maxPrice !== undefined) variantFilters.push(`v.price <= $${params.push(f.maxPrice)}`);
@@ -135,7 +133,6 @@ export async function listProducts(q: Q, storeId: string, f: z.infer<typeof list
   // All conditions must hold for the same variant: "in stock under 50" means one variant that is both.
   if (variantFilters.length)
     where += ` AND EXISTS (SELECT 1 FROM variants v WHERE v.product_id=p.id AND v.active AND ${variantFilters.join(" AND ")})`;
-  const total = (await one(q, `SELECT count(*)::int AS n FROM products p${where}`, params)).n as number;
   const min = "(SELECT min(price) FROM variants v WHERE v.product_id=p.id AND v.active)";
   const sort = f.sort ?? (ranked ? "found" : collection ? "manual" : "newest");
   const order = {
@@ -147,12 +144,18 @@ export async function listProducts(q: Q, storeId: string, f: z.infer<typeof list
     rating: "(SELECT avg(rating) FROM reviews r WHERE r.product_id=p.id AND r.status='approved') DESC NULLS LAST",
     manual: collection ? `(SELECT min(cp.position) ${inCollection})` : "p.created_at DESC",
   }[sort];
-  const items = await many(
+  // First only the ids of this page, then everything about those few products. Sorting thousands of complete products would be slow.
+  const page = await one<{ total: number; ids: string[] }>(
     q,
-    `${select(admin)}${where} ORDER BY ${order}, p.id LIMIT $${params.push(f.limit)} OFFSET $${params.push(f.offset)}`,
+    `SELECT (SELECT count(*)::int FROM products p${where}) AS total, ARRAY(SELECT p.id FROM products p${where} ORDER BY ${order}, p.id LIMIT $${params.push(f.limit)} OFFSET $${params.push(f.offset)}) AS ids`,
     params,
   );
-  return { items, total, limit: f.limit, offset: f.offset };
+  return { items: await productsById(q, storeId, page!.ids, admin), total: page!.total, limit: f.limit, offset: f.offset };
+}
+/** In the order of the ids. */
+async function productsById(q: Q, storeId: string, ids: string[], admin = false) {
+  if (!ids.length) return [];
+  return many(q, `${select(admin)} WHERE p.store_id=$1 AND p.id = ANY($2) ORDER BY array_position($2::text[], p.id)`, [storeId, ids]);
 }
 
 export async function getProduct(q: Q, storeId: string, id: string, admin = false) {
@@ -162,19 +165,20 @@ export async function getProduct(q: Q, storeId: string, id: string, admin = fals
 }
 /** Other products that share the most with this one: collections first, then the category, then tags. */
 export async function relatedProducts(q: Q, storeId: string, id: string, limit: number) {
-  const { id: self } = await getProduct(q, storeId, id);
-  const ids = await many(
+  const me = await getProduct(q, storeId, id);
+  // Points are worked out only for products that have something in common at all.
+  const found = await many(
     q,
-    `SELECT id FROM (SELECT p.id, p.created_at, 3 * (SELECT count(*) FROM collection_products a JOIN collection_products b ON b.collection_id=a.collection_id AND b.product_id=me.id WHERE a.product_id=p.id)
-      + CASE WHEN p.category=me.category THEN 2 ELSE 0 END + cardinality(ARRAY(SELECT unnest(p.tags) INTERSECT SELECT unnest(me.tags))) AS score
-    FROM products p JOIN products me ON me.id=$2 WHERE p.store_id=$1 AND p.status='active' AND p.id<>me.id) x WHERE score > 0 ORDER BY score DESC, created_at DESC, id LIMIT $3`,
-    [storeId, self, limit],
+    `WITH together AS (SELECT b.product_id AS id, count(*) AS n FROM collection_products a JOIN collection_products b ON b.collection_id=a.collection_id WHERE a.product_id=$2 GROUP BY 1)
+    SELECT p.id FROM products p LEFT JOIN together t ON t.id=p.id WHERE p.store_id=$1 AND p.status='active' AND p.id<>$2 AND (p.category=$3 OR p.tags && $4::text[] OR p.id IN (SELECT id FROM together))
+    ORDER BY 3 * COALESCE(t.n,0) + CASE WHEN p.category=$3 THEN 2 ELSE 0 END + cardinality(ARRAY(SELECT unnest(p.tags) INTERSECT SELECT unnest($4::text[]))) DESC, p.created_at DESC, p.id LIMIT $5`,
+    [storeId, me.id, me.category, me.tags, limit],
   );
-  if (!ids.length) return [];
-  return many(q, `${select(false)} WHERE p.store_id=$1 AND p.id = ANY($2) ORDER BY array_position($2::text[], p.id)`, [
+  return productsById(
+    q,
     storeId,
-    ids.map((r) => r.id),
-  ]);
+    found.map((r) => r.id),
+  );
 }
 export const categories = (q: Q, storeId: string) =>
   many(

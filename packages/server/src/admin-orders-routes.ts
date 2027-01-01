@@ -3,6 +3,7 @@ import { type Authorize, idempotencyKey } from "./admin-routes.js";
 import { analytics, analyticsQuery } from "./analytics.js";
 import { abandonedCarts } from "./cart.js";
 import * as customers from "./customers.js";
+import { snapshot } from "./db.js";
 import * as giftCards from "./gift-cards.js";
 import { invoiceHtml } from "./invoice.js";
 import * as orders from "./orders.js";
@@ -354,7 +355,8 @@ export function adminOrderRoutes({ app, pool, payments, reconciliation }: RouteC
   // ---- Analytics and reports ----
   app.get("/v1/admin/analytics", async (req) => {
     const { s } = await authorize(req, "analytics:read");
-    return analytics(pool, s, analyticsQuery.parse(req.query));
+    const q = analyticsQuery.parse(req.query);
+    return snapshot(pool, (c) => analytics(c, s, q));
   });
   app.get("/v1/admin/reports", async (req) => {
     const { permissions } = await authorize(req, "analytics:read");

@@ -980,13 +980,24 @@ export async function listPayments(
   storeId: string,
   f: { status?: string; provider?: string; search?: string; limit: number; offset: number },
 ) {
+  const params: unknown[] = [storeId];
+  let where = "p.store_id=$1";
+  if (f.status) where += ` AND p.status=$${params.push(f.status)}`;
+  if (f.provider) where += ` AND p.provider=$${params.push(f.provider)}`;
+  const search = f.search?.trim();
+  if (search) {
+    const [text, number] = [params.push(search), params.push(Number(search.match(/^#?(\d{1,15})$/)?.[1] ?? -1))];
+    where += ` AND p.id IN (SELECT id FROM payments WHERE store_id=$1 AND (id=$${text} OR provider_ref=$${text})
+      UNION ALL SELECT x.id FROM checkouts k JOIN payments x ON x.checkout_id=k.id WHERE k.store_id=$1 AND k.email=lower($${text})
+      UNION ALL SELECT x.id FROM orders o JOIN payments x ON x.order_id=o.id WHERE o.store_id=$1 AND o.number=$${number})`;
+  }
   return many(
     q,
     `SELECT p.id, p.provider, p.provider_ref AS "providerRef", p.amount, p.currency, p.status, p.failure, p.dispute_status AS "disputeStatus", g.code_hint AS "giftCardHint", k.email, o.id AS "orderId", o.number AS "orderNumber", p.created_at AS "createdAt",
       (SELECT COALESCE(sum(r.amount) FILTER (WHERE r.status='succeeded'),0)::bigint FROM refunds r WHERE r.payment_id=p.id) AS refunded
-    FROM payments p JOIN checkouts k ON k.id=p.checkout_id LEFT JOIN orders o ON o.id=p.order_id LEFT JOIN gift_cards g ON g.id=p.gift_card_id
-    WHERE p.store_id=$1 AND ($2::text IS NULL OR p.status=$2) AND ($3::text IS NULL OR p.provider=$3) AND ($4::text IS NULL OR p.provider_ref=$4 OR p.id=$4 OR k.email ILIKE $4 OR o.number::text=ltrim($4,'#')) ORDER BY p.created_at DESC, p.id LIMIT $5 OFFSET $6`,
-    [storeId, f.status ?? null, f.provider ?? null, f.search?.trim() || null, f.limit, f.offset],
+    FROM (SELECT * FROM payments p WHERE ${where} ORDER BY p.created_at DESC, p.id LIMIT $${params.push(f.limit)} OFFSET $${params.push(f.offset)}) p
+    JOIN checkouts k ON k.id=p.checkout_id LEFT JOIN orders o ON o.id=p.order_id LEFT JOIN gift_cards g ON g.id=p.gift_card_id ORDER BY p.created_at DESC, p.id`,
+    params,
   );
 }
 export async function getPayment(q: Q, storeId: string, id: string) {

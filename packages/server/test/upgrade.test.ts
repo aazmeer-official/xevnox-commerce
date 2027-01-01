@@ -42,11 +42,11 @@ afterAll(async () => {
 });
 
 describe("upgrading a database with real data", () => {
-  it("applies both migrations once and keeps every amount, unit and account", async () => {
-    expect(await pendingMigrations(pool)).toEqual(["004_payment_ledger.sql", "005_commerce.sql"]);
+  it("applies all migrations once and keeps every amount, unit and account", async () => {
+    expect(await pendingMigrations(pool)).toEqual(["004_payment_ledger.sql", "005_commerce.sql", "006_speed.sql"]);
     // Two servers that start at the same moment do not get in each other's way.
     const applied = await Promise.all([migrate(pool), migrate(pool)]);
-    expect(applied.flat().sort()).toEqual(["004_payment_ledger.sql", "005_commerce.sql"]);
+    expect(applied.flat().sort()).toEqual(["004_payment_ledger.sql", "005_commerce.sql", "006_speed.sql"]);
     expect(await migrate(pool)).toEqual([]);
     expect(await snapshot("p.order_id=o.id")).toEqual(before);
     expect(before.orders.length).toBeGreaterThanOrEqual(8);
@@ -116,7 +116,7 @@ describe("a migration that cannot be applied", () => {
       ids.orders.member,
     ]);
     await expect(migrate(pool)).rejects.toThrow("An order has a payment from another checkout");
-    expect(await pendingMigrations(pool)).toEqual(["004_payment_ledger.sql", "005_commerce.sql"]);
+    expect(await pendingMigrations(pool)).toEqual(["004_payment_ledger.sql", "005_commerce.sql", "006_speed.sql"]);
     expect(await rows("SELECT 1 FROM information_schema.columns WHERE table_name='payments' AND column_name='order_id'")).toEqual([]);
     expect(await rows("SELECT 1 FROM information_schema.columns WHERE table_name='orders' AND column_name='payment_id'")).toHaveLength(1);
   });

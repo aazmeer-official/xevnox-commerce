@@ -61,6 +61,13 @@ export async function tx<T>(pool: Pool, fn: (c: pg.PoolClient) => Promise<T>): P
     await new Promise((r) => setTimeout(r, 10 * attempt + Math.random() * 20));
   }
 }
+/** For figures that have to agree with each other: every query sees the same moment of the data, on one connection. */
+export async function snapshot<T>(pool: Pool, fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
+  return tx(pool, async (c) => {
+    await c.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
+    return fn(c);
+  });
+}
 export async function one<T = any>(q: Q, sql: string, params: unknown[] = []): Promise<T | undefined> {
   return (await q.query(sql, params)).rows[0] as T | undefined;
 }

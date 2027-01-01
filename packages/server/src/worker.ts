@@ -85,19 +85,28 @@ export function createWorker(o: {
   };
 }
 
+const PORTION = 2000;
 export async function cleanup(pool: Pool): Promise<void> {
   await pool.query("UPDATE carts SET status='expired' WHERE status='active' AND expires_at <= now()");
+  /** In portions. One statement for a long backlog would run into the time limit every hour and never delete anything. */
+  const remove = async (table: string, where: string) => {
+    for (let round = 0, n = PORTION; n === PORTION && round < 200; round++)
+      n = (await pool.query(`DELETE FROM ${table} WHERE ctid = ANY(ARRAY(SELECT t.ctid FROM ${table} t WHERE ${where} LIMIT ${PORTION}))`))
+        .rowCount!;
+  };
   // Carts that never led to a checkout are deleted a month after they expire.
-  await pool.query(
-    "DELETE FROM carts c WHERE status IN ('expired','merged') AND expires_at < now() - interval '30 days' AND NOT EXISTS (SELECT 1 FROM checkouts k WHERE k.cart_id=c.id)",
+  await remove(
+    "carts",
+    "status IN ('expired','merged') AND expires_at < now() - interval '30 days' AND NOT EXISTS (SELECT 1 FROM checkouts k WHERE k.cart_id=t.id)",
   );
-  for (const table of ["sessions", "admin_sessions", "order_links"]) await pool.query(`DELETE FROM ${table} WHERE expires_at <= now()`);
-  await pool.query("DELETE FROM auth_tokens WHERE expires_at < now() - interval '7 days'");
-  await pool.query("DELETE FROM rate_limits WHERE reset_at <= now()");
-  await pool.query(
-    "DELETE FROM events e WHERE handled_at < now() - interval '30 days' AND NOT EXISTS (SELECT 1 FROM webhook_deliveries d WHERE d.event_id=e.id AND d.status='pending')",
+  for (const table of ["sessions", "admin_sessions", "order_links"]) await remove(table, "expires_at <= now()");
+  await remove("auth_tokens", "expires_at < now() - interval '7 days'");
+  await remove("rate_limits", "reset_at <= now()");
+  await remove(
+    "events",
+    "handled_at < now() - interval '30 days' AND NOT EXISTS (SELECT 1 FROM webhook_deliveries d WHERE d.event_id=t.id AND d.status='pending')",
   );
   // Sent emails only keep the recipient and the template name. Half a year is enough to answer "did I get an email?".
-  await pool.query("DELETE FROM emails WHERE status<>'queued' AND next_attempt_at < now() - interval '180 days'");
+  await remove("emails", "status<>'queued' AND next_attempt_at < now() - interval '180 days'");
   // payment_events is never cleaned up: it is what makes an old, repeated message harmless.
 }
