@@ -16,6 +16,7 @@ const PARTS = {
   easypaisa: "@xevnox/commerce-easypaisa",
   smtp: "@xevnox/commerce-smtp",
 };
+const read = async (path) => (await readFile(path, "utf8")).replaceAll("\r\n", "\n");
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
 const home = `${root}packages/xevnox`;
 const out = `${home}/dist`;
@@ -60,7 +61,7 @@ for (const key of ["exports", "dependencies"])
 
 for (const file of await walk(out)) {
   if (!/\.(js|ts|txt|md)$/.test(file)) continue;
-  const text = await readFile(file, "utf8");
+  const text = await read(file);
   const made = inWords(
     text
       .replace(/\n\/\/# sourceMappingURL=.*\s*$/, "\n")
@@ -83,7 +84,7 @@ await cp(`${starter}/templates`, `${out}/create/templates`, { recursive: true })
 await writeFile(`${out}/create/package.json`, `${JSON.stringify({ type: "module", version: own.version })}\n`);
 for (const file of await walk(`${out}/create`)) {
   if (!/\.(js|mjs|tsx?|json|md)$/.test(file) || file === join(out, "create", "package.json")) continue;
-  const text = await readFile(file, "utf8");
+  const text = await read(file);
   let made;
   if (file.endsWith("_package.json")) {
     const pkg = JSON.parse(text);
