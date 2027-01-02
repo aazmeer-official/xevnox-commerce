@@ -20,16 +20,16 @@ try {
   await cp(shop, copy, { recursive: true, verbatimSymlinks: true, filter: (src) => !/[\\/](\.next|\.env\.local)([\\/]|$)/.test(src) });
   const before = build();
   if (!before.works) throw new Error(`The shop does not build even without the forbidden import:\n${before.output.slice(-2000)}`);
-  for (const entry of ["server", "webhooks"]) {
+  for (const entry of ["@xevnox/commerce-next/server", "@xevnox/commerce-next/webhooks", "xevnox/next/server", "xevnox/next/webhooks"]) {
     await mkdir(`${copy}/app/leak`, { recursive: true });
     await writeFile(
       `${copy}/app/leak/page.tsx`,
-      `"use client";\nimport * as leak from "@xevnox/commerce-next/${entry}";\nexport default function Page() { return <p>{Object.keys(leak).length}</p>; }\n`,
+      `"use client";\nimport * as leak from "${entry}";\nexport default function Page() { return <p>{Object.keys(leak).length}</p>; }\n`,
     );
     const { works, output } = build();
-    if (works) throw new Error(`A client component could import @xevnox/commerce-next/${entry}`);
+    if (works) throw new Error(`A client component could import ${entry}`);
     if (!output.includes("server-only")) throw new Error(`The build failed for another reason:\n${output.slice(-2000)}`);
-    console.log(`Importing commerce-next/${entry} from a client component stops the build`);
+    console.log(`Importing ${entry} from a client component stops the build`);
   }
 } finally {
   await rm(copy, { recursive: true, force: true });

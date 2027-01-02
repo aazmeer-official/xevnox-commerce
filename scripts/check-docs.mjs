@@ -139,6 +139,7 @@ same(
 );
 const cli = await src("cli.ts");
 const commands = [...between(cli, "const USAGE", "`;").matchAll(/^ {2}([a-z-]+)/gm)].map((m) => m[1]);
+commands.push(...[...(await read("packages/xevnox/bin/xevnox.js")).matchAll(/command === "(create)"/g)].map((m) => m[1]));
 same(
   "commands",
   new Set(commands),

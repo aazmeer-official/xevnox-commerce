@@ -152,13 +152,16 @@ if (pm !== "pnpm") await import("node:fs/promises").then((fs) => fs.rm(join(targ
 // ---- Packages from files, until they are on npm ----
 if (options.packages) {
   const directory = resolve(options.packages);
-  const files = existsSync(directory) ? (await readdir(directory)).filter((f) => /^xevnox-.+-\d+\.\d+\.\d+.*\.tgz$/.test(f)) : [];
-  if (!files.length) stop(`There are no packages like xevnox-commerce-${version}.tgz in ${directory}`);
+  const nameOf = (f) => /^(xevnox(?:-[a-z-]+)?)-\d+\.\d+\.\d+.*\.tgz$/.exec(f)?.[1].replace(/^xevnox-/, "@xevnox/");
+  // The package "xevnox" holds all the others. A project needs either that one or the others, never both.
+  const scoped = values.__PACKAGE__.startsWith("@");
+  const files = (existsSync(directory) ? await readdir(directory) : []).filter((f) => nameOf(f)?.startsWith("@") === scoped);
+  if (!files.length) stop(`There is no package like xevnox-${scoped ? "commerce-" : ""}${version}.tgz in ${directory}`);
   await mkdir(join(target, "packages"));
   const local = {};
   for (const f of files) {
     await cp(join(directory, f), join(target, "packages", f));
-    local[f.replace(/^xevnox-/, "@xevnox/").replace(/-\d+\.\d+\.\d+.*$/, "")] = f;
+    local[nameOf(f)] = f;
   }
   for (const part of ["", "server", "shop"]) {
     const path = join(target, part, "package.json");

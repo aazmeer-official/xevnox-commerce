@@ -1,7 +1,7 @@
 # A new shop in one command
 
 ```sh
-npx create-xevnox-app my-store
+npx xevnox create my-store
 ```
 
 It asks for a template, the currency and the country. Then `my-store` holds two things: `shop`, the website you build, and `server`, the finished commerce server you only configure.
@@ -27,14 +27,16 @@ All three have products with variants and pictures, categories, search, cart, di
 
 ## Not on npm yet
 
-Until the packages are published, make them yourself from a copy of the repository:
+Until it is published, make it yourself from a copy of the repository:
 
 ```sh
 pnpm install && pnpm build
 node scripts/pack.mjs /tmp/xevnox-packages
-node packages/create-xevnox-app/bin/create-xevnox-app.js ~/my-store --packages /tmp/xevnox-packages
+npx --package /tmp/xevnox-packages/xevnox-0.2.0.tgz xevnox create ~/my-store --packages /tmp/xevnox-packages
 ```
 
-The packages are copied into the project. `--help` lists all options, and with `--yes` nothing is asked.
+The project then needs the one package [`xevnox`](install.md). For the separate packages, whose names the other pages use, start `node packages/create-xevnox-app/bin/create-xevnox-app.js` instead of `npx … xevnox create`, with the same options.
+
+The package is copied into the project. `--help` lists all options, and with `--yes` nothing is asked.
 
 Every template is tested like this on every change: packed, installed in an empty folder with npm or pnpm, set up, built, started, and something bought in a real browser.

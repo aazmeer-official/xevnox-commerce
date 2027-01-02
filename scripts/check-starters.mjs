@@ -1,6 +1,7 @@
 // Makes a project from every template exactly as a developer would: packed packages, an empty folder, a real installation. Then it builds it,
 // starts it and buys something in a real browser. Nothing in a generated project is repaired by this script.
-// Usage: STARTER_DATABASE_URL=postgres://user:password@127.0.0.1:5432/ node scripts/check-starters.mjs [nextjs react typescript]
+// Usage: STARTER_DATABASE_URL=postgres://user:password@127.0.0.1:5432/ node scripts/check-starters.mjs [--one] [nextjs react typescript]
+// With --one the projects are made by "xevnox create" and need only the package "xevnox".
 // The databases starter_<template> are deleted and made again. Needs "pnpm build" first, and the ports 3000 and 4000.
 import { spawn, spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
@@ -14,7 +15,9 @@ import { root, shell } from "./files.mjs";
 const base = process.env.STARTER_DATABASE_URL ?? "postgres://xev:xev@127.0.0.1:5432/";
 // Different package managers, so that each of them is tried at least once.
 const PM = { nextjs: "npm", react: "pnpm", typescript: "npm" };
-const chosen = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(PM);
+const one = process.argv.includes("--one");
+const named = process.argv.slice(2).filter((a) => a !== "--one");
+const chosen = named.length ? named : Object.keys(PM);
 // On Windows the folder for temporary files can have a short name such as RUNNER~1, which no developer's project has.
 const dir = realpathSync.native(await mkdtemp(join(tmpdir(), "xevnox-starters-")));
 const run = (command, args, cwd, env = {}) => {
@@ -42,11 +45,13 @@ try {
     await server.connect();
     await server.query(`DROP DATABASE IF EXISTS ${database}`);
     await server.end();
-    const create = join(root, "packages/create-xevnox-app/bin/create-xevnox-app.js");
+    const create = one
+      ? [join(root, "packages/xevnox/bin/xevnox.js"), "create"]
+      : [join(root, "packages/create-xevnox-app/bin/create-xevnox-app.js")];
     run(
       "node",
       [
-        create,
+        ...create,
         name,
         "--template",
         template,
@@ -64,6 +69,11 @@ try {
       ],
       dir,
     );
+    for (const part of ["server", "shop"]) {
+      const needs = Object.keys(JSON.parse(await readFile(join(project, part, "package.json"), "utf8")).dependencies);
+      if (one !== needs.includes("xevnox") || one === needs.some((n) => n.startsWith("@xevnox/")))
+        throw new Error(`${part} needs the wrong packages: ${needs.join(", ")}`);
+    }
     // "setup" creates the database by itself, and a second time it changes nothing.
     const output = run(pm, ["run", "setup"], project);
     const password = /Password +(\S+)/.exec(output)?.[1];
@@ -175,7 +185,7 @@ try {
       await until("The end of the shop", async () => !(await answers("http://localhost:3000/")().catch(() => false)), 30);
     }
     console.log(
-      `ok  ${template} with ${pm}: created, installed, set up, built, started, bought, seen in the dashboard (${Math.round((Date.now() - started) / 1000)} s)`,
+      `ok  ${one ? "xevnox create, " : ""}${template} with ${pm}: created, installed, set up, built, started, bought, seen in the dashboard (${Math.round((Date.now() - started) / 1000)} s)`,
     );
   }
 } finally {

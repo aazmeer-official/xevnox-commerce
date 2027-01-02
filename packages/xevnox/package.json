@@ -1,0 +1,138 @@
+{
+  "name": "xevnox",
+  "version": "0.2.0",
+  "description": "An online shop on your own server: commerce API, dashboard, TypeScript SDK, React hooks, Next.js, payments. npx xevnox create my-store",
+  "keywords": [
+    "ecommerce",
+    "commerce",
+    "headless",
+    "shop",
+    "store",
+    "cart",
+    "checkout",
+    "cash-on-delivery",
+    "nextjs",
+    "react"
+  ],
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://github.com/aazmeer-official/xevnox-commerce#readme",
+  "bugs": "https://github.com/aazmeer-official/xevnox-commerce/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aazmeer-official/xevnox-commerce.git",
+    "directory": "packages/xevnox"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/commerce/dist/index.d.ts",
+      "default": "./dist/commerce/dist/index.js"
+    },
+    "./admin": {
+      "types": "./dist/commerce/dist/admin.d.ts",
+      "default": "./dist/commerce/dist/admin.js"
+    },
+    "./platform": {
+      "types": "./dist/commerce/dist/platform.d.ts",
+      "default": "./dist/commerce/dist/platform.js"
+    },
+    "./webhooks": {
+      "types": "./dist/commerce/dist/webhooks.d.ts",
+      "default": "./dist/commerce/dist/webhooks.js"
+    },
+    "./react": {
+      "types": "./dist/react/dist/index.d.ts",
+      "default": "./dist/react/dist/index.js"
+    },
+    "./next": {
+      "types": "./dist/next/dist/index.d.ts",
+      "default": "./dist/next/dist/index.js"
+    },
+    "./next/server": {
+      "types": "./dist/next/dist/server.d.ts",
+      "default": "./dist/next/dist/server.js"
+    },
+    "./next/webhooks": {
+      "types": "./dist/next/dist/webhooks.d.ts",
+      "default": "./dist/next/dist/webhooks.js"
+    },
+    "./server": {
+      "types": "./dist/server/dist/index.d.ts",
+      "default": "./dist/server/dist/index.js"
+    },
+    "./stripe": {
+      "types": "./dist/stripe/dist/index.d.ts",
+      "default": "./dist/stripe/dist/index.js"
+    },
+    "./jazzcash": {
+      "types": "./dist/jazzcash/dist/index.d.ts",
+      "default": "./dist/jazzcash/dist/index.js"
+    },
+    "./easypaisa": {
+      "types": "./dist/easypaisa/dist/index.d.ts",
+      "default": "./dist/easypaisa/dist/index.js"
+    },
+    "./smtp": {
+      "types": "./dist/smtp/dist/index.d.ts",
+      "default": "./dist/smtp/dist/index.js"
+    }
+  },
+  "bin": {
+    "xevnox": "bin/xevnox.js"
+  },
+  "files": [
+    "bin",
+    "dist"
+  ],
+  "sideEffects": [
+    "./bin/**",
+    "./dist/server/**",
+    "./dist/next/**",
+    "./dist/create/**"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/one-package.mjs"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/rate-limit": "^11.3.1",
+    "@types/pg": "^8.23.1",
+    "fastify": "^5.12.10",
+    "nodemailer": "^11.4.1",
+    "pg": "^8.23.1",
+    "server-only": "0.0.1",
+    "stripe": "^23.4.0",
+    "uqr": "0.1.3",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "next": ">=15",
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@xevnox/commerce": "workspace:*",
+    "@xevnox/commerce-react": "workspace:*",
+    "@xevnox/commerce-next": "workspace:*",
+    "@xevnox/commerce-server": "workspace:*",
+    "@xevnox/commerce-stripe": "workspace:*",
+    "@xevnox/commerce-jazzcash": "workspace:*",
+    "@xevnox/commerce-easypaisa": "workspace:*",
+    "@xevnox/commerce-smtp": "workspace:*",
+    "create-xevnox-app": "workspace:*"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

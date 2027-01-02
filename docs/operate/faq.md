@@ -1,7 +1,7 @@
 # FAQ
 
 **Is it on npm?**
-Not yet. The packages build and pass package checks, and publishing is a manual step for the owner of the `@xevnox` scope.
+Not yet. Everything is ready in one package, `xevnox`, and publishing is a decision of the owner. Until then [make the file yourself](../guide/install.md#until-it-is-on-npm).
 
 **Can I use it in production?**
 The logic is tested, including crashes, races and repeated webhooks. It has not carried real customers yet, and no payment or email provider was tried with a real account. Do that first, start small, and keep backups. The path is in [Going live](going-live.md).

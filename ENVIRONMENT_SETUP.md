@@ -3,7 +3,7 @@
 From an empty machine to a running shop, and every setting.
 
 > [!NOTE]
-> The packages are ready for npm but not published. Work from this repository. The `npm install` lines in the guides work after the first release.
+> The packages are ready for npm but not published. Work from this repository. Or make the one file that [installs everything](docs/guide/install.md#until-it-is-on-npm). The `npm install` lines in the guides work after the first release.
 
 ## You need
 
@@ -51,7 +51,7 @@ pnpm dev
 pnpm xevnox doctor
 ```
 
-After the release, an empty folder will be enough: `npm install @xevnox/commerce-server && npx xevnox init && npx xevnox dev`.
+After the release, an empty folder will be enough: `npx xevnox create my-store`. See [Installation](docs/guide/install.md).
 
 ## Windows
 
@@ -65,6 +65,7 @@ The server, the shops and the demo use nothing that Windows lacks, and work in f
 
 | Command | Does |
 | --- | --- |
+| `create <folder>` | Makes a [new shop](docs/guide/new-shop.md) with its server. Only in the package `xevnox` |
 | `init` | Writes `.env` and `xevnox.config.mjs` for a new project. Never overwrites |
 | `migrate` | Applies missing migrations |
 | `seed` | Creates a small demo store and prints its keys |

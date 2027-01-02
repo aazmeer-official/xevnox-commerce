@@ -36,6 +36,15 @@ const { total } = await commerce.cart.quote({ country: "PK" });
 | Look something up | [All documentation](docs/README.md), [SDK](docs/reference/sdk.md), [HTTP API](API_DOCUMENTATION.md) |
 | Let an AI assistant build | Give it [llms.txt](packages/commerce/llms.txt). [Why, and how](docs/guide/ai-assistants.md) |
 
+## Install
+
+```sh
+npx xevnox create my-store     # a new shop with its server
+npm install xevnox             # into a project you have
+```
+
+One package with the server, the dashboard, the SDK, React, Next.js and the payment plugins. **It is not on npm yet.** Until then it is [one file that you make in three commands](docs/guide/install.md#until-it-is-on-npm).
+
 ## What is in it
 
 | | |
@@ -74,6 +83,7 @@ Payments in the demo are simulated. No money is ever charged.
 
 | Path | Contents |
 | --- | --- |
+| `packages/xevnox` | All of the packages below in one, made when they are built |
 | `packages/server` | API, dashboard, worker, migrations, the `xevnox` command |
 | `packages/commerce` | SDK, with `/admin`, `/platform` and `/webhooks` |
 | `packages/commerce-react`, `-next` | Framework packages |

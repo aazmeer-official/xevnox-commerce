@@ -16,7 +16,7 @@ Two more workflows run for every proposed change and once a week:
 
 | Workflow | Does |
 | --- | --- |
-| `systems.yml` | Every journey in Firefox and WebKit, and a new project from every template on Windows and macOS |
+| `systems.yml` | Every journey in Firefox and WebKit, and a new project from every template on Windows and macOS, made with `xevnox create` |
 | `codeql.yml` | GitHub's own scanner for security mistakes. What it finds is in the log and under **Security** |
 
 `pages.yml` publishes this documentation as a website and `release.yml` the packages. Both wait until somebody starts them, and nobody has.
@@ -63,10 +63,20 @@ packs the last commit into `XEVNOX-FINAL-PRODUCTION.zip` and prints its checksum
 
 Nothing is published automatically, and nothing has been published.
 
-1. Own the `@xevnox` organisation on npm.
+There are two ways. Once published, a version can never be replaced, and after three days hardly be removed.
+
+**The one package `xevnox`.** It needs no organisation, only an account on npm. The name was free on 2 January 2027.
+
+1. On npm make an access token that may publish, and save it on GitHub under **Settings, Environments, npm** as the secret `NPM_TOKEN`. Never put it into a file or a chat.
+2. Start the workflow **release** and choose `xevnox`. It builds, runs the package check and publishes. On your own machine it is `npm login && pnpm release:one`.
+3. Look at it from an empty folder: `npx xevnox create my-store`. Then take the notes "not on npm yet" out of the documentation.
+
+**All packages separately.**
+
+1. Own the organisation `xevnox` on npm.
 2. Describe changes with `pnpm changeset`. `pnpm changeset version` then updates versions and changelogs. All packages have the same version.
 3. `pnpm check && pnpm test && pnpm test:e2e`, and commit.
-4. Start the workflow **release** by hand on GitHub, with an access token as the secret `NPM_TOKEN`. Or run `npm login && pnpm release` on your machine.
+4. Start the workflow **release** with the choice `all`. Or run `npm login && pnpm release` on your machine.
 
 ## Deploy
 

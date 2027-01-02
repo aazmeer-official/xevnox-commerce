@@ -66,10 +66,10 @@ With Node.js 22, pnpm and PostgreSQL or Docker:
 git clone https://github.com/aazmeer-official/xevnox-commerce.git
 cd xevnox-commerce && pnpm install && pnpm build
 node scripts/pack.mjs /tmp/xevnox-packages
-node packages/create-xevnox-app/bin/create-xevnox-app.js ~/my-store --packages /tmp/xevnox-packages
+npx --package /tmp/xevnox-packages/xevnox-0.2.0.tgz xevnox create ~/my-store --packages /tmp/xevnox-packages
 ```
 
-You get a working shop and its dashboard, with sample products. On npm it will be one line; the packages are not there yet.
+You get a working shop and its dashboard, with sample products. On npm it will be one line, `npx xevnox create my-store`; the package is [not there yet](/docs/guide/install).
 
 ## Before you sell with it
 

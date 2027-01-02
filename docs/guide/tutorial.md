@@ -9,7 +9,7 @@ You need to know some HTML and JavaScript. You do not need to know anything abou
 
 ## 1. Get a server
 
-Make a new project from the template `typescript`, as shown in [A new shop](new-shop.md). Until the packages are on npm, follow [Not on npm yet](new-shop.md#not-on-npm-yet) there. Then:
+Make a new project from the template `typescript`, as shown in [A new shop](new-shop.md). Until the packages are on npm, follow [Not on npm yet](new-shop.md#not-on-npm-yet) there. The code below uses the separate packages; with the one package write `xevnox` instead of `@xevnox/commerce`. Then:
 
 ```sh
 cd my-store

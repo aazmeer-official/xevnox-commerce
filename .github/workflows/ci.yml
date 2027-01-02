@@ -94,7 +94,7 @@ jobs:
       - name: Production builds of the three stores, and every journey in a browser
         run: pnpm test:e2e
       - name: A new project from every template, installed, built and used like a developer would
-        run: node scripts/check-starters.mjs
+        run: node scripts/check-starters.mjs && node scripts/check-starters.mjs --one nextjs
       - name: No secrets in what browsers download
         run: node scripts/check-secrets.mjs --bundles
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

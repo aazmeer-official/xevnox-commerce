@@ -69,4 +69,4 @@ jobs:
       - run: pnpm exec playwright install chromium
       - run: pnpm build
       - name: Every template
-        run: node scripts/check-starters.mjs
+        run: node scripts/check-starters.mjs --one

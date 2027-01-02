@@ -28,7 +28,8 @@
     "typecheck": "pnpm build && tsc -p tsconfig.test.json",
     "check": "pnpm lint && pnpm typecheck && node scripts/openapi.mjs --check && node scripts/llms.mjs --check && node scripts/reference.mjs --check && node scripts/check-docs.mjs && node scripts/check-packages.mjs && node scripts/check-boundaries.mjs && node scripts/check-secrets.mjs",
     "changeset": "changeset",
-    "release": "pnpm build && node scripts/check-packages.mjs && changeset publish"
+    "release": "pnpm build && node scripts/check-packages.mjs && changeset publish",
+    "release:one": "pnpm build && node scripts/check-packages.mjs && pnpm --filter xevnox publish --access public --no-git-checks"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
@@ -60,7 +61,8 @@
     "vitest": "^5.1.2",
     "vue": "^3.5.48",
     "yaml": "^2.9.1",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "xevnox": "workspace:*"
   },
   "license": "MIT"
 }

@@ -1,10 +1,10 @@
 # The server in your own project
 
-[create-xevnox-app](new-shop.md) makes all of this for you. This page is for adding the server to a project that exists, and for scripts that set it up. Everything needed is here; no source has to be read.
+[`xevnox create`](new-shop.md) makes all of this for you. This page is for adding the server to a project that exists, and for scripts that set it up. Everything needed is here; no source has to be read.
 
 ## Three files
 
-Install `@xevnox/commerce-server` and `@xevnox/commerce`. Then make a folder `server` with these.
+Install `@xevnox/commerce-server` and `@xevnox/commerce`, or the one package `xevnox`, which is [both](install.md#names-in-the-examples). Then make a folder `server` with these.
 
 **`.env`** holds settings and secrets. Git must ignore it.
 
@@ -76,7 +76,7 @@ The dashboard is at `/admin` of this address. `GET /health/ready` answers 200 wh
 
 ## With packages from files
 
-Until the packages are on npm they come as `.tgz` files that need each other. In the `package.json` of a project with one folder:
+The easiest is [the one package](install.md#until-it-is-on-npm): a single file that needs no others. The separate packages come, until they are on npm, as `.tgz` files that need each other. In the `package.json` of a project with one folder:
 
 ```json
 {

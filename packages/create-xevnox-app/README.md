@@ -6,6 +6,8 @@ Creates an online shop together with its own [XEVNOX Commerce](https://github.co
 npx create-xevnox-app my-store
 ```
 
+The package [xevnox](https://github.com/aazmeer-official/xevnox-commerce/tree/main/packages/xevnox) has the same as `npx xevnox create my-store`, and its projects need one package instead of several.
+
 It asks for a template, the currency and the country, writes the files and installs the packages. Products, cart, checkout, accounts, orders and a dashboard work at once, with simulated payments.
 
 | Template | |

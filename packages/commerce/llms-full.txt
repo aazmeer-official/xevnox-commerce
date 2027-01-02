@@ -281,7 +281,7 @@ You need to know some HTML and JavaScript. You do not need to know anything abou
 
 ## 1. Get a server
 
-Make a new project from the template `typescript`, as shown in [A new shop](new-shop.md). Until the packages are on npm, follow [Not on npm yet](new-shop.md#not-on-npm-yet) there. Then:
+Make a new project from the template `typescript`, as shown in [A new shop](new-shop.md). Until the packages are on npm, follow [Not on npm yet](new-shop.md#not-on-npm-yet) there. The code below uses the separate packages; with the one package write `xevnox` instead of `@xevnox/commerce`. Then:
 
 ```sh
 cd my-store
@@ -582,7 +582,7 @@ You did not write code for any of these.
 # A new shop in one command
 
 ```sh
-npx create-xevnox-app my-store
+npx xevnox create my-store
 ```
 
 It asks for a template, the currency and the country. Then `my-store` holds two things: `shop`, the website you build, and `server`, the finished commerce server you only configure.
@@ -608,15 +608,17 @@ All three have products with variants and pictures, categories, search, cart, di
 
 ## Not on npm yet
 
-Until the packages are published, make them yourself from a copy of the repository:
+Until it is published, make it yourself from a copy of the repository:
 
 ```sh
 pnpm install && pnpm build
 node scripts/pack.mjs /tmp/xevnox-packages
-node packages/create-xevnox-app/bin/create-xevnox-app.js ~/my-store --packages /tmp/xevnox-packages
+npx --package /tmp/xevnox-packages/xevnox-0.2.0.tgz xevnox create ~/my-store --packages /tmp/xevnox-packages
 ```
 
-The packages are copied into the project. `--help` lists all options, and with `--yes` nothing is asked.
+The project then needs the one package [`xevnox`](install.md). For the separate packages, whose names the other pages use, start `node packages/create-xevnox-app/bin/create-xevnox-app.js` instead of `npx … xevnox create`, with the same options.
+
+The package is copied into the project. `--help` lists all options, and with `--yes` nothing is asked.
 
 Every template is tested like this on every change: packed, installed in an empty folder with npm or pnpm, set up, built, started, and something bought in a real browser.
 
@@ -624,11 +626,11 @@ Every template is tested like this on every change: packed, installed in an empt
 
 # The server in your own project
 
-[create-xevnox-app](new-shop.md) makes all of this for you. This page is for adding the server to a project that exists, and for scripts that set it up. Everything needed is here; no source has to be read.
+[`xevnox create`](new-shop.md) makes all of this for you. This page is for adding the server to a project that exists, and for scripts that set it up. Everything needed is here; no source has to be read.
 
 ## Three files
 
-Install `@xevnox/commerce-server` and `@xevnox/commerce`. Then make a folder `server` with these.
+Install `@xevnox/commerce-server` and `@xevnox/commerce`, or the one package `xevnox`, which is [both](install.md#names-in-the-examples). Then make a folder `server` with these.
 
 **`.env`** holds settings and secrets. Git must ignore it.
 
@@ -700,7 +702,7 @@ The dashboard is at `/admin` of this address. `GET /health/ready` answers 200 wh
 
 ## With packages from files
 
-Until the packages are on npm they come as `.tgz` files that need each other. In the `package.json` of a project with one folder:
+The easiest is [the one package](install.md#until-it-is-on-npm): a single file that needs no others. The separate packages come, until they are on npm, as `.tgz` files that need each other. In the `package.json` of a project with one folder:
 
 ```json
 {
@@ -1868,7 +1870,7 @@ Plugins run inside the server process. The permissions are enforced where a plug
 # FAQ
 
 **Is it on npm?**
-Not yet. The packages build and pass package checks, and publishing is a manual step for the owner of the `@xevnox` scope.
+Not yet. Everything is ready in one package, `xevnox`, and publishing is a decision of the owner. Until then [make the file yourself](../guide/install.md#until-it-is-on-npm).
 
 **Can I use it in production?**
 The logic is tested, including crashes, races and repeated webhooks. It has not carried real customers yet, and no payment or email provider was tried with a real account. Do that first, start small, and keep backups. The path is in [Going live](going-live.md).

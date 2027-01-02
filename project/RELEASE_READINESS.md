@@ -52,3 +52,4 @@ Who has to do what: [EXTERNAL_BLOCKERS.md](EXTERNAL_BLOCKERS.md).
 | `@xevnox/commerce`, `-react`, `-next`, `-server` | yes, in a shop that sells something | no |
 | `-stripe`, `-jazzcash`, `-easypaisa`, `-smtp` | yes, loaded | no |
 | `create-xevnox-app` | yes, all templates | no |
+| `xevnox`, all of them in one | yes, alone in an empty folder: every entry, and all templates | no |

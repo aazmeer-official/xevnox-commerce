@@ -5,7 +5,7 @@ Who are you? Start with the page in the first row that fits.
 | You are | Begin here | Then |
 | --- | --- | --- |
 | **New here** | [What it is](guide/introduction.md) | [Concepts](guide/concepts.md) |
-| **Building a shop** | [A new shop in one command](guide/new-shop.md) | [Tutorial: a shop from an empty page](guide/tutorial.md) |
+| **Building a shop** | [Installation](guide/install.md) | [A new shop in one command](guide/new-shop.md), [Tutorial: a shop from an empty page](guide/tutorial.md) |
 | **Running a shop**, not programming | [Handbook for shop owners](handbook/README.md) | [Roman Urdu: Dukaan ki kitaab](handbook/roman-urdu.md) |
 | **Putting it on the internet** | [Going live](operate/going-live.md) | [Deployment](../DEPLOYMENT.md) |
 | **Connecting another program** | [Admin SDK](admin/sdk.md) | [Webhooks](../WEBHOOKS.md), [HTTP API](../API_DOCUMENTATION.md) |

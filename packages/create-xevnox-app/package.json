@@ -12,6 +12,13 @@
   ],
   "type": "module",
   "license": "MIT",
+  "homepage": "https://github.com/aazmeer-official/xevnox-commerce#readme",
+  "bugs": "https://github.com/aazmeer-official/xevnox-commerce/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aazmeer-official/xevnox-commerce.git",
+    "directory": "packages/create-xevnox-app"
+  },
   "bin": {
     "create-xevnox-app": "bin/create-xevnox-app.js"
   },

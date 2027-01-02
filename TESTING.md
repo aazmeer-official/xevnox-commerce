@@ -10,7 +10,7 @@
 | `node scripts/check-tests.mjs` | Removes protections from the code one by one and checks that a test notices | PostgreSQL |
 | `node scripts/load-test.mjs` | Performance, and 400 buyers for 100 pieces | A database whose name contains `load` |
 | `node scripts/docker-smoke.mjs --https` | The containers as a whole | Docker |
-| `node scripts/check-starters.mjs` | Makes, builds and uses a project from each template | PostgreSQL, the ports 3000 and 4000 |
+| `node scripts/check-starters.mjs`, also with `--one` | Makes, builds and uses a project from each template. With `--one` from the package `xevnox` alone | PostgreSQL, the ports 3000 and 4000 |
 | `pnpm ci:local` | Everything the CI does, in fresh clones | All of the above |
 
 ## Results

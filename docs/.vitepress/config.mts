@@ -39,6 +39,7 @@ export default defineConfig({
         items: [
           docs("What it is", "guide/introduction"),
           docs("Concepts", "guide/concepts"),
+          docs("Installation", "guide/install"),
           docs("A new shop in one command", "guide/new-shop"),
           docs("Tutorial: from an empty page", "guide/tutorial"),
           docs("Quick start for the SDK", "guide/quick-start"),
