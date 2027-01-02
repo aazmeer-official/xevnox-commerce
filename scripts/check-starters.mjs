@@ -190,5 +190,6 @@ try {
   }
 } finally {
   await browser?.close();
-  await rm(dir, { recursive: true, force: true });
+  // The last shop can still write a file while it ends, and then a folder is not empty.
+  await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 }
