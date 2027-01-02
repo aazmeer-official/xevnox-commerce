@@ -47,9 +47,9 @@ await writeFile(
   `${out}/globals.d.ts`,
   `
 interface ImportMetaEnv { readonly [setting: string]: string }
-declare const commerce: import("@xevnox/commerce").Commerce;
-declare const admin: import("@xevnox/commerce/admin").Admin;
-declare const address: import("@xevnox/commerce").Address;
+declare const commerce: import("xevnox").Commerce;
+declare const admin: import("xevnox/admin").Admin;
+declare const address: import("xevnox").Address;
 declare const variantId: string, methodId: string, checkoutId: string, orderId: string, webhookId: string, token: string;
 `,
 );

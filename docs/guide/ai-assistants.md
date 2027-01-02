@@ -10,13 +10,13 @@ The server already contains what an assistant would otherwise write again for ev
 | `llms-full.txt` | All guides for building a shop, and every type of the SDK |
 | `openapi.json` | The HTTP API for other languages. Every running server also has it at `/v1/openapi.json` |
 
-The first two are inside the package `@xevnox/commerce`, the third inside `@xevnox/commerce-server`. So they always belong to the installed version, also without internet. All three are generated from the source, and `pnpm check` fails when they are out of date.
+All three are inside the package `xevnox`, in `dist/commerce` and `dist/server`. So they always belong to the installed version, also without internet. All three are generated from the source, and `pnpm check` fails when they are out of date.
 
 A project made with [create-xevnox-app](new-shop.md) has an `AGENTS.md` that points there. In any other project, put this into the file your assistant reads:
 
 ```md
 The commerce backend is XEVNOX Commerce. It is finished: never write tables, price calculation, checkout logic or login for the shop.
-Read node_modules/@xevnox/commerce/llms.txt first, and llms-full.txt for details.
+Read node_modules/xevnox/dist/commerce/llms.txt first, and llms-full.txt for details.
 ```
 
 ## A good task

@@ -3,7 +3,7 @@
 Every failure is a `CommerceError` with a stable `code`:
 
 ```ts
-import { CommerceError } from "@xevnox/commerce";
+import { CommerceError } from "xevnox";
 
 try {
   await commerce.cart.add(variantId, 50);

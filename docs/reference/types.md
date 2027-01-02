@@ -1,7 +1,7 @@
 <!-- Made by scripts/reference.mjs from the comments in the source. Change them there. -->
 # Types
 
-All of them can be imported, for example `import type { Cart } from "@xevnox/commerce"`.
+All of them can be imported, for example `import type { Cart } from "xevnox"`.
 
 ## Shop
 

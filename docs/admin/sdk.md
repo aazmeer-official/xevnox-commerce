@@ -3,7 +3,7 @@
 For scripts and your own servers. It refuses to run in a browser.
 
 ```ts
-import { createAdmin } from "@xevnox/commerce/admin";
+import { createAdmin } from "xevnox/admin";
 
 const admin = createAdmin({ apiUrl: "http://localhost:4000", secretKey: process.env.COMMERCE_SECRET_KEY! });
 ```

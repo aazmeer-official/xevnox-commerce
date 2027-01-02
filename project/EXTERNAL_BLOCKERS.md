@@ -9,7 +9,7 @@ Everything that could be done without these is done. None of these keys belongs 
 | 3 | Real Easypaisa payments | You, with Easypaisa | The same. Their guide is not public. Ask whether refunds can be requested by a program |
 | 4 | Real emails | You, at Resend or a mail provider | Verify your domain, set `RESEND_API_KEY` and `EMAIL_FROM`, or the `SMTP_` settings. Register with a real address and look whether it lands in the inbox and not in spam |
 | 5 | Backups in another place | You | A storage account. `deploy/offsite.sh` was tried with an S3 service on the same machine, not with a real one. Follow [Database](../DATABASE.md#backup-and-restore), and restore one backup from there |
-| 6 | Packages on npm | You | For the one package `xevnox`: an npm account and a [token on GitHub](../CI_CD.md#publish-to-npm), then say so explicitly. Only the separate packages also need the organisation `xevnox`. Publishing cannot be taken back after a while |
+| 6 | Packages on npm | Done for `xevnox` | `xevnox@0.2.0` is public since 2 January 2027. Open: a trusted publisher before 28 February 2027, see [CI and releases](../CI_CD.md#publish-to-npm). The separate packages need the organisation `xevnox`, and nobody needs them now |
 | 7 | A server on the internet | You | A machine, a domain and the decision. The steps are in [Going live](../docs/operate/going-live.md) |
 | 8 | A security review | An independent expert | Nobody but AI assistants has looked at it. This comes before real customers |
 | 9 | The documentation as a website | You | Settings, Pages, Source: GitHub Actions. Then start the workflow `pages` |

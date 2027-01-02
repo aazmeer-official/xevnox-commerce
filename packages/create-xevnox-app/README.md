@@ -24,7 +24,7 @@ npx create-xevnox-app my-store --template react --currency pkr --country PK --pm
 
 `--help` lists all of them. Existing folders are never changed. Node.js 22 and PostgreSQL 16 are needed.
 
-**Not on npm yet.** Until then, run it from the repository, with the packages made there:
+**Not on npm.** There it is `npx xevnox create my-store`. Run this one from the repository, with the packages made there:
 
 ```sh
 pnpm build && node scripts/pack.mjs /tmp/xevnox-packages

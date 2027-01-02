@@ -145,16 +145,16 @@ const group = (title, names) =>
 const out = {
   "sdk.md": page(
     "SDK for shops",
-    "Every method of `createCommerce()` from `@xevnox/commerce`. How to use them together is in the [guides](../README.md). All of them fail with a [CommerceError](../storefront/errors.md), and amounts are whole numbers in the smallest unit of the currency.",
+    "Every method of `createCommerce()` from `xevnox`. How to use them together is in the [guides](../README.md). All of them fail with a [CommerceError](../storefront/errors.md), and amounts are whole numbers in the smallest unit of the currency.",
     methods("sdk", "createCommerce"),
   ),
   "admin.md": page(
     "SDK for your own servers",
-    "Every method of `createAdmin()` from `@xevnox/commerce/admin`. It needs a secret key, so it never belongs in a browser. Start with the [guide](../admin/sdk.md). Which permission each call needs is in the [HTTP API](../../API_DOCUMENTATION.md). `Paging` is `{ limit?: number; offset?: number }`.",
+    "Every method of `createAdmin()` from `xevnox/admin`. It needs a secret key, so it never belongs in a browser. Start with the [guide](../admin/sdk.md). Which permission each call needs is in the [HTTP API](../../API_DOCUMENTATION.md). `Paging` is `{ limit?: number; offset?: number }`.",
     methods("admin", "createAdmin"),
   ),
-  "react.md": `${GENERATED}# React hooks\n\nEverything in \`@xevnox/commerce-react\`, which \`@xevnox/commerce-next\` offers as well. The [React guide](../integrations/react.md) explains how they work together.\n\n${hooks.map((h) => entry(h).replace("### ", "## ")).join("\n")}`,
-  "types.md": `${GENERATED}# Types\n\nAll of them can be imported, for example \`import type { Cart } from "@xevnox/commerce"\`.\n\n${[
+  "react.md": `${GENERATED}# React hooks\n\nEverything in \`xevnox/react\`, which \`xevnox/next\` offers as well. The [React guide](../integrations/react.md) explains how they work together.\n\n${hooks.map((h) => entry(h).replace("### ", "## ")).join("\n")}`,
+  "types.md": `${GENERATED}# Types\n\nAll of them can be imported, for example \`import type { Cart } from "xevnox"\`.\n\n${[
     group("Shop", ["types"]),
     group("Your own servers", ["admin"]),
     group("Webhooks", ["webhooks"]),

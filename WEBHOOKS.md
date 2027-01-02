@@ -68,7 +68,7 @@ You can subscribe only to what you may read. Without `payments:read`, for exampl
 
 ```ts
 import { createServer } from "node:http";
-import { verifyWebhook } from "@xevnox/commerce/webhooks";
+import { verifyWebhook } from "xevnox/webhooks";
 
 const handled = new Set<string>(); // Use a database table with a unique key in real life
 

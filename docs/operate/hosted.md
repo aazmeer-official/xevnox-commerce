@@ -15,7 +15,7 @@ PLATFORM_TOKEN=$(openssl rand -base64 48)
 Then open `/platform` on the server, or use the SDK on your own server:
 
 ```ts
-import { createPlatform } from "@xevnox/commerce/platform";
+import { createPlatform } from "xevnox/platform";
 
 const platform = createPlatform({ apiUrl: "https://api.example.com", token: process.env.PLATFORM_TOKEN! });
 await platform.plans.create({ id: "starter", name: "Starter", price: 250000, currency: "pkr", trialDays: 14, limits: { stores: 1, products: 100, staff: 3 } });

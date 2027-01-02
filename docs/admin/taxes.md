@@ -18,7 +18,7 @@ await admin.taxes.set({ country: "PK", taxClass: "books", name: "Books", rateBps
 A store created with `taxInclusive: true` treats its prices as already containing tax and shows how much of the total it is:
 
 ```ts
-import { createPool, createStore } from "@xevnox/commerce-server";
+import { createPool, createStore } from "xevnox/server";
 
 const pool = createPool("postgres://user:password@127.0.0.1:5432/xevnox");
 await createStore(pool, "EU Shop", { currency: "eur", taxInclusive: true, timezone: "Europe/Berlin" });

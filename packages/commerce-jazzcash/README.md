@@ -1,5 +1,7 @@
 # @xevnox/commerce-jazzcash
 
+On npm this is part of the package `xevnox`: `npm install xevnox`, and import from `xevnox/jazzcash`.
+
 JazzCash payments in PKR for `@xevnox/commerce-server`.
 
 ```ts

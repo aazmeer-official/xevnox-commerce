@@ -1,7 +1,7 @@
 <!-- Made by scripts/reference.mjs from the comments in the source. Change them there. -->
 # SDK for your own servers
 
-Every method of `createAdmin()` from `@xevnox/commerce/admin`. It needs a secret key, so it never belongs in a browser. Start with the [guide](../admin/sdk.md). Which permission each call needs is in the [HTTP API](../../API_DOCUMENTATION.md). `Paging` is `{ limit?: number; offset?: number }`.
+Every method of `createAdmin()` from `xevnox/admin`. It needs a secret key, so it never belongs in a browser. Start with the [guide](../admin/sdk.md). Which permission each call needs is in the [HTTP API](../../API_DOCUMENTATION.md). `Paging` is `{ limit?: number; offset?: number }`.
 
 ## products
 

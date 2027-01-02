@@ -1,5 +1,7 @@
 # @xevnox/commerce-easypaisa
 
+On npm this is part of the package `xevnox`: `npm install xevnox`, and import from `xevnox/easypaisa`.
+
 Easypaisa payments in PKR for `@xevnox/commerce-server`.
 
 ```ts

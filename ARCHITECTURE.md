@@ -32,6 +32,7 @@ One process serves the API and the dashboard and runs the background jobs. Postg
 
 | Package | Runs | Contents |
 | --- | --- | --- |
+| `xevnox` | Anywhere | All of the following in one. The only one on npm |
 | `@xevnox/commerce-server` | Your server | API, dashboard, worker, migrations, `xevnox` command |
 | `@xevnox/commerce` | Anywhere | SDK without dependencies. `/admin` and `/platform` for servers, `/webhooks` checks signatures |
 | `@xevnox/commerce-react` | Browser | Hooks with a shared cache |

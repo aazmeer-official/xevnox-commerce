@@ -9,7 +9,7 @@ You need to know some HTML and JavaScript. You do not need to know anything abou
 
 ## 1. Get a server
 
-Make a new project from the template `typescript`, as shown in [A new shop](new-shop.md). Until the packages are on npm, follow [Not on npm yet](new-shop.md#not-on-npm-yet) there. The code below uses the separate packages; with the one package write `xevnox` instead of `@xevnox/commerce`. Then:
+Make a new project from the template `typescript`, as shown in [A new shop](new-shop.md). Then:
 
 ```sh
 cd my-store
@@ -62,7 +62,7 @@ One client for the whole shop. It remembers the cart in the browser.
 
 ```ts
 // src/commerce.ts
-import { createCommerce, formatMoney } from "@xevnox/commerce";
+import { createCommerce, formatMoney } from "xevnox";
 
 export const commerce = createCommerce({
   apiUrl: import.meta.env.VITE_COMMERCE_API_URL,
@@ -78,7 +78,7 @@ And three small helpers for the page:
 
 ```ts
 // src/page.ts
-import { CommerceError } from "@xevnox/commerce";
+import { CommerceError } from "xevnox";
 
 export const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -138,7 +138,7 @@ Notice what the code does not send: a price. The browser says *which* variant an
 
 ```ts
 // src/cart.ts
-import type { Cart } from "@xevnox/commerce";
+import type { Cart } from "xevnox";
 import { commerce, money } from "./commerce";
 import { attempt, byId } from "./page";
 
@@ -168,7 +168,7 @@ Shipping, tax and discounts are not yours to calculate either. A **quote** is th
 
 ```ts
 // src/checkout.ts
-import type { ShippingOption } from "@xevnox/commerce";
+import type { ShippingOption } from "xevnox";
 import { commerce, money, store } from "./commerce";
 import { byId, say } from "./page";
 

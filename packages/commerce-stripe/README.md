@@ -1,5 +1,7 @@
 # @xevnox/commerce-stripe
 
+On npm this is part of the package `xevnox`: `npm install xevnox`, and import from `xevnox/stripe`.
+
 Stripe payments for `@xevnox/commerce-server`. Add it to `xevnox.config.mjs`:
 
 ```ts

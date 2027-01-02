@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/aazmeer-official/xevnox-commerce/actions/workflows/ci.yml/badge.svg)](https://github.com/aazmeer-official/xevnox-commerce/actions/workflows/ci.yml)
 [![Browsers and systems](https://github.com/aazmeer-official/xevnox-commerce/actions/workflows/systems.yml/badge.svg)](https://github.com/aazmeer-official/xevnox-commerce/actions/workflows/systems.yml)
+[![npm](https://img.shields.io/npm/v/xevnox?color=0b5b46)](https://www.npmjs.com/package/xevnox)
 [![MIT licence](https://img.shields.io/badge/licence-MIT-0b5b46)](https://github.com/aazmeer-official/xevnox-commerce/blob/main/LICENSE)
 
 **You design the shop. XEVNOX keeps its books.** A commerce server that you run yourself, and a typed SDK to build on. It decides prices, stock, payments and orders, so your pages can look like anything.
@@ -13,7 +14,7 @@
 Three demo shops on one server. They share no design and no page code, only the SDK.
 
 ```ts
-import { createCommerce } from "@xevnox/commerce";
+import { createCommerce } from "xevnox";
 
 const commerce = createCommerce({ apiUrl: "http://localhost:4000", publicKey: "pk_your_public_key" });
 await commerce.cart.add("var_id_of_a_variant", 2);
@@ -21,7 +22,7 @@ const { total } = await commerce.cart.quote({ country: "PK" });
 ```
 
 > [!IMPORTANT]
-> Development preview, version 0.2. Status: DEVELOPMENT READY, **not ready for production**. No shop has used it with real customers, no payment or email provider was tried with a real account, and the packages are not on npm yet. What is open is written down in [Release readiness](project/RELEASE_READINESS.md) and [Known limitations](project/KNOWN_LIMITATIONS.md).
+> Development preview, version 0.2. Status: DEVELOPMENT READY, **not ready for production**. No shop has used it with real customers, and no payment or email provider was tried with a real account. Nobody from outside has reviewed the security. What is open is written down in [Release readiness](project/RELEASE_READINESS.md) and [Known limitations](project/KNOWN_LIMITATIONS.md).
 
 ## Where to start
 
@@ -43,7 +44,7 @@ npx xevnox create my-store     # a new shop with its server
 npm install xevnox             # into a project you have
 ```
 
-One package with the server, the dashboard, the SDK, React, Next.js and the payment plugins. **It is not on npm yet.** Until then it is [one file that you make in three commands](docs/guide/install.md#until-it-is-on-npm).
+One package with the server, the dashboard, the SDK, React, Next.js and the payment plugins. See [Installation](docs/guide/install.md).
 
 ## What is in it
 

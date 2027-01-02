@@ -2,16 +2,16 @@
 
 > A finished, self-hosted commerce backend (PostgreSQL, HTTP API, admin dashboard) with a typed SDK. You write the website. Never write tables, price calculation, stock, checkout, payment webhooks or a login for a shop that uses it: they exist.
 
-More: llms-full.txt next to this file has all guides and every type. The HTTP API is in openapi.json of @xevnox/commerce-server, and at GET /v1/openapi.json on every running server.
+More: llms-full.txt next to this file has all guides and every type. The HTTP API is in dist/server/openapi.json of the package, and at GET /v1/openapi.json on every running server.
 
 ## Which package
 
-- `@xevnox/commerce`: SDK for any website, and for none. `createCommerce({ apiUrl, publicKey })`
-- `@xevnox/commerce-react`: `<CommerceProvider config={{ apiUrl, publicKey }}>` and hooks
-- `@xevnox/commerce-next`: Next.js 15 or newer. `<NextCommerceProvider>` and the same hooks; `@xevnox/commerce-next/server` has cached data for server components (getProducts, getProduct, getProductOrNotFound, getCategories, getCollection, getStore, productMetadata, getAdmin)
-- `@xevnox/commerce/admin`: `createAdmin({ apiUrl, secretKey })` for programs on your own server: products, categories, orders, refunds, shipping, discounts, reports
-- `@xevnox/commerce/webhooks`: `verifyWebhook(body, signature, secret)`
-- `@xevnox/commerce-server`: the server itself, command `xevnox`. Payment and email plugins: `@xevnox/commerce-stripe`, `-jazzcash`, `-easypaisa`, `-smtp`
+- `xevnox`: SDK for any website, and for none. `createCommerce({ apiUrl, publicKey })`
+- `xevnox/react`: `<CommerceProvider config={{ apiUrl, publicKey }}>` and hooks
+- `xevnox/next`: Next.js 15 or newer. `<NextCommerceProvider>` and the same hooks; `xevnox/next/server` has cached data for server components (getProducts, getProduct, getProductOrNotFound, getCategories, getCollection, getStore, productMetadata, getAdmin)
+- `xevnox/admin`: `createAdmin({ apiUrl, secretKey })` for programs on your own server: products, categories, orders, refunds, shipping, discounts, reports
+- `xevnox/webhooks`: `verifyWebhook(body, signature, secret)`
+- `xevnox/server`: the server itself, command `xevnox`. Payment and email plugins: `xevnox/stripe`, `/jazzcash`, `/easypaisa`, `/smtp`
 - A whole new project: `npx create-xevnox-app my-store --template nextjs|react|typescript --yes`
 
 ## Settings of a website
@@ -23,7 +23,7 @@ More: llms-full.txt next to this file has all guides and every type. The HTTP AP
 ## From product to order
 
 ```ts
-import { CommerceError, createCommerce, formatMoney } from "@xevnox/commerce";
+import { CommerceError, createCommerce, formatMoney } from "xevnox";
 const commerce = createCommerce({ apiUrl, publicKey }); // Keeps cart, session and checkout in localStorage
 
 const { items } = await commerce.products.list({ category: "Clothing", search: "shirt", sort: "price_asc", limit: 20 });
@@ -60,7 +60,7 @@ React has the same as hooks: useCommerce (the SDK itself, for example for mockCo
 
 Folder with `.env`: NODE_ENV=development, DATABASE_URL, PORT=4000, PUBLIC_URL=http://localhost:4000, CORS_ORIGINS=http://localhost:3000. Start with `npx xevnox dev` (migrates, simulated payments on, dashboard at /admin). Automatic tests share one address: raise RATE_LIMIT_MAX (300 a minute) and RATE_LIMIT_STRICT_MAX (20).
 
-A script that fills an empty database (complete in llms-full.txt, "The server in your own project"): `createPool`, `migrate`, `createStore(pool, name, { currency })` and `createAdminUser` from `@xevnox/commerce-server`, then `buildApp({ pool })`, `app.listen` and the admin SDK:
+A script that fills an empty database (complete in llms-full.txt, "The server in your own project"): `createPool`, `migrate`, `createStore(pool, name, { currency })` and `createAdminUser` from `xevnox/server`, then `buildApp({ pool })`, `app.listen` and the admin SDK:
 
 ```js
 await admin.products.create({ title: "Mug", slug: "mug", category: "Kitchen", status: "active", variants: [{ sku: "MUG", title: "Default", price: 1200, stock: 10 }] });
@@ -203,7 +203,7 @@ This buys a product with a simulated payment, in five minutes and without a page
 ## 1. Create the client
 
 ```ts
-import { createCommerce } from "@xevnox/commerce";
+import { createCommerce } from "xevnox";
 
 export const commerce = createCommerce({
   apiUrl: "http://localhost:4000",
@@ -216,7 +216,7 @@ The public key can read active products and use its own carts. It is safe in a b
 ## 2. Show products
 
 ```ts
-import { formatMoney } from "@xevnox/commerce";
+import { formatMoney } from "xevnox";
 
 const { items } = await commerce.products.list({ limit: 10 });
 for (const product of items) {
@@ -281,7 +281,7 @@ You need to know some HTML and JavaScript. You do not need to know anything abou
 
 ## 1. Get a server
 
-Make a new project from the template `typescript`, as shown in [A new shop](new-shop.md). Until the packages are on npm, follow [Not on npm yet](new-shop.md#not-on-npm-yet) there. The code below uses the separate packages; with the one package write `xevnox` instead of `@xevnox/commerce`. Then:
+Make a new project from the template `typescript`, as shown in [A new shop](new-shop.md). Then:
 
 ```sh
 cd my-store
@@ -334,7 +334,7 @@ One client for the whole shop. It remembers the cart in the browser.
 
 ```ts
 // src/commerce.ts
-import { createCommerce, formatMoney } from "@xevnox/commerce";
+import { createCommerce, formatMoney } from "xevnox";
 
 export const commerce = createCommerce({
   apiUrl: import.meta.env.VITE_COMMERCE_API_URL,
@@ -350,7 +350,7 @@ And three small helpers for the page:
 
 ```ts
 // src/page.ts
-import { CommerceError } from "@xevnox/commerce";
+import { CommerceError } from "xevnox";
 
 export const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -410,7 +410,7 @@ Notice what the code does not send: a price. The browser says *which* variant an
 
 ```ts
 // src/cart.ts
-import type { Cart } from "@xevnox/commerce";
+import type { Cart } from "xevnox";
 import { commerce, money } from "./commerce";
 import { attempt, byId } from "./page";
 
@@ -440,7 +440,7 @@ Shipping, tax and discounts are not yours to calculate either. A **quote** is th
 
 ```ts
 // src/checkout.ts
-import type { ShippingOption } from "@xevnox/commerce";
+import type { ShippingOption } from "xevnox";
 import { commerce, money, store } from "./commerce";
 import { byId, say } from "./page";
 
@@ -606,19 +606,9 @@ All three have products with variants and pictures, categories, search, cart, di
 
 **What they do not have:** the card form of Stripe, gift cards, returns, reviews and files for sale. The server and the SDK can do all of it, and the three larger [example shops](https://github.com/aazmeer-official/xevnox-commerce/tree/main/examples) show how.
 
-## Not on npm yet
+## All options
 
-Until it is published, make it yourself from a copy of the repository:
-
-```sh
-pnpm install && pnpm build
-node scripts/pack.mjs /tmp/xevnox-packages
-npx --package /tmp/xevnox-packages/xevnox-0.2.0.tgz xevnox create ~/my-store --packages /tmp/xevnox-packages
-```
-
-The project then needs the one package [`xevnox`](install.md). For the separate packages, whose names the other pages use, start `node packages/create-xevnox-app/bin/create-xevnox-app.js` instead of `npx … xevnox create`, with the same options.
-
-The package is copied into the project. `--help` lists all options, and with `--yes` nothing is asked.
+`--help` lists all options, and with `--yes` nothing is asked.
 
 Every template is tested like this on every change: packed, installed in an empty folder with npm or pnpm, set up, built, started, and something bought in a real browser.
 
@@ -630,7 +620,7 @@ Every template is tested like this on every change: packed, installed in an empt
 
 ## Three files
 
-Install `@xevnox/commerce-server` and `@xevnox/commerce`, or the one package `xevnox`, which is [both](install.md#names-in-the-examples). Then make a folder `server` with these.
+Install `xevnox`. Then make a folder `server` with these.
 
 **`.env`** holds settings and secrets. Git must ignore it.
 
@@ -653,8 +643,8 @@ MEDIA_DIR=./media
 **`setup.mjs`** fills an empty database:
 
 ```ts
-import { createAdmin } from "@xevnox/commerce/admin";
-import { buildApp, createAdminUser, createPool, createStore, migrate } from "@xevnox/commerce-server";
+import { createAdmin } from "xevnox/admin";
+import { buildApp, createAdminUser, createPool, createStore, migrate } from "xevnox/server";
 
 process.loadEnvFile(new URL(".env", import.meta.url));
 const pool = createPool(process.env.DATABASE_URL ?? "");
@@ -699,23 +689,6 @@ npx xevnox doctor    # finds mistakes in the settings
 ```
 
 The dashboard is at `/admin` of this address. `GET /health/ready` answers 200 when the server can work.
-
-## With packages from files
-
-The easiest is [the one package](install.md#until-it-is-on-npm): a single file that needs no others. The separate packages come, until they are on npm, as `.tgz` files that need each other. In the `package.json` of a project with one folder:
-
-```json
-{
-  "dependencies": {
-    "@xevnox/commerce": "file:./packages/xevnox-commerce-0.2.0.tgz",
-    "@xevnox/commerce-react": "file:./packages/xevnox-commerce-react-0.2.0.tgz",
-    "@xevnox/commerce-server": "file:./packages/xevnox-commerce-server-0.2.0.tgz"
-  },
-  "overrides": { "@xevnox/commerce": "$@xevnox/commerce", "@xevnox/commerce-react": "$@xevnox/commerce-react" }
-}
-```
-
-For Next.js add `@xevnox/commerce-next` in the same way.
 
 <!-- docs/storefront/products.md -->
 
@@ -1120,7 +1093,7 @@ Deleting removes the profile, addresses, sessions and emails, and strips name, e
 Every failure is a `CommerceError` with a stable `code`:
 
 ```ts
-import { CommerceError } from "@xevnox/commerce";
+import { CommerceError } from "xevnox";
 
 try {
   await commerce.cart.add(variantId, 50);
@@ -1174,7 +1147,7 @@ The server never sends stack traces or database messages.
 All packages ship their types. Responses are typed, so you rarely need to write a type yourself. Import them when you pass data around:
 
 ```ts
-import type { Cart, Order, Product, Variant } from "@xevnox/commerce";
+import type { Cart, Order, Product, Variant } from "xevnox";
 
 export function cheapest(product: Product): Variant | undefined {
   return [...product.variants].sort((a, b) => a.price - b.price)[0];
@@ -1186,7 +1159,7 @@ export const isDone = (order: Order): boolean => order.fulfillmentStatus === "de
 The client has a type too, useful for dependency injection and tests:
 
 ```ts
-import type { Commerce } from "@xevnox/commerce";
+import type { Commerce } from "xevnox";
 
 export async function latest(client: Commerce) {
   return (await client.products.list({ sort: "newest", limit: 4 })).items;
@@ -1200,13 +1173,13 @@ The packages are ES modules. Set `"module": "NodeNext"` or `"moduleResolution": 
 # React
 
 ```sh
-npm install @xevnox/commerce-react
+npm install xevnox
 ```
 
 ## Provider
 
 ```tsx
-import { CommerceProvider } from "@xevnox/commerce-react";
+import { CommerceProvider } from "xevnox/react";
 import type { ReactNode } from "react";
 
 const config = { apiUrl: "http://localhost:4000", publicKey: "pk_your_public_key" };
@@ -1221,7 +1194,7 @@ The configuration is checked at once and a mistake is explained in the error. Yo
 ## Reading data
 
 ```tsx
-import { formatMoney, useProducts } from "@xevnox/commerce-react";
+import { formatMoney, useProducts } from "xevnox/react";
 
 export function ProductList() {
   const { products, isLoading, error, isEmpty, refetch } = useProducts({ category: "apparel" });
@@ -1235,7 +1208,7 @@ export function ProductList() {
 Components that ask for the same thing share one request. Results are reused for 30 seconds; change it with `staleTime`. Data you already have from a server render goes in as `initialData`:
 
 ```tsx
-import { type Product, useProduct } from "@xevnox/commerce-react";
+import { type Product, useProduct } from "xevnox/react";
 
 export function Stock({ initial }: { initial: Product }) {
   const { product = initial } = useProduct(initial.slug, { initialData: initial, staleTime: 10_000 });
@@ -1246,7 +1219,7 @@ export function Stock({ initial }: { initial: Product }) {
 ## Changing the cart
 
 ```tsx
-import { useAddToCart, useCart } from "@xevnox/commerce-react";
+import { useAddToCart, useCart } from "xevnox/react";
 
 export function AddButton({ variantId }: { variantId: string }) {
   const add = useAddToCart();
@@ -1265,7 +1238,7 @@ export function AddButton({ variantId }: { variantId: string }) {
 ## Checkout
 
 ```tsx
-import { useCheckout, useCoupons, useQuote, useShippingOptions } from "@xevnox/commerce-react";
+import { useCheckout, useCoupons, useQuote, useShippingOptions } from "xevnox/react";
 
 export function Pay({ address }: { address: { name: string; line1: string; city: string; postalCode?: string; country: string } }) {
   const shipping = useShippingOptions({ country: address.country });
@@ -1293,7 +1266,7 @@ The coupon from `useCoupons` and the cards from `useGiftCards` are used by `useQ
 While you develop, the payment method `mock` stands in for a provider. It has no hook of its own; take the client:
 
 ```tsx
-import { useCheckout, useCommerce } from "@xevnox/commerce-react";
+import { useCheckout, useCommerce } from "xevnox/react";
 
 function SimulatedPayment() {
   const commerce = useCommerce(); // The SDK itself, for everything that has no hook
@@ -1343,7 +1316,7 @@ Reading hooks also return `data`, `error`, `isLoading`, `isFetching` and `refetc
 For the App Router, Next.js 15 or newer. Tested with 16.
 
 ```sh
-npm install @xevnox/commerce-next
+npm install xevnox
 ```
 
 ```ini
@@ -1364,16 +1337,16 @@ Product data is kept for a minute, so somebody can still see a piece that was ju
 
 | Import | Runs | Contains |
 | --- | --- | --- |
-| `@xevnox/commerce-next` | Browser | `NextCommerceProvider` and every [React hook](react.md) |
-| `@xevnox/commerce-next/server` | Server | Cached product data, metadata helpers, `getAdmin` |
-| `@xevnox/commerce-next/webhooks` | Server | Route handler that refreshes the cache |
+| `xevnox/next` | Browser | `NextCommerceProvider` and every [React hook](react.md) |
+| `xevnox/next/server` | Server | Cached product data, metadata helpers, `getAdmin` |
+| `xevnox/next/webhooks` | Server | Route handler that refreshes the cache |
 
 Importing a server entry point from a client component stops the build. A variable that starts with `NEXT_PUBLIC_` and holds a secret key makes the server helpers throw, because Next.js would already have copied it into the browser bundle.
 
 ## Layout
 
 ```tsx
-import { NextCommerceProvider } from "@xevnox/commerce-next";
+import { NextCommerceProvider } from "xevnox/next";
 import type { ReactNode } from "react";
 
 export default function Layout({ children }: { children: ReactNode }) {
@@ -1384,7 +1357,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 ## Product page
 
 ```tsx
-import { getProduct, getProductOrNotFound, productMetadata } from "@xevnox/commerce-next/server";
+import { getProduct, getProductOrNotFound, productMetadata } from "xevnox/next/server";
 import type { Metadata } from "next";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -1408,7 +1381,7 @@ Cart, checkout and account data belong to one visitor. Use the hooks in client c
 Create `app/api/commerce/route.ts`:
 
 ```ts
-import { createWebhookHandler } from "@xevnox/commerce-next/webhooks";
+import { createWebhookHandler } from "xevnox/next/webhooks";
 
 export const POST = createWebhookHandler();
 ```
@@ -1418,7 +1391,7 @@ Then add a webhook in the dashboard that points to `https://your-site/api/commer
 ## Admin access from the server
 
 ```ts
-import { getAdmin } from "@xevnox/commerce-next/server";
+import { getAdmin } from "xevnox/next/server";
 
 export async function lowStock() {
   return (await getAdmin().analytics.get()).lowStock;
@@ -1438,7 +1411,7 @@ A complete shop is in `examples/nextjs-store`.
 
 # Plain JavaScript
 
-`@xevnox/commerce` has no dependencies and needs only `fetch`. Any bundler works, or none:
+`xevnox` has no dependencies and needs only `fetch`. Any bundler works, or none:
 
 ```html
 <ul id="products"></ul>
@@ -1546,7 +1519,7 @@ Test events are refused by a server with a live key, and the other way round. On
 For scripts and your own servers. It refuses to run in a browser.
 
 ```ts
-import { createAdmin } from "@xevnox/commerce/admin";
+import { createAdmin } from "xevnox/admin";
 
 const admin = createAdmin({ apiUrl: "http://localhost:4000", secretKey: process.env.COMMERCE_SECRET_KEY! });
 ```
@@ -1702,7 +1675,7 @@ Write a [plugin](../extend/plugins.md) with `setEmailProvider`. The texts are in
 A plugin adds payment providers, couriers, tax services, search, email, file storage, checkout rules or reactions to events, without changes to the server's code.
 
 ```ts
-import { definePlugin } from "@xevnox/commerce-server";
+import { definePlugin } from "xevnox/server";
 import { z } from "zod";
 
 export const localCourier = definePlugin({
@@ -1791,7 +1764,7 @@ Its providers, rules and event handlers then do not exist for this store. Paymen
 ### Payment provider
 
 ```ts
-import type { PaymentProvider } from "@xevnox/commerce-server";
+import type { PaymentProvider } from "xevnox/server";
 
 export const provider: PaymentProvider = {
   name: "example-pay",
@@ -1831,7 +1804,7 @@ Register it with `context.addPaymentProvider(provider)`. Whatever it says, the s
 ### Tax, search, email and storage
 
 ```ts
-import type { EmailProvider, SearchProvider, StorageProvider, TaxProvider } from "@xevnox/commerce-server";
+import type { EmailProvider, SearchProvider, StorageProvider, TaxProvider } from "xevnox/server";
 
 export const tax: TaxProvider = {
   name: "example-tax",
@@ -1870,7 +1843,7 @@ Plugins run inside the server process. The permissions are enforced where a plug
 # FAQ
 
 **Is it on npm?**
-Not yet. Everything is ready in one package, `xevnox`, and publishing is a decision of the owner. Until then [make the file yourself](../guide/install.md#until-it-is-on-npm).
+Yes, since 2 January 2027, as [xevnox](https://www.npmjs.com/package/xevnox). It is a development preview. See [Installation](../guide/install.md).
 
 **Can I use it in production?**
 The logic is tested, including crashes, races and repeated webhooks. It has not carried real customers yet, and no payment or email provider was tried with a real account. Do that first, start small, and keep backups. The path is in [Going live](going-live.md).
@@ -1919,7 +1892,7 @@ No.
 
 <!-- packages/commerce/src/types.ts -->
 
-# Types of @xevnox/commerce
+# Types of xevnox
 
 ```ts
 export type ProductKind = "physical" | "digital" | "gift_card";

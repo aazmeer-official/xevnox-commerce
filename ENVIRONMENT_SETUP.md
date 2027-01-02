@@ -3,7 +3,7 @@
 From an empty machine to a running shop, and every setting.
 
 > [!NOTE]
-> The packages are ready for npm but not published. Work from this repository. Or make the one file that [installs everything](docs/guide/install.md#until-it-is-on-npm). The `npm install` lines in the guides work after the first release.
+> This page works from a copy of this repository. For a project of your own, [install the package](docs/guide/install.md): `npx xevnox create my-store`.
 
 ## You need
 
@@ -51,7 +51,7 @@ pnpm dev
 pnpm xevnox doctor
 ```
 
-After the release, an empty folder will be enough: `npx xevnox create my-store`. See [Installation](docs/guide/install.md).
+Without the repository, an empty folder is enough: `npx xevnox create my-store`. See [Installation](docs/guide/install.md).
 
 ## Windows
 
@@ -115,7 +115,7 @@ A provider is on when all its values are set. With only some of them the server 
 `xevnox.config.mjs` lists plugins. The one in this repository reads the variables above. In a project of your own:
 
 ```js
-import { stripePlugin } from "@xevnox/commerce-stripe";
+import { stripePlugin } from "xevnox/stripe";
 
 export default {
   plugins: [stripePlugin({ secretKey: process.env.STRIPE_SECRET_KEY, webhookSecret: process.env.STRIPE_WEBHOOK_SECRET })],
@@ -126,7 +126,7 @@ export default {
 ## Use the server as a library
 
 ```ts
-import { buildApp, createPool, migrate } from "@xevnox/commerce-server";
+import { buildApp, createPool, migrate } from "xevnox/server";
 
 const pool = createPool("postgres://user:password@127.0.0.1:5432/xevnox");
 await migrate(pool);
@@ -138,7 +138,7 @@ await app.listen({ port: 4000, host: "0.0.0.0" });
 ## SDK options
 
 ```ts
-import { createCommerce, memoryStorage } from "@xevnox/commerce";
+import { createCommerce, memoryStorage } from "xevnox";
 
 const commerce = createCommerce({
   apiUrl: "https://api.shop.example",

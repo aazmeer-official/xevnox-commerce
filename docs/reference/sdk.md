@@ -1,7 +1,7 @@
 <!-- Made by scripts/reference.mjs from the comments in the source. Change them there. -->
 # SDK for shops
 
-Every method of `createCommerce()` from `@xevnox/commerce`. How to use them together is in the [guides](../README.md). All of them fail with a [CommerceError](../storefront/errors.md), and amounts are whole numbers in the smallest unit of the currency.
+Every method of `createCommerce()` from `xevnox`. How to use them together is in the [guides](../README.md). All of them fail with a [CommerceError](../storefront/errors.md), and amounts are whole numbers in the smallest unit of the currency.
 
 ## store
 

@@ -25,18 +25,8 @@ All three have products with variants and pictures, categories, search, cart, di
 
 **What they do not have:** the card form of Stripe, gift cards, returns, reviews and files for sale. The server and the SDK can do all of it, and the three larger [example shops](https://github.com/aazmeer-official/xevnox-commerce/tree/main/examples) show how.
 
-## Not on npm yet
+## All options
 
-Until it is published, make it yourself from a copy of the repository:
-
-```sh
-pnpm install && pnpm build
-node scripts/pack.mjs /tmp/xevnox-packages
-npx --package /tmp/xevnox-packages/xevnox-0.2.0.tgz xevnox create ~/my-store --packages /tmp/xevnox-packages
-```
-
-The project then needs the one package [`xevnox`](install.md). For the separate packages, whose names the other pages use, start `node packages/create-xevnox-app/bin/create-xevnox-app.js` instead of `npx … xevnox create`, with the same options.
-
-The package is copied into the project. `--help` lists all options, and with `--yes` nothing is asked.
+`--help` lists all options, and with `--yes` nothing is asked.
 
 Every template is tested like this on every change: packed, installed in an empty folder with npm or pnpm, set up, built, started, and something bought in a real browser.

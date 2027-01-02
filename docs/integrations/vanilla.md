@@ -1,6 +1,6 @@
 # Plain JavaScript
 
-`@xevnox/commerce` has no dependencies and needs only `fetch`. Any bundler works, or none:
+`xevnox` has no dependencies and needs only `fetch`. Any bundler works, or none:
 
 ```html
 <ul id="products"></ul>

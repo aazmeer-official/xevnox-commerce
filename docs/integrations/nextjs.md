@@ -3,7 +3,7 @@
 For the App Router, Next.js 15 or newer. Tested with 16.
 
 ```sh
-npm install @xevnox/commerce-next
+npm install xevnox
 ```
 
 ```ini
@@ -24,16 +24,16 @@ Product data is kept for a minute, so somebody can still see a piece that was ju
 
 | Import | Runs | Contains |
 | --- | --- | --- |
-| `@xevnox/commerce-next` | Browser | `NextCommerceProvider` and every [React hook](react.md) |
-| `@xevnox/commerce-next/server` | Server | Cached product data, metadata helpers, `getAdmin` |
-| `@xevnox/commerce-next/webhooks` | Server | Route handler that refreshes the cache |
+| `xevnox/next` | Browser | `NextCommerceProvider` and every [React hook](react.md) |
+| `xevnox/next/server` | Server | Cached product data, metadata helpers, `getAdmin` |
+| `xevnox/next/webhooks` | Server | Route handler that refreshes the cache |
 
 Importing a server entry point from a client component stops the build. A variable that starts with `NEXT_PUBLIC_` and holds a secret key makes the server helpers throw, because Next.js would already have copied it into the browser bundle.
 
 ## Layout
 
 ```tsx
-import { NextCommerceProvider } from "@xevnox/commerce-next";
+import { NextCommerceProvider } from "xevnox/next";
 import type { ReactNode } from "react";
 
 export default function Layout({ children }: { children: ReactNode }) {
@@ -44,7 +44,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 ## Product page
 
 ```tsx
-import { getProduct, getProductOrNotFound, productMetadata } from "@xevnox/commerce-next/server";
+import { getProduct, getProductOrNotFound, productMetadata } from "xevnox/next/server";
 import type { Metadata } from "next";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -68,7 +68,7 @@ Cart, checkout and account data belong to one visitor. Use the hooks in client c
 Create `app/api/commerce/route.ts`:
 
 ```ts
-import { createWebhookHandler } from "@xevnox/commerce-next/webhooks";
+import { createWebhookHandler } from "xevnox/next/webhooks";
 
 export const POST = createWebhookHandler();
 ```
@@ -78,7 +78,7 @@ Then add a webhook in the dashboard that points to `https://your-site/api/commer
 ## Admin access from the server
 
 ```ts
-import { getAdmin } from "@xevnox/commerce-next/server";
+import { getAdmin } from "xevnox/next/server";
 
 export async function lowStock() {
   return (await getAdmin().analytics.get()).lowStock;

@@ -1,13 +1,13 @@
 # React
 
 ```sh
-npm install @xevnox/commerce-react
+npm install xevnox
 ```
 
 ## Provider
 
 ```tsx
-import { CommerceProvider } from "@xevnox/commerce-react";
+import { CommerceProvider } from "xevnox/react";
 import type { ReactNode } from "react";
 
 const config = { apiUrl: "http://localhost:4000", publicKey: "pk_your_public_key" };
@@ -22,7 +22,7 @@ The configuration is checked at once and a mistake is explained in the error. Yo
 ## Reading data
 
 ```tsx
-import { formatMoney, useProducts } from "@xevnox/commerce-react";
+import { formatMoney, useProducts } from "xevnox/react";
 
 export function ProductList() {
   const { products, isLoading, error, isEmpty, refetch } = useProducts({ category: "apparel" });
@@ -36,7 +36,7 @@ export function ProductList() {
 Components that ask for the same thing share one request. Results are reused for 30 seconds; change it with `staleTime`. Data you already have from a server render goes in as `initialData`:
 
 ```tsx
-import { type Product, useProduct } from "@xevnox/commerce-react";
+import { type Product, useProduct } from "xevnox/react";
 
 export function Stock({ initial }: { initial: Product }) {
   const { product = initial } = useProduct(initial.slug, { initialData: initial, staleTime: 10_000 });
@@ -47,7 +47,7 @@ export function Stock({ initial }: { initial: Product }) {
 ## Changing the cart
 
 ```tsx
-import { useAddToCart, useCart } from "@xevnox/commerce-react";
+import { useAddToCart, useCart } from "xevnox/react";
 
 export function AddButton({ variantId }: { variantId: string }) {
   const add = useAddToCart();
@@ -66,7 +66,7 @@ export function AddButton({ variantId }: { variantId: string }) {
 ## Checkout
 
 ```tsx
-import { useCheckout, useCoupons, useQuote, useShippingOptions } from "@xevnox/commerce-react";
+import { useCheckout, useCoupons, useQuote, useShippingOptions } from "xevnox/react";
 
 export function Pay({ address }: { address: { name: string; line1: string; city: string; postalCode?: string; country: string } }) {
   const shipping = useShippingOptions({ country: address.country });
@@ -94,7 +94,7 @@ The coupon from `useCoupons` and the cards from `useGiftCards` are used by `useQ
 While you develop, the payment method `mock` stands in for a provider. It has no hook of its own; take the client:
 
 ```tsx
-import { useCheckout, useCommerce } from "@xevnox/commerce-react";
+import { useCheckout, useCommerce } from "xevnox/react";
 
 function SimulatedPayment() {
   const commerce = useCommerce(); // The SDK itself, for everything that has no hook

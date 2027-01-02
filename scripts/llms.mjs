@@ -9,16 +9,16 @@ const short = `# XEVNOX Commerce ${version}
 
 > A finished, self-hosted commerce backend (PostgreSQL, HTTP API, admin dashboard) with a typed SDK. You write the website. Never write tables, price calculation, stock, checkout, payment webhooks or a login for a shop that uses it: they exist.
 
-More: llms-full.txt next to this file has all guides and every type. The HTTP API is in openapi.json of @xevnox/commerce-server, and at GET /v1/openapi.json on every running server.
+More: llms-full.txt next to this file has all guides and every type. The HTTP API is in dist/server/openapi.json of the package, and at GET /v1/openapi.json on every running server.
 
 ## Which package
 
-- \`@xevnox/commerce\`: SDK for any website, and for none. \`createCommerce({ apiUrl, publicKey })\`
-- \`@xevnox/commerce-react\`: \`<CommerceProvider config={{ apiUrl, publicKey }}>\` and hooks
-- \`@xevnox/commerce-next\`: Next.js 15 or newer. \`<NextCommerceProvider>\` and the same hooks; \`@xevnox/commerce-next/server\` has cached data for server components (getProducts, getProduct, getProductOrNotFound, getCategories, getCollection, getStore, productMetadata, getAdmin)
-- \`@xevnox/commerce/admin\`: \`createAdmin({ apiUrl, secretKey })\` for programs on your own server: products, categories, orders, refunds, shipping, discounts, reports
-- \`@xevnox/commerce/webhooks\`: \`verifyWebhook(body, signature, secret)\`
-- \`@xevnox/commerce-server\`: the server itself, command \`xevnox\`. Payment and email plugins: \`@xevnox/commerce-stripe\`, \`-jazzcash\`, \`-easypaisa\`, \`-smtp\`
+- \`xevnox\`: SDK for any website, and for none. \`createCommerce({ apiUrl, publicKey })\`
+- \`xevnox/react\`: \`<CommerceProvider config={{ apiUrl, publicKey }}>\` and hooks
+- \`xevnox/next\`: Next.js 15 or newer. \`<NextCommerceProvider>\` and the same hooks; \`xevnox/next/server\` has cached data for server components (getProducts, getProduct, getProductOrNotFound, getCategories, getCollection, getStore, productMetadata, getAdmin)
+- \`xevnox/admin\`: \`createAdmin({ apiUrl, secretKey })\` for programs on your own server: products, categories, orders, refunds, shipping, discounts, reports
+- \`xevnox/webhooks\`: \`verifyWebhook(body, signature, secret)\`
+- \`xevnox/server\`: the server itself, command \`xevnox\`. Payment and email plugins: \`xevnox/stripe\`, \`/jazzcash\`, \`/easypaisa\`, \`/smtp\`
 - A whole new project: \`npx create-xevnox-app my-store --template nextjs|react|typescript --yes\`
 
 ## Settings of a website
@@ -30,7 +30,7 @@ More: llms-full.txt next to this file has all guides and every type. The HTTP AP
 ## From product to order
 
 \`\`\`ts
-import { CommerceError, createCommerce, formatMoney } from "@xevnox/commerce";
+import { CommerceError, createCommerce, formatMoney } from "xevnox";
 const commerce = createCommerce({ apiUrl, publicKey }); // Keeps cart, session and checkout in localStorage
 
 const { items } = await commerce.products.list({ category: "Clothing", search: "shirt", sort: "price_asc", limit: 20 });
@@ -67,7 +67,7 @@ React has the same as hooks: useCommerce (the SDK itself, for example for mockCo
 
 Folder with \`.env\`: NODE_ENV=development, DATABASE_URL, PORT=4000, PUBLIC_URL=http://localhost:4000, CORS_ORIGINS=http://localhost:3000. Start with \`npx xevnox dev\` (migrates, simulated payments on, dashboard at /admin). Automatic tests share one address: raise RATE_LIMIT_MAX (300 a minute) and RATE_LIMIT_STRICT_MAX (20).
 
-A script that fills an empty database (complete in llms-full.txt, "The server in your own project"): \`createPool\`, \`migrate\`, \`createStore(pool, name, { currency })\` and \`createAdminUser\` from \`@xevnox/commerce-server\`, then \`buildApp({ pool })\`, \`app.listen\` and the admin SDK:
+A script that fills an empty database (complete in llms-full.txt, "The server in your own project"): \`createPool\`, \`migrate\`, \`createStore(pool, name, { currency })\` and \`createAdminUser\` from \`xevnox/server\`, then \`buildApp({ pool })\`, \`app.listen\` and the admin SDK:
 
 \`\`\`js
 await admin.products.create({ title: "Mug", slug: "mug", category: "Kitchen", status: "active", variants: [{ sku: "MUG", title: "Default", price: 1200, stock: 10 }] });
@@ -111,7 +111,7 @@ const GUIDES = [
 const parts = [short];
 for (const guide of GUIDES) parts.push(`<!-- docs/${guide}.md -->\n\n${(await read(`docs/${guide}.md`)).trim()}\n`);
 parts.push(
-  `<!-- packages/commerce/src/types.ts -->\n\n# Types of @xevnox/commerce\n\n\`\`\`ts\n${(await read("packages/commerce/src/types.ts")).trim()}\n\`\`\`\n`,
+  `<!-- packages/commerce/src/types.ts -->\n\n# Types of xevnox\n\n\`\`\`ts\n${(await read("packages/commerce/src/types.ts")).trim()}\n\`\`\`\n`,
 );
 const out = { "llms.txt": short, "llms-full.txt": parts.join("\n") };
 for (const [name, text] of Object.entries(out)) {

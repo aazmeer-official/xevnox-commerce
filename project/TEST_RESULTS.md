@@ -8,6 +8,7 @@
 | Unit and integration tests, real PostgreSQL | `pnpm test` | **447 passed**, 0 failed, 0 skipped, 26 files |
 | Browser journeys, production builds, Chromium | `pnpm test:e2e` | **23 passed**, 0 failed |
 | The same in Firefox and WebKit, the engine of Safari | `BROWSER_NAME=firefox pnpm test:e2e`, on GitHub | **23 passed** in each |
+| A new project from each template, from `xevnox@0.2.0` **on npm** | `node scripts/check-starters.mjs --npm` | **3 passed**, on Linux |
 | A new project from each template, from the one package `xevnox` | `node scripts/check-starters.mjs --one` | **3 passed**: Next.js and TypeScript with npm, React with pnpm. [On GitHub](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53232464348) also **3 on Windows and 3 on macOS** |
 | A new project from each template | `node scripts/check-starters.mjs` | **3 passed**: Next.js and TypeScript with npm, React with pnpm. On GitHub also **3 on Windows and 3 on macOS** |
 | Protections removed on purpose | `node scripts/check-tests.mjs` | **88 of 88 noticed** |
@@ -40,4 +41,4 @@
 
 ## Not tested
 
-Real payments, refunds and emails. Backups at a real storage service. A server on the internet. Publishing on npm. Yarn, Safari on a real device, screen readers. Load over days, or with several servers. Anything by a person who does not know the project.
+Real payments, refunds and emails. Backups at a real storage service. A server on the internet. Yarn, Safari on a real device, screen readers. Load over days, or with several servers. Anything by a person who does not know the project.

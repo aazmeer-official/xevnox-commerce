@@ -1,7 +1,7 @@
 <!-- Made by scripts/reference.mjs from the comments in the source. Change them there. -->
 # React hooks
 
-Everything in `@xevnox/commerce-react`, which `@xevnox/commerce-next` offers as well. The [React guide](../integrations/react.md) explains how they work together.
+Everything in `xevnox/react`, which `xevnox/next` offers as well. The [React guide](../integrations/react.md) explains how they work together.
 
 ## CommerceProvider
 

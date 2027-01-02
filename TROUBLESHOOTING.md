@@ -62,7 +62,7 @@ Start with `pnpm xevnox doctor`, or `docker compose run --rm api doctor`. It fin
 
 ## Next.js
 
-**`'server-only' cannot be imported from a Client Component`.** A file with `"use client"` imports `@xevnox/commerce-next/server`. Load the data in a server component and pass it down, or use a hook.
+**`'server-only' cannot be imported from a Client Component`.** A file with `"use client"` imports `xevnox/next/server`. Load the data in a server component and pass it down, or use a hook.
 
 **Old products on the page.** Pages are cached for 60 seconds. The [webhook handler](docs/integrations/nextjs.md#refresh-at-once-when-the-store-changes) refreshes them at once.
 

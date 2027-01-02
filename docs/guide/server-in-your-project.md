@@ -4,7 +4,7 @@
 
 ## Three files
 
-Install `@xevnox/commerce-server` and `@xevnox/commerce`, or the one package `xevnox`, which is [both](install.md#names-in-the-examples). Then make a folder `server` with these.
+Install `xevnox`. Then make a folder `server` with these.
 
 **`.env`** holds settings and secrets. Git must ignore it.
 
@@ -27,8 +27,8 @@ MEDIA_DIR=./media
 **`setup.mjs`** fills an empty database:
 
 ```ts
-import { createAdmin } from "@xevnox/commerce/admin";
-import { buildApp, createAdminUser, createPool, createStore, migrate } from "@xevnox/commerce-server";
+import { createAdmin } from "xevnox/admin";
+import { buildApp, createAdminUser, createPool, createStore, migrate } from "xevnox/server";
 
 process.loadEnvFile(new URL(".env", import.meta.url));
 const pool = createPool(process.env.DATABASE_URL ?? "");
@@ -73,20 +73,3 @@ npx xevnox doctor    # finds mistakes in the settings
 ```
 
 The dashboard is at `/admin` of this address. `GET /health/ready` answers 200 when the server can work.
-
-## With packages from files
-
-The easiest is [the one package](install.md#until-it-is-on-npm): a single file that needs no others. The separate packages come, until they are on npm, as `.tgz` files that need each other. In the `package.json` of a project with one folder:
-
-```json
-{
-  "dependencies": {
-    "@xevnox/commerce": "file:./packages/xevnox-commerce-0.2.0.tgz",
-    "@xevnox/commerce-react": "file:./packages/xevnox-commerce-react-0.2.0.tgz",
-    "@xevnox/commerce-server": "file:./packages/xevnox-commerce-server-0.2.0.tgz"
-  },
-  "overrides": { "@xevnox/commerce": "$@xevnox/commerce", "@xevnox/commerce-react": "$@xevnox/commerce-react" }
-}
-```
-
-For Next.js add `@xevnox/commerce-next` in the same way.

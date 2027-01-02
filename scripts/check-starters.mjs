@@ -1,7 +1,8 @@
 // Makes a project from every template exactly as a developer would: packed packages, an empty folder, a real installation. Then it builds it,
 // starts it and buys something in a real browser. Nothing in a generated project is repaired by this script.
-// Usage: STARTER_DATABASE_URL=postgres://user:password@127.0.0.1:5432/ node scripts/check-starters.mjs [--one] [nextjs react typescript]
+// Usage: STARTER_DATABASE_URL=postgres://user:password@127.0.0.1:5432/ node scripts/check-starters.mjs [--one | --npm] [nextjs react typescript]
 // With --one the projects are made by "xevnox create" and need only the package "xevnox".
+// --npm does the same with the version that is on npm, and with nothing from here.
 // The databases starter_<template> are deleted and made again. Needs "pnpm build" first, and the ports 3000 and 4000.
 import { spawn, spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
@@ -15,8 +16,9 @@ import { root, shell } from "./files.mjs";
 const base = process.env.STARTER_DATABASE_URL ?? "postgres://xev:xev@127.0.0.1:5432/";
 // Different package managers, so that each of them is tried at least once.
 const PM = { nextjs: "npm", react: "pnpm", typescript: "npm" };
-const one = process.argv.includes("--one");
-const named = process.argv.slice(2).filter((a) => a !== "--one");
+const npm = process.argv.includes("--npm");
+const one = npm || process.argv.includes("--one");
+const named = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const chosen = named.length ? named : Object.keys(PM);
 // On Windows the folder for temporary files can have a short name such as RUNNER~1, which no developer's project has.
 const dir = realpathSync.native(await mkdtemp(join(tmpdir(), "xevnox-starters-")));
@@ -33,7 +35,7 @@ const until = async (what, ok, seconds = 90) => {
 const answers = (url) => async () => (await fetch(url)).ok;
 let browser;
 try {
-  run("node", ["scripts/pack.mjs", join(dir, "packed")], root);
+  if (!npm) run("node", ["scripts/pack.mjs", join(dir, "packed")], root);
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   for (const template of chosen) {
     const started = Date.now();
@@ -49,16 +51,15 @@ try {
       ? [join(root, "packages/xevnox/bin/xevnox.js"), "create"]
       : [join(root, "packages/create-xevnox-app/bin/create-xevnox-app.js")];
     run(
-      "node",
+      npm ? "npx" : "node",
       [
-        ...create,
+        ...(npm ? ["--yes", "xevnox@latest", "create"] : create),
         name,
         "--template",
         template,
         "--pm",
         pm,
-        "--packages",
-        join(dir, "packed"),
+        ...(npm ? [] : ["--packages", join(dir, "packed")]),
         "--database-url",
         base + database,
         "--currency",

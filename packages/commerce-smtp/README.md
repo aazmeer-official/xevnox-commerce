@@ -1,5 +1,7 @@
 # @xevnox/commerce-smtp
 
+On npm this is part of the package `xevnox`: `npm install xevnox`, and import from `xevnox/smtp`.
+
 Sends the emails of `@xevnox/commerce-server` through any SMTP server.
 
 ```ts

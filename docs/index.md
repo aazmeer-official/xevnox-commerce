@@ -60,16 +60,13 @@ A shop is easy to draw and hard to keep right. Each of these has a test.
 
 ## Start
 
-With Node.js 22, pnpm and PostgreSQL or Docker:
+With Node.js 22, and PostgreSQL 16 or Docker:
 
 ```sh
-git clone https://github.com/aazmeer-official/xevnox-commerce.git
-cd xevnox-commerce && pnpm install && pnpm build
-node scripts/pack.mjs /tmp/xevnox-packages
-npx --package /tmp/xevnox-packages/xevnox-0.2.0.tgz xevnox create ~/my-store --packages /tmp/xevnox-packages
+npx xevnox create my-store
 ```
 
-You get a working shop and its dashboard, with sample products. On npm it will be one line, `npx xevnox create my-store`; the package is [not there yet](/docs/guide/install).
+You get a working shop and its dashboard, with sample products. To add it to a project you have: `npm install xevnox`. See [Installation](/docs/guide/install).
 
 ## Before you sell with it
 

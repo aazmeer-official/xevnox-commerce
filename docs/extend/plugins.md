@@ -3,7 +3,7 @@
 A plugin adds payment providers, couriers, tax services, search, email, file storage, checkout rules or reactions to events, without changes to the server's code.
 
 ```ts
-import { definePlugin } from "@xevnox/commerce-server";
+import { definePlugin } from "xevnox/server";
 import { z } from "zod";
 
 export const localCourier = definePlugin({
@@ -92,7 +92,7 @@ Its providers, rules and event handlers then do not exist for this store. Paymen
 ### Payment provider
 
 ```ts
-import type { PaymentProvider } from "@xevnox/commerce-server";
+import type { PaymentProvider } from "xevnox/server";
 
 export const provider: PaymentProvider = {
   name: "example-pay",
@@ -132,7 +132,7 @@ Register it with `context.addPaymentProvider(provider)`. Whatever it says, the s
 ### Tax, search, email and storage
 
 ```ts
-import type { EmailProvider, SearchProvider, StorageProvider, TaxProvider } from "@xevnox/commerce-server";
+import type { EmailProvider, SearchProvider, StorageProvider, TaxProvider } from "xevnox/server";
 
 export const tax: TaxProvider = {
   name: "example-tax",

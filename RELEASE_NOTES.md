@@ -2,11 +2,11 @@
 
 ## Cash on delivery, 2 January 2027
 
-Not released yet.
+**Published on npm as [`xevnox@0.2.0`](https://www.npmjs.com/package/xevnox), a development preview.**
 
 **New**
 
-- One package for everything: `npm install xevnox`, or `npx xevnox create my-store`. The separate packages stay as they are. See [Installation](docs/guide/install.md).
+- One package for everything: `npm install xevnox`, or `npx xevnox create my-store`. The separate packages stay in the repository and are not on npm. See [Installation](docs/guide/install.md).
 - [Cash on delivery](PAYMENTS.md#cash-on-delivery), with limits per order, country and person. Staff book the cash when it arrives, and a refused parcel goes back into stock without a refund. Off until you switch it on.
 - `deploy/offsite.sh` copies the newest backup to another place and proves that the copy is whole.
 
@@ -21,7 +21,7 @@ Not released yet.
 
 ## The ecosystem, 1 January 2027
 
-Not released yet either.
+Part of `xevnox@0.2.0`.
 
 **New**
 

@@ -19,7 +19,7 @@ Two more workflows run for every proposed change and once a week:
 | `systems.yml` | Every journey in Firefox and WebKit, and a new project from every template on Windows and macOS, made with `xevnox create` |
 | `codeql.yml` | GitHub's own scanner for security mistakes. What it finds is in the log and under **Security** |
 
-`pages.yml` publishes this documentation as a website and `release.yml` the packages. Both wait until somebody starts them, and nobody has.
+`pages.yml` publishes this documentation as a website and `release.yml` the packages. Both wait until somebody starts them. The website was never published.
 
 The workflow may only read the repository. It needs no secrets. The actions it uses are pinned to exact commits, and Dependabot proposes newer ones.
 
@@ -61,16 +61,15 @@ packs the last commit into `XEVNOX-FINAL-PRODUCTION.zip` and prints its checksum
 
 ## Publish to npm
 
-Nothing is published automatically, and nothing has been published.
+Nothing is published automatically. [`xevnox@0.2.0`](https://www.npmjs.com/package/xevnox) was published on 2 January 2027 by [this run](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53238478633), with a signed statement of where it was built. A published version can never be replaced, and after three days hardly be removed.
 
-There are two ways. Once published, a version can never be replaced, and after three days hardly be removed.
+**The next version of `xevnox`.**
 
-**The one package `xevnox`.** It needs no organisation, only an account on npm. The name was free on 2 January 2027.
-
-1. On npm make a granular access token with **Read and write** for all packages, **Bypass two-factor authentication** and a short life, and save it on GitHub under **Settings, Environments, npm** as the secret `NPM_TOKEN`. Never put it into a file or a chat.
-2. Start the workflow **release** and choose `xevnox`. It builds, runs the package check and publishes. On your own machine it is `npm login && pnpm release:one`.
-3. Then delete the token. npm plans to end publishing with such tokens on 28 February 2027. For later versions add a trusted publisher in the settings of the package on npm: GitHub Actions, this repository, `release.yml`, environment `npm`. It needs no secret.
-4. Look at it from an empty folder: `npx xevnox create my-store`. Then take the notes "not on npm yet" out of the documentation.
+1. Once: in the settings of the package on npm, add a trusted publisher: GitHub Actions, this repository, `release.yml`, environment `npm`. Then no token is needed. It asks for a newer npm than the one in Node.js 22, so add `npm install -g npm@11` to the workflow. This was not tried yet. npm plans to end publishing with tokens on 28 February 2027.
+2. `pnpm changeset version`, then `pnpm check && pnpm test && pnpm test:e2e`, and commit. A version that exists is refused.
+3. Start the workflow **release** and choose `xevnox`. Once is enough: a second run at the same time is refused.
+4. npm may hold the version under **Staged Packages**. Compare version and number of files, and approve it there with two-factor authentication.
+5. Try what everybody gets: `node scripts/check-starters.mjs --npm`.
 
 **All packages separately.**
 

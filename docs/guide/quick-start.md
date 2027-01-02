@@ -5,7 +5,7 @@ This buys a product with a simulated payment, in five minutes and without a page
 ## 1. Create the client
 
 ```ts
-import { createCommerce } from "@xevnox/commerce";
+import { createCommerce } from "xevnox";
 
 export const commerce = createCommerce({
   apiUrl: "http://localhost:4000",
@@ -18,7 +18,7 @@ The public key can read active products and use its own carts. It is safe in a b
 ## 2. Show products
 
 ```ts
-import { formatMoney } from "@xevnox/commerce";
+import { formatMoney } from "xevnox";
 
 const { items } = await commerce.products.list({ limit: 10 });
 for (const product of items) {

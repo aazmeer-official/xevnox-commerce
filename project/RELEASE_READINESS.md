@@ -6,7 +6,7 @@ As of 2 January 2027. A developer, or an AI assistant, can build and try a compl
 
 **Why not less:** every module of the self-hosted part is built and tested. [447 tests and 23 browser journeys](TEST_RESULTS.md) pass here and on GitHub, in three browsers, and a new project works without a repair on Linux, Windows and macOS. Three shops were built on it by assistants that had never seen it.
 
-**Why not BETA READY:** nobody has sold anything with it. No real email has been delivered, nobody can install the packages from npm, and no server on the internet has ever run it. Cash on delivery and bank transfer need no provider, so those two are not held up by one. Cards and wallets still are: Stripe, JazzCash and Easypaisa have only ever been answered by stand-ins.
+**Why not BETA READY:** nobody has sold anything with it. No real email has been delivered, and no server on the internet has ever run it. Cash on delivery and bank transfer need no provider, so those two are not held up by one. Cards and wallets still are: Stripe, JazzCash and Easypaisa have only ever been answered by stand-ins.
 
 **Why never PRODUCTION READY by tests alone:** there was no independent security review.
 
@@ -14,7 +14,7 @@ As of 2 January 2027. A developer, or an AI assistant, can build and try a compl
 
 | To reach | Needed |
 | --- | --- |
-| BETA READY | Real emails from your domain. The packages on npm, or a decision that they stay private. One shop on a real server for some weeks, with a backup restored from elsewhere. Cash on delivery and bank transfer are enough for it; each other provider counts only after its own sandbox test |
+| BETA READY | Real emails from your domain. One shop on a real server for some weeks, with a backup restored from elsewhere. Cash on delivery and bank transfer are enough for it; each other provider counts only after its own sandbox test |
 | PRODUCTION CANDIDATE | The independent security review, and its findings corrected. Real payments and refunds with small amounts. Monitoring that wakes somebody |
 | PRODUCTION READY | The first real customers for some months without a loss of money or data |
 
@@ -52,4 +52,4 @@ Who has to do what: [EXTERNAL_BLOCKERS.md](EXTERNAL_BLOCKERS.md).
 | `@xevnox/commerce`, `-react`, `-next`, `-server` | yes, in a shop that sells something | no |
 | `-stripe`, `-jazzcash`, `-easypaisa`, `-smtp` | yes, loaded | no |
 | `create-xevnox-app` | yes, all templates | no |
-| `xevnox`, all of them in one | yes, alone in an empty folder: every entry, and all templates | no |
+| `xevnox`, all of them in one | yes, alone in an empty folder: every entry, and all templates | **yes**, 0.2.0. Installed from there, and bought from all three templates |
