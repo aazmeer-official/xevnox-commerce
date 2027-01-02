@@ -1,5 +1,7 @@
 import { defineConfig } from "vitepress";
 
+const SITE = "https://aazmeer-official.github.io/xevnox-commerce/";
+const IMAGE = "https://raw.githubusercontent.com/aazmeer-official/xevnox-commerce/main/docs/images/social.png";
 const page = (text: string, link: string) => ({ text, link });
 const docs = (text: string, file: string) => page(text, `/docs/${file}`);
 // The site shows the same files that people read in the repository: the documents in its root and the guides in docs/.
@@ -7,7 +9,28 @@ export default defineConfig({
   title: "XEVNOX Commerce",
   // GitHub Pages shows a project below its name.
   base: process.env.DOCS_BASE ?? "/",
-  description: "Headless commerce backend and TypeScript SDK",
+  description: "Open-source headless ecommerce backend for Node.js and PostgreSQL, with cash on delivery, a dashboard and a TypeScript SDK",
+  lang: "en",
+  sitemap: { hostname: SITE },
+  head: [
+    ["meta", { property: "og:type", content: "website" }],
+    ["meta", { property: "og:site_name", content: "XEVNOX Commerce" }],
+    ["meta", { property: "og:image", content: IMAGE }],
+    ["meta", { name: "twitter:card", content: "summary_large_image" }],
+    ["meta", { name: "twitter:image", content: IMAGE }],
+  ],
+  // What search engines and shared links show for each page.
+  transformPageData(data) {
+    const url = SITE + data.relativePath.replace(/(^|\/)index\.md$/, "$1").replace(/\.md$/, "");
+    const text = data.description || "Open-source headless ecommerce with cash on delivery, self-hosted";
+    data.frontmatter.head ??= [];
+    data.frontmatter.head.push(
+      ["link", { rel: "canonical", href: url }],
+      ["meta", { property: "og:url", content: url }],
+      ["meta", { property: "og:title", content: data.title || "XEVNOX Commerce" }],
+      ["meta", { property: "og:description", content: text }],
+    );
+  },
   srcDir: "..",
   srcExclude: ["examples/**", "packages/create-xevnox-app/templates/**", "**/CHANGELOG.md", ".*/**", "packages/*/dist/**"],
   rewrites: { "docs/index.md": "index.md" },

@@ -1,8 +1,10 @@
-# xevnox
+# xevnox: headless ecommerce with cash on delivery
 
 **You design the shop. XEVNOX keeps its books.** A commerce server that you run yourself, its dashboard, and a typed SDK, in one package.
 
 > **Development preview.** Status: DEVELOPMENT READY. This is **not ready for production**. Stripe, JazzCash, Easypaisa and email were never tried with a real account, no shop has used it with real customers, and nobody from outside has reviewed its security. Use it to build and to try out.
+
+![An order with cash on delivery, from the shop to the cash in the dashboard](https://raw.githubusercontent.com/aazmeer-official/xevnox-commerce/main/docs/images/cash-on-delivery.webp)
 
 ## A new shop
 

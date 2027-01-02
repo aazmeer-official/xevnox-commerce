@@ -1,11 +1,17 @@
-# XEVNOX Commerce
+# XEVNOX Commerce: open-source headless ecommerce with cash on delivery
 
 [![CI](https://github.com/aazmeer-official/xevnox-commerce/actions/workflows/ci.yml/badge.svg)](https://github.com/aazmeer-official/xevnox-commerce/actions/workflows/ci.yml)
 [![Browsers and systems](https://github.com/aazmeer-official/xevnox-commerce/actions/workflows/systems.yml/badge.svg)](https://github.com/aazmeer-official/xevnox-commerce/actions/workflows/systems.yml)
 [![npm](https://img.shields.io/npm/v/xevnox?color=0b5b46)](https://www.npmjs.com/package/xevnox)
 [![MIT licence](https://img.shields.io/badge/licence-MIT-0b5b46)](https://github.com/aazmeer-official/xevnox-commerce/blob/main/LICENSE)
 
-**You design the shop. XEVNOX keeps its books.** A commerce server that you run yourself, and a typed SDK to build on. It decides prices, stock, payments and orders, so your pages can look like anything.
+**You design the shop. XEVNOX keeps its books.** A self-hosted ecommerce backend for Node.js and PostgreSQL, with a dashboard and a typed SDK for React, Next.js or any other page. In many countries most people pay when the parcel arrives, so cash on delivery is part of the core and not an afterthought.
+
+```sh
+npx xevnox create my-store
+```
+
+![An order with cash on delivery: chosen at the checkout, shown as due in the dashboard, and booked when the courier brings the money](docs/images/cash-on-delivery.webp)
 
 | Taana, Next.js | Kilohertz, React | Nukkar, plain JavaScript |
 | --- | --- | --- |
@@ -104,8 +110,19 @@ Payments in the demo are simulated. No money is ever charged.
 | `pnpm test:e2e` | Sets up the demo, builds the shops, runs the browser tests |
 | `pnpm check` | Lint, types, documentation, package contents, secrets |
 
+## Is it the right one for you?
+
+| You | Use |
+| --- | --- |
+| Sell to real customers today and cannot risk anything | [Medusa](https://github.com/medusajs/medusa), [Vendure](https://github.com/vendurehq/vendure) or [Saleor](https://github.com/saleor/saleor). They have years of use behind them, and this has not |
+| Want a shop without programming | A hosted service, or WooCommerce |
+| Build a shop of your own design, where people pay cash at the door | This one. Try it, and say what is missing |
+| Learn how orders, stock and payments stay correct | This one. Start with [How it works](ARCHITECTURE.md) |
+
 ## Help, and helping
 
 Something unclear or broken? [Write an issue](https://github.com/aazmeer-official/xevnox-commerce/issues/new/choose). A security problem? Not there, please: [SECURITY.md](SECURITY.md). Want to change the code? [CONTRIBUTING.md](CONTRIBUTING.md).
 
 [MIT licence](https://github.com/aazmeer-official/xevnox-commerce/blob/main/LICENSE). Tax rates are whatever you enter. Nothing here is tax or legal advice.
+
+Useful to you, or something to watch? A star helps others to find it.
