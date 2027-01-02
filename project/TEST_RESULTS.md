@@ -17,7 +17,7 @@
 | Scan of the whole source | CodeQL, `security-extended` | 13 findings, judged in [Security review](SECURITY_REVIEW.md#what-codeql-found) |
 | Load, with 50,000 orders, measured on 1 January and not again | `node scripts/load-test.mjs 10` | 54 to 58 purchases a second, see [Testing](../TESTING.md#performance) |
 | Four shops made by AI assistants | `node benchmark/acceptance.mjs` | 17 of 17 each, see [Benchmark](../BENCHMARK.md) |
-| The workflows on GitHub | [ci](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53207799992), [systems](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53207800008), [codeql](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53207799972), commit `90750c4` | **All jobs passed** |
+| The workflows on GitHub | [ci](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53221447631), [systems](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53221447604), [codeql](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53221447629), commit `dcba9ff` | **All jobs passed** |
 
 ## What failed on the way
 
