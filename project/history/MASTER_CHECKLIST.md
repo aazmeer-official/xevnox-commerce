@@ -5,9 +5,9 @@ Every requirement with its state and the evidence for it. `pnpm check` opens eve
 | Source | Requirements | Tested | Implemented | Partial | Missing | Needs something from outside | Not applicable |
 | --- | --: | --: | --: | --: | --: | --: | --: |
 | Phase 3 contract | 225 | 151 | 74 | 0 | 0 | 0 | 0 |
-| Original prompt, sections 2 and 4 to 31 | 579 | 237 | 320 | 1 | 3 | 3 | 15 |
+| Original prompt, sections 2 and 4 to 31 | 579 | 238 | 320 | 1 | 3 | 3 | 14 |
 | Final directive, sections 1 to 17 | 366 | 240 | 114 | 0 | 0 | 7 | 5 |
-| **Together** | **1170** | **628** | **508** | **1** | **3** | **10** | **20** |
+| **Together** | **1170** | **629** | **508** | **1** | **3** | **10** | **19** |
 
 | State | Means |
 | --- | --- |
@@ -16,7 +16,7 @@ Every requirement with its state and the evidence for it. `pnpm check` opens eve
 | **Needs something from outside** | Built and tried with a stand-in. The last step needs an account, a network or a service that was not available |
 | **Independently verified** | Not a column, because it is true for almost nothing. The review of 1 January 2027 ran no test. It confirmed by its own calculation the checksum of the archive and the signature of JazzCash's worked example, and by reading that prices are calculated on the server |
 
-Earlier versions of this list called both of the first two states "completed". That was too generous, and the review also showed that a tick is no proof: the requirements on idempotent payment starts, on stores kept apart by the database and on refunds were ticked while they had [defects](SECURITY.md#found-by-the-second-review). Those are corrected and tested now. Others may still be hidden.
+Earlier versions of this list called both of the first two states "completed". That was too generous, and the review also showed that a tick is no proof: the requirements on idempotent payment starts, on stores kept apart by the database and on refunds were ticked while they had [defects](../../SECURITY.md#found-by-the-second-review). Those are corrected and tested now. Others may still be hidden.
 
 Many requirements appear in more than one source. They are listed each time, so every line of the originals can be found again.
 
@@ -47,7 +47,7 @@ The count of the contract has not changed: 225 tasks in the groups A to K, with 
 | --- | --- | --- |
 | `H15` Gift card foundation | Not done | Done, as a full ledger with its own tests |
 | `K10` Docker setup instructions | Partial, the image was never built | Done. The containers were built and run |
-| The other 223 | Complete | Checked again against the source. Two were weaker than reported: the fixed order of one payment per order (`I`, payments) had to be rebuilt for gift cards, and limits, roles and reports had the gaps listed in [Security](SECURITY.md#what-the-audit-found) |
+| The other 223 | Complete | Checked again against the source. Two were weaker than reported: the fixed order of one payment per order (`I`, payments) had to be rebuilt for gift cards, and limits, roles and reports had the gaps listed in [Security](../../SECURITY.md#what-the-audit-found) |
 
 The original prompt never had numbers for its requirements. Here every bullet of its sections 2 and 4 to 31 counts as one. Section 3 is a proposed folder structure, 1 and 32 to 34 describe goals and ways of working.
 
@@ -585,7 +585,7 @@ The original prompt never had numbers for its requirements. Here every bullet of
 | P9.18 | Order history | tested | `orders.ts`: "timeline", `features.test.ts`: "collects notes and history" |
 | P9.19 | Customer order access | tested | `integration.test.ts`: "hides other customers' orders", `features.test.ts`: "lets a guest follow, print and return an order" |
 | P9.20 | Admin order management | tested | `packages/server/admin/sales.js`, `admin.spec.ts`: "admin journey" |
-| P9.21 | Pending | not applicable | `docs/storefront/orders.md`: "An order exists only when it has been paid". Before that it is a checkout |
+| P9.21 | Pending | tested | `cash.test.ts`: "places the order at once and never calls it paid". With every other method it is a checkout until it is paid |
 | P9.22 | Confirmed | implemented | `states.ts`: "confirmed" |
 | P9.23 | Processing | implemented | `states.ts`: "processing" |
 | P9.24 | Shipped | implemented | `states.ts`: "shipped" |
@@ -833,7 +833,7 @@ The original prompt never had numbers for its requirements. Here every bullet of
 | P20.2 | Autocomplete-friendly APIs | implemented | `packages/commerce/src/index.ts` |
 | P20.3 | Consistent errors | implemented | `http.ts`: "class CommerceError" |
 | P20.4 | Meaningful error codes | implemented | `errors.ts`, `docs/storefront/errors.md` |
-| P20.5 | Clear documentation | implemented | `README.md`: "Documentation" |
+| P20.5 | Clear documentation | implemented | `docs/README.md`: "Who are you" |
 | P20.6 | Practical examples | tested | `check-docs.mjs`: "type-check", `examples/quickstart.mjs` |
 | P20.7 | Configuration validation | tested | `xevnox.config.mjs`: "Also set", `cli.test.ts`: "is set up step by step, and every step says what is wrong" |
 | P20.8 | Environment templates | tested | `.env.example`, `cli.test.ts`: "gets a private .env that is never overwritten" |

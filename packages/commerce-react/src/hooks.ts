@@ -50,6 +50,7 @@ export function useStore(options?: QueryOptions<StoreInfo>): QueryResult<StoreIn
 }
 
 // ---- Catalogue ----
+/** Products with search, filters and pages. Takes the same query as `commerce.products.list`. */
 export function useProducts(
   query: ProductQuery = {},
   options?: QueryOptions<Page<Product>>,
@@ -58,6 +59,7 @@ export function useProducts(
   const q = useQuery(`products:${stable(query)}`, () => client.products.list(query), options);
   return { ...q, products: q.data?.items ?? [], total: q.data?.total ?? 0, isEmpty: q.data?.total === 0 };
 }
+/** One product by id or slug. `notFound` is true when there is none, so you can show the right page. */
 export function useProduct(
   idOrSlug: string | undefined,
   options: QueryOptions<Product> = {},
@@ -69,6 +71,7 @@ export function useProduct(
   });
   return { ...q, product: q.data, notFound: q.error?.code === "PRODUCT_NOT_FOUND" };
 }
+/** All categories. `parentId` makes them a tree. */
 export function useCategories(options?: QueryOptions<Category[]>): QueryResult<Category[]> & { categories: Category[] } {
   const { client } = useContextValue();
   const q = useQuery("categories", () => client.categories.list(), { staleTime: 300_000, ...options });
@@ -80,6 +83,7 @@ export function useCollections(options?: QueryOptions<Collection[]>): QueryResul
   const q = useQuery("collections", () => client.collections.list(), { staleTime: 300_000, ...options });
   return { ...q, collections: q.data ?? [] };
 }
+/** Products that share collections, the category or tags with this one. */
 export function useRelatedProducts(
   idOrSlug: string | undefined,
   limit = 4,
@@ -120,6 +124,7 @@ export function useReviews(
 }
 
 // ---- Cart ----
+/** The cart, shared by all components. A change in one of them shows up everywhere. */
 export function useCart(): QueryResult<Cart> & {
   cart: Cart | undefined;
   items: CartItem[];
@@ -170,6 +175,7 @@ export const useUpdateCartItem = (): Mutation<[itemId: string, quantity: number]
     quantity <= 0 ? client.cart.remove(itemId) : client.cart.update(itemId, { quantity }),
   );
 };
+/** `mutate(itemId)` removes one line. */
 export const useRemoveFromCart = (): Mutation<[itemId: string], Cart> => {
   const { client } = useContextValue();
   return useCartMutation((itemId: string) => client.cart.remove(itemId));
@@ -260,6 +266,7 @@ export function useQuote(
   const q = useQuery(`quote:${cartSignature(cart)}:${stable(full)}`, () => client.cart.quote(full), { enabled: !!cart?.items.length });
   return { ...q, quote: q.data };
 }
+/** Shipping methods for this cart and destination. Waits until a country is known. */
 export function useShippingOptions(to: Destination | undefined): QueryResult<ShippingOption[]> & { options: ShippingOption[] } {
   const { client } = useContextValue();
   const { cart } = useCart();
@@ -270,6 +277,7 @@ export function useShippingOptions(to: Destination | undefined): QueryResult<Shi
 }
 
 // ---- Checkout ----
+/** The whole way from cart to order: `create`, then `pay`, `follow` the payment and `verify` it. `resume` continues after a reload. */
 export function useCheckout() {
   const { client, store } = useContextValue();
   // Only looked up on request: most pages have no open checkout.
@@ -344,6 +352,7 @@ const PERSONAL = [
   "my-reviews",
   "guest-order",
 ];
+/** Who is signed in, and everything about signing in: register, log in and out, forgotten passwords, confirming the email. */
 export function useAuth() {
   const { client, store } = useContextValue();
   const q = useQuery<Customer | null>("customer", async () => {
@@ -395,6 +404,7 @@ export function useAuth() {
     }),
   };
 }
+/** The signed-in customer with saved addresses and reviews, and the actions to change them. */
 export function useCustomer() {
   const { client, store } = useContextValue();
   const { customer, isSignedIn, isLoading } = useAuth();

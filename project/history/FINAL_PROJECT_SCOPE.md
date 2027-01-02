@@ -45,11 +45,11 @@ The three stores share one backend, each with its own store id, keys, products, 
 
 1. **Phase 1 and 2:** engine, SDK, simulated payments, Stripe adapter, orders, stock, coupons, customers, emails, dashboard, staff login.
 2. **Phase 3:** React and Next.js packages, the three stores, documentation site, analytics, outgoing webhooks, plugins, roles, shipments, promotions. Its report claimed 223 of 225 tasks, with gift cards missing and the Docker image not built.
-3. **This phase:** several payments per order, gift cards, stored provider messages and crash recovery, reconciliation, JazzCash, Easypaisa, bank transfer, SMTP, returns, reviews, files for sale, locations, zones, regional taxes, own roles, reports with CSV, plugin permissions, a security audit, a load test and what it showed, containers that were really run, and these documents. [Release notes](RELEASE_NOTES.md) has the details.
+3. **This phase:** several payments per order, gift cards, stored provider messages and crash recovery, reconciliation, JazzCash, Easypaisa, bank transfer, SMTP, returns, reviews, files for sale, locations, zones, regional taxes, own roles, reports with CSV, plugin permissions, a security audit, a load test and what it showed, containers that were really run, and these documents. [Release notes](../../RELEASE_NOTES.md) has the details.
 
-4. **After a second review:** the [findings](SECURITY.md#found-by-the-second-review), two-step sign-in for staff, and daily encrypted backups.
+4. **After a second review:** the [findings](../../SECURITY.md#found-by-the-second-review), two-step sign-in for staff, and daily encrypted backups.
 
-5. **The ecosystem:** the project generator, categories as a tree, limited keys, descriptions for programs and AI assistants, and a foundation for a hosted service. [Module status](project/MODULE_STATUS.md) has every module.
+5. **The ecosystem:** the project generator, categories as a tree, limited keys, descriptions for programs and AI assistants, and a foundation for a hosted service. [Module status](../MODULE_STATUS.md) has every module.
 
 ## What is not finished
 
@@ -57,12 +57,12 @@ The full list with evidence is in the [master checklist](MASTER_CHECKLIST.md). T
 
 | Open | Needs |
 | --- | --- |
-| A real payment with Stripe, JazzCash and Easypaisa | Accounts and keys, see [Payments](PAYMENTS.md#set-up-a-provider) |
+| A real payment with Stripe, JazzCash and Easypaisa | Accounts and keys, see [Payments](../../PAYMENTS.md#set-up-a-provider) |
 | A real email through Resend | An API key and a verified domain |
 | Publishing to npm | The `@xevnox` organisation and a decision |
 | A security review by an independent expert | A person other than the author. The review of 1 January 2027 was made by an AI assistant that read the source and did not run it |
 
-**Named in the original prompt for later, and not built:** PayPal, other international gateways, subscription plans for products. A hosted version has a [foundation](docs/operate/hosted.md) and cannot collect money. Each gateway would be a plugin like the one for Stripe.
+**Named in the original prompt for later, and not built:** PayPal, other international gateways, subscription plans for products. A hosted version has a [foundation](../../docs/operate/hosted.md) and cannot collect money. Each gateway would be a plugin like the one for Stripe.
 
 **Left out, and in no list of requirements:** wishlist, several shipments for one order, several currencies or customer groups per store.
 

@@ -1,6 +1,6 @@
 # Deployment
 
-With containers, read [Docker](DOCKER.md) first. This page is about everything around them, and about running without them.
+**The first time? Follow [Going live](docs/operate/going-live.md), step by step.** This page is for looking things up: everything around the containers, and running without them. The containers themselves are in [Docker](DOCKER.md).
 
 ## Without containers
 
@@ -21,7 +21,7 @@ Start it in the repository folder, so that `xevnox.config.mjs` is found, under a
 - [ ] HTTPS in front of the API, and `PUBLIC_URL` starts with `https://`.
 - [ ] `TRUST_PROXY` is the number of proxies in front of the server. Without it all visitors share the proxy's address and **one** request limit. Without a proxy leave it empty: visitors could otherwise make up their address.
 - [ ] `CORS_ORIGINS` names your shops and nothing else.
-- [ ] Payments were tried with the provider's test account, refunds included. See [Payments](PAYMENTS.md#set-up-a-provider).
+- [ ] At least one payment method: cash on delivery, bank transfer, or a provider that was tried with its test account, refunds included. See [Payments](PAYMENTS.md#set-up-a-provider).
 - [ ] An email provider is set, otherwise nobody can reset a password.
 - [ ] In the dashboard: shop address, payment return address, alert email, shipping zones, tax rates.
 - [ ] Every owner and manager has set up two-step sign-in, and at least two people are owners.

@@ -79,14 +79,16 @@ await admin.settings.update({ storefrontUrl, paymentReturnUrl });
 ## Rules
 
 1. Amounts are whole numbers in the smallest unit: 1999 is 19.99. Show them with \`formatMoney(amount, currency)\`. Never calculate totals; take them from the quote or the checkout.
-2. An order exists only when \`checkout.status === "completed"\`. Arriving on a success page proves nothing.
+2. An order exists only when \`checkout.status === "completed"\`. Arriving on a success page proves nothing. With cash on delivery (provider \`cash_on_delivery\`, \`details: { phone }\`) the order is there at once and not paid: show \`checkout.order.amountDue\` as the cash to have ready, and never write "paid".
 3. Every failure is a \`CommerceError\` with \`code\` and a \`message\` that customers may read. Common codes: INSUFFICIENT_STOCK, INVALID_COUPON, PRICE_CHANGED, SHIPPING_UNAVAILABLE, CART_EMPTY, UNAUTHORIZED, RATE_LIMITED.
 4. Do not call the API with fetch in a website; the SDK keeps the secrets of cart and checkout.
 5. Emails link to \`/track?token=\`, \`/reset-password?token=\` and \`/verify-email?token=\` of the website. Make these pages: \`commerce.guestOrders.get(token)\`, \`commerce.auth.resetPassword({ token, password })\`, \`commerce.auth.verifyEmail(token)\` (after a click, not on load).
 6. Every product has at least one variant; a product without choices has one titled "Default". An address needs a country (two letters). Passwords of customers have at least 10 characters. Images are complete URLs in \`product.images\`. Stock, prices and products are changed in the dashboard at \`/admin\` of the server or with the admin SDK, never from the website.
 `;
 const GUIDES = [
+  "guide/concepts",
   "guide/quick-start",
+  "guide/tutorial",
   "guide/new-shop",
   "guide/server-in-your-project",
   "storefront/products",

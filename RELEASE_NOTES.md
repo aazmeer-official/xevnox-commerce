@@ -9,6 +9,8 @@ Not released yet.
 - [Cash on delivery](PAYMENTS.md#cash-on-delivery), with limits per order, country and person. Staff book the cash when it arrives, and a refused parcel goes back into stock without a refund. Off until you switch it on.
 - `deploy/offsite.sh` copies the newest backup to another place and proves that the copy is whole.
 
+- New documentation: [a tutorial from an empty page](docs/guide/tutorial.md) whose code is bought from by a test, [concepts](docs/guide/concepts.md) with diagrams, a [handbook for shop owners](docs/handbook/README.md) in English and [Roman Urdu](docs/handbook/roman-urdu.md), [one path to go live](docs/operate/going-live.md), and a [reference](docs/reference/sdk.md) made from the source. [All pages](docs/README.md). Older reports moved to `project/history`.
+
 **What changes for you**
 
 - Orders have `amountDue`, and `paymentStatus` can also be `pending` or `cancelled`. Both only happen after you switch cash on delivery on. A program that treats every order as paid has to look at `paymentStatus` then.
@@ -149,7 +151,7 @@ Old orders, payments, refunds, customers, sessions and passwords keep working. P
 
 ### Known limits
 
-One shipment per order, one currency per store, no cash on delivery, emails in English only, provider accounts shared by all stores of a server. No real account of any payment or email provider has been used. See [Scope](FINAL_PROJECT_SCOPE.md#what-is-not-finished).
+One shipment per order, one currency per store, no cash on delivery, emails in English only, provider accounts shared by all stores of a server. No real account of any payment or email provider has been used. See [Scope](project/history/FINAL_PROJECT_SCOPE.md#what-is-not-finished).
 
 ## 0.1.0
 

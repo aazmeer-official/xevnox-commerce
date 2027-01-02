@@ -16,6 +16,7 @@ interface Value {
 }
 const Context = createContext<Value | null>(null);
 
+/** Goes around your app. Give it a `config`, or a `client` that you created yourself. */
 export function CommerceProvider({ children, config, client }: CommerceProviderProps) {
   if (!config === !client) throw new CommerceError("CONFIG_ERROR", "CommerceProvider needs either config or client", 0);
   // Depends on the values, not the object: an inline config must not recreate the client on every render.

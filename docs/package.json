@@ -9,6 +9,7 @@
   },
   "devDependencies": {
     "@fontsource-variable/schibsted-grotesk": "^6.0.2",
+    "mermaid": "^11.17.2",
     "vitepress": "^1.6.4"
   }
 }

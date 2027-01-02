@@ -38,7 +38,7 @@ The secret is shown once.
 
 | Event | `data` |
 | --- | --- |
-| `order.created`, `order.paid` | `{ order }`. Orders exist only when paid, so both come together |
+| `order.created`, `order.paid` | `{ order }`. Both come together when the order is paid at once. With [cash on delivery](PAYMENTS.md#cash-on-delivery) `order.paid` comes days later, when staff book the cash, so pack parcels on `order.created` |
 | `order.updated`, `order.shipped`, `order.delivered`, `order.cancelled` | `{ order }` |
 | `order.refunded` | `{ order, refund: { id, amount } }`, once for every successful refund |
 | `payment.created`, `payment.succeeded` | `{ payment: { id, provider, amount, currency, checkoutId } }` |

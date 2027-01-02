@@ -6,8 +6,8 @@
 | --- | --- | --- |
 | Lint, types, documents, `openapi.json`, `llms.txt`, packages, boundaries, secrets | `pnpm check` | Passed |
 | Unit and integration tests, real PostgreSQL | `pnpm test` | **447 passed**, 0 failed, 0 skipped, 26 files |
-| Browser journeys, production builds, Chromium | `pnpm test:e2e` | **22 passed**, 0 failed |
-| The same in Firefox and WebKit, the engine of Safari | `BROWSER_NAME=firefox pnpm test:e2e`, on GitHub | **22 passed** in each |
+| Browser journeys, production builds, Chromium | `pnpm test:e2e` | **23 passed**, 0 failed |
+| The same in Firefox and WebKit, the engine of Safari | `BROWSER_NAME=firefox pnpm test:e2e`, on GitHub | **23 passed** in each |
 | A new project from each template | `node scripts/check-starters.mjs` | **3 passed**: Next.js and TypeScript with npm, React with pnpm. On GitHub also **3 on Windows and 3 on macOS** |
 | Protections removed on purpose | `node scripts/check-tests.mjs` | **88 of 88 noticed** |
 | Containers with HTTPS, crashes, backup, restore | `node scripts/docker-smoke.mjs --https` | **23 passed**, here with stand-in images, on GitHub with the official ones |

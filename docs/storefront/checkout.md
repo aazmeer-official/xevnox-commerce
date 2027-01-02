@@ -50,13 +50,19 @@ When gift cards or a full discount cover everything, call `payments.create` all 
 
 ## States
 
-```
-pending -> awaiting_payment -> completed
-   |              |
-   +--------------+--> expired or cancelled
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> pending
+  pending --> awaiting_payment: a payment is started
+  awaiting_payment --> completed: paid
+  pending --> completed: nothing to pay, or cash on delivery
+  pending --> ended
+  awaiting_payment --> ended
+  ended: expired or cancelled
 ```
 
-A checkout becomes `completed` only after the server has confirmed the payment with the provider. If money still arrives after it has ended, the order is created when goods and gift cards are still there, and the money goes back when they are not.
+A checkout becomes `completed` only after the server has confirmed the payment with the provider. With cash on delivery it is completed at once, and `checkout.order.amountDue` says what the courier collects. If money still arrives after it has ended, the order is created when goods and gift cards are still there, and the money goes back when they are not.
 
 ## Later pages
 

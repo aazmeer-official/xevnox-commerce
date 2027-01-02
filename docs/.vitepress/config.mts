@@ -13,19 +13,37 @@ export default defineConfig({
   rewrites: { "docs/index.md": "index.md" },
   cleanUrls: true,
   ignoreDeadLinks: "localhostLinks",
+  markdown: {
+    config(md) {
+      // GitHub draws ```mermaid blocks by itself. Here the theme does it, see theme/Diagram.ts.
+      const fence = md.renderer.rules.fence!;
+      md.renderer.rules.fence = (tokens, i, options, env, self) =>
+        tokens[i]!.info.trim() === "mermaid"
+          ? `<Diagram code="${encodeURIComponent(tokens[i]!.content)}" />`
+          : fence(tokens, i, options, env, self);
+    },
+  },
   themeConfig: {
     search: { provider: "local" },
-    nav: [docs("Guide", "guide/introduction"), page("HTTP API", "/API_DOCUMENTATION"), page("Release notes", "/RELEASE_NOTES")],
+    nav: [
+      docs("Guide", "guide/introduction"),
+      docs("Tutorial", "guide/tutorial"),
+      docs("Handbook", "handbook/README"),
+      docs("Reference", "reference/sdk"),
+      docs("All pages", "README"),
+    ],
     outline: [2, 3],
     sidebar: [
       {
         text: "Start",
         items: [
           docs("What it is", "guide/introduction"),
+          docs("Concepts", "guide/concepts"),
           docs("A new shop in one command", "guide/new-shop"),
+          docs("Tutorial: from an empty page", "guide/tutorial"),
+          docs("Quick start for the SDK", "guide/quick-start"),
           docs("The server in your project", "guide/server-in-your-project"),
           page("Environment setup", "/ENVIRONMENT_SETUP"),
-          docs("Quick start", "guide/quick-start"),
           docs("AI assistants", "guide/ai-assistants"),
           page("Architecture", "/ARCHITECTURE"),
         ],
@@ -55,6 +73,7 @@ export default defineConfig({
         text: "Money",
         items: [
           page("Payments", "/PAYMENTS"),
+          page("Cash on delivery", "/PAYMENTS#cash-on-delivery"),
           docs("Stripe", "payments/stripe"),
           page("JazzCash", "/packages/commerce-jazzcash/README"),
           page("Easypaisa", "/packages/commerce-easypaisa/README"),
@@ -63,9 +82,13 @@ export default defineConfig({
         ],
       },
       {
+        text: "Handbook for shop owners",
+        items: [docs("Handbook", "handbook/README"), docs("Roman Urdu: Dukaan ki kitaab", "handbook/roman-urdu")],
+      },
+      {
         text: "Run the store",
         items: [
-          docs("Admin dashboard", "admin/dashboard"),
+          docs("Logins, roles and keys", "admin/dashboard"),
           docs("Admin SDK", "admin/sdk"),
           docs("Inventory", "admin/inventory"),
           docs("Discounts", "admin/discounts"),
@@ -79,6 +102,7 @@ export default defineConfig({
       {
         text: "Operate",
         items: [
+          docs("Going live, step by step", "operate/going-live"),
           page("Deployment", "/DEPLOYMENT"),
           page("Docker", "/DOCKER"),
           page("Database", "/DATABASE"),
@@ -89,19 +113,28 @@ export default defineConfig({
         ],
       },
       {
+        text: "Reference",
+        items: [
+          docs("SDK for shops", "reference/sdk"),
+          docs("Admin SDK", "reference/admin"),
+          docs("React hooks", "reference/react"),
+          docs("Types", "reference/types"),
+          page("HTTP API", "/API_DOCUMENTATION"),
+        ],
+      },
+      {
         text: "Project",
         items: [
           page("Release readiness", "/project/RELEASE_READINESS"),
           page("Module status", "/project/MODULE_STATUS"),
           page("What only you can do", "/project/EXTERNAL_BLOCKERS"),
           page("Benchmark", "/BENCHMARK"),
-          page("Scope", "/FINAL_PROJECT_SCOPE"),
-          page("Requirements", "/MASTER_CHECKLIST"),
+          page("Known limitations", "/project/KNOWN_LIMITATIONS"),
           page("Testing", "/TESTING"),
           page("CI and releases", "/CI_CD"),
           page("Contributing", "/CONTRIBUTING"),
           page("Release notes", "/RELEASE_NOTES"),
-          page("HTTP API", "/API_DOCUMENTATION"),
+          page("History", "/project/history/README"),
         ],
       },
     ],

@@ -26,7 +26,7 @@
     "ci:local": "node scripts/ci-local.mjs",
     "archive": "node scripts/make-archive.mjs",
     "typecheck": "pnpm build && tsc -p tsconfig.test.json",
-    "check": "pnpm lint && pnpm typecheck && node scripts/openapi.mjs --check && node scripts/llms.mjs --check && node scripts/check-docs.mjs && node scripts/check-packages.mjs && node scripts/check-boundaries.mjs && node scripts/check-secrets.mjs",
+    "check": "pnpm lint && pnpm typecheck && node scripts/openapi.mjs --check && node scripts/llms.mjs --check && node scripts/reference.mjs --check && node scripts/check-docs.mjs && node scripts/check-packages.mjs && node scripts/check-boundaries.mjs && node scripts/check-secrets.mjs",
     "changeset": "changeset",
     "release": "pnpm build && node scripts/check-packages.mjs && changeset publish"
   },

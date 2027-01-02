@@ -16,7 +16,7 @@ Answer to the audit of 1 January 2027 by Jarvis 2.0. Base: commit `43dbaa3`, the
 | F-06 Real providers | Yes | **BLOCKED BY EXTERNAL DEPENDENCY**: merchant accounts |
 | F-07 "Paid" without an amount | Yes | **FIXED AND TESTED**, with stand-ins for the gateways |
 | F-08 Backups | Yes | **FIXED AND TESTED** on the machine itself. **FIXED BUT NOT FULLY TESTED** for the copy elsewhere, which needs your storage account |
-| F-09 GitHub and official images | Yes | **FIXED AND TESTED** for GitHub and the official images: [all five jobs passed](CI_CD.md#status). **FIXED BUT NOT FULLY TESTED** for pinned images: the script for it was never run with Docker Hub |
+| F-09 GitHub and official images | Yes | **FIXED AND TESTED** for GitHub and the official images: [all five jobs passed](../../CI_CD.md#status). **FIXED BUT NOT FULLY TESTED** for pinned images: the script for it was never run with Docker Hub |
 | F-10 PayPal, subscriptions, invoices | Yes | **NOT FIXED**, on purpose: the order was correctness before new features |
 
 The regression tests were also run against the original code. Nine of the fifteen in `audit.test.ts` fail there. The other six describe behaviour that was right already.
@@ -37,11 +37,11 @@ The regression tests were also run against the original code. Nine of the fiftee
 
 **F-08.** Backups every day, restored on trial, encrypted for a key that is not on the server, with an email when they stop.
 
-**F-09.** The first run on GitHub failed in three jobs. One of the reasons was a mistake nobody had found before: a webhook to a receiver that could not be reached was sometimes marked as delivered. [What failed and what was changed](CI_CD.md#status).
+**F-09.** The first run on GitHub failed in three jobs. One of the reasons was a mistake nobody had found before: a webhook to a receiver that could not be reached was sometimes marked as delivered. [What failed and what was changed](../../CI_CD.md#status).
 
 ## Provider documentation
 
-The table of what was checked against what is in [Payments](PAYMENTS.md). In short: Stripe against its official pages. JazzCash only in part: its public pages do not state the addresses of the interface, and those on the inquiry could not be opened again. Easypaisa has no official public page; excerpts of its guide list no refund call.
+The table of what was checked against what is in [Payments](../../PAYMENTS.md). In short: Stripe against its official pages. JazzCash only in part: its public pages do not state the addresses of the interface, and those on the inquiry could not be opened again. Easypaisa has no official public page; excerpts of its guide list no refund call.
 
 ## Gates that stay closed
 

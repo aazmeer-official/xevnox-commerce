@@ -4,7 +4,7 @@
 Not yet. The packages build and pass package checks, and publishing is a manual step for the owner of the `@xevnox` scope.
 
 **Can I use it in production?**
-The logic is tested, including crashes, races and repeated webhooks. It has not carried real customers yet, and no payment or email provider was tried with a real account. Do that first, start small, and keep backups. The list is in [Deployment](../../DEPLOYMENT.md#before-you-go-live).
+The logic is tested, including crashes, races and repeated webhooks. It has not carried real customers yet, and no payment or email provider was tried with a real account. Do that first, start small, and keep backups. The path is in [Going live](going-live.md).
 
 **Do I need Redis?**
 No. PostgreSQL holds the job queues and the shared limits.
@@ -30,5 +30,20 @@ Nowhere here. The customer types them into the payment provider's form or page.
 **How do I sell digital products?**
 Create a product of kind `digital` and add files to its variants. Buyers get download links by email and in their account.
 
+**What does it cost?**
+Nothing. The licence is MIT: use it, change it, sell shops made with it. You pay for your server, your domain and your payment provider.
+
+**Can I use it with cash on delivery only?**
+Yes, and it is the shortest way to a real shop. See [Going live](going-live.md).
+
+**Does the courier have a connection?**
+No. Staff enter the tracking number and mark what happened. A program of yours can do the same with `admin.orders.ship`, `updateShipment` and `collectCash`.
+
+**Can I import my products?**
+With a short script and the [Admin SDK](../admin/sdk.md). There is no button for it.
+
+**Is the dashboard available in Urdu?**
+No, only in English. There is a [handbook in Roman Urdu](../handbook/roman-urdu.md). The shop is yours, so it can speak any language.
+
 **Is there a wishlist?**
-No. It was not among the requirements.
+No.

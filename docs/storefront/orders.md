@@ -1,6 +1,6 @@
 # Orders and returns
 
-An order exists only when it has been paid. Signed-in customers can read their own:
+An order exists when its payment is confirmed, or at once with [cash on delivery](../../PAYMENTS.md#cash-on-delivery). Its state is in [three fields](../guide/concepts.md#the-three-states-of-an-order). Signed-in customers can read their own:
 
 ```ts
 const orders = await commerce.orders.getMyOrders({ limit: 20 });

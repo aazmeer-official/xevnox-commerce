@@ -1,6 +1,6 @@
 # Security review of 1 January 2027
 
-The third review, for everything that was added with the ecosystem, and a second look at the areas named in the directive. Made by the AI assistant that wrote the code, so it is **no independent review**. What protects each area, and the findings of the first two reviews: [Security](../SECURITY.md).
+The third review, for everything that was added with the ecosystem, and a second look at the areas that were asked for. Made by the AI assistant that wrote the code, so it is **no independent review**. What protects each area, and the findings of the first two reviews: [Security](../SECURITY.md).
 
 ## Found and corrected
 
@@ -23,7 +23,7 @@ The third review, for everything that was added with the ecosystem, and a second
 | The route `GET /v1/openapi.json` | Public. It describes the software, which is open source, and no store | |
 | `create-xevnox-app` | Never overwrites. Secrets go only into the folder of the server, and git ignores them | `create.test.ts`, `check-starters.mjs` |
 
-## The list of the directive
+## The list of areas
 
 | Area | Result |
 | --- | --- |

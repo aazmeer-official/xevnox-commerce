@@ -1,15 +1,20 @@
 # Architecture
 
-```
- Browser or your server            commerce-server                         Outside
-+------------------------+  HTTPS +----------------------------------+    +-------------------------+
-| your pages             | -----> | API      checks, prices, locks   | -> | Stripe, JazzCash,       |
-| SDK or React hooks     |  pk_.. | worker   emails, webhooks, retry | -> | Easypaisa, mail service,|
-+------------------------+        |          expiry, reconciliation  | -> | your own webhooks       |
-| admin dashboard        | -----> | plugins  providers and rules     |    +-------------------------+
-+------------------------+  login +-----------------+----------------+
-                                                    |
-                                              PostgreSQL 16
+```mermaid
+flowchart LR
+  shop[Your pages<br>SDK or React hooks] -- "pk_, HTTPS" --> api
+  admin[Dashboard] -- login --> api
+  subgraph server[commerce-server, one process]
+    api[API<br>checks, prices, locks]
+    worker[Worker<br>emails, webhooks, retries]
+    plugins[Plugins<br>providers and rules]
+  end
+  api --> db[(PostgreSQL 16)]
+  worker --> db
+  api --> plugins
+  worker --> plugins
+  plugins --> outside[Stripe, JazzCash, Easypaisa, mail]
+  worker --> hooks[Your webhooks]
 ```
 
 One process serves the API and the dashboard and runs the background jobs. PostgreSQL is the only other part. There is no Redis and no message queue: the tables are the queue.
@@ -56,10 +61,22 @@ The packages depend on each other in one direction only: plugins need the server
 
 ## From cart to order
 
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> pending: checkout.create reserves stock
+  pending --> awaiting_payment: payments.create
+  awaiting_payment --> completed: the provider confirms
+  pending --> completed: nothing to pay, or cash on delivery
+  pending --> expired: 30 minutes
+  awaiting_payment --> expired: 30 minutes
+  expired --> completed: late money, goods still there
+```
+
 1. The cart stores variants and quantities, never prices.
 2. `POST /v1/checkouts` prices everything once, reserves stock and sets gift card money aside. The result is a snapshot that nobody can edit.
 3. The customer pays the rest with one provider. [Payments](PAYMENTS.md) describes that step by step.
-4. The order is created in one transaction: payments are tied to it, reserved stock becomes sold stock, gift card money is spent, the cart is closed, and the email and events are queued.
+4. The order is created in one transaction: payments are tied to it (with cash on delivery the payment stays open until staff have the money), reserved stock becomes sold stock, gift card money is spent, the cart is closed, and the email and events are queued.
 5. An unfinished checkout ends after 30 minutes and gives everything back.
 
 Locks are taken in the same order, so two requests cannot wait for each other for ever: checkout, cart, discount code, variants, gift cards, then the store's order counter. For an existing order: order, payments, refunds. Changing a checkout first gives back what it held and cannot keep to that order completely. When the database stops a transaction because of a deadlock, it is repeated up to three times.
@@ -85,15 +102,15 @@ Jobs claim rows with `FOR UPDATE SKIP LOCKED`, so any number of servers may run 
 
 **PostgreSQL, and only PostgreSQL.** Orders, stock and money need transactions across several tables, foreign keys and check constraints. That is what PostgreSQL is for. Nothing is stored in a second place.
 
-**SQL instead of an ORM.** The prompt suggested Prisma "or another well-maintained type-safe ORM". The important statements here are row locks, conditional updates, `ON CONFLICT` and CTEs, which an ORM would only wrap in raw SQL. Migrations are plain `.sql` files.
+**SQL instead of an ORM.** The important statements here are row locks, conditional updates, `ON CONFLICT` and CTEs, which an ORM would only wrap in raw SQL. Migrations are plain `.sql` files.
 
-**No Redis.** Shared limits, queues and locks work in PostgreSQL. The prompt asked not to make Redis mandatory.
+**No Redis.** Shared limits, queues and locks work in PostgreSQL. One thing less to run, to secure and to back up.
 
 The decisions of the ecosystem are in [Architecture decisions](project/ARCHITECTURE_DECISIONS.md).
 
 **pnpm scripts instead of Turborepo.** Eight small packages build in under 20 seconds.
 
-**Fewer packages than the first sketch.** The prompt listed some twenty packages and also said not to create empty ones. Modules that always ship together live in one package.
+**Fewer packages than the first sketch.** Modules that always ship together live in one package.
 
 **Several payments for one order.** Each row in `payments` covers a part of one checkout. Gift cards needed this, see [Gift cards](GIFT_CARDS.md).
 

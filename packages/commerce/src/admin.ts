@@ -535,13 +535,18 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
 
   return {
     products: {
+      /** Products of every status, with the same filters as the shop and `status`. */
       list: (query: ProductQuery & { status?: Product["status"] } = {}) => http<Page<AdminProduct>>(`${admin}/products`, { query }),
+      /** One product of any status, with the stock and the files of its variants. */
       get: (idOrSlug: string) => http<AdminProduct>(`${admin}/products/${id(idOrSlug)}`),
+      /** Creates a product with at least one variant. Without `status: "active"` it is a draft that nobody sees. */
       create: (body: NewProduct) => post<AdminProduct>(`${admin}/products`, body),
+      /** Changes the given fields. Variants have methods of their own. */
       update: (productId: string, body: Partial<Omit<NewProduct, "variants" | "kind">>) =>
         patch<AdminProduct>(`${admin}/products/${id(productId)}`, body),
       /** Only for products nobody has ordered. Throws CONFLICT otherwise: set status "archived" instead. */
       remove: (productId: string) => remove(`${admin}/products/${id(productId)}`),
+      /** Adds a variant, for example another size. */
       addVariant: (productId: string, body: NewVariant) => post<AdminProduct>(`${admin}/products/${id(productId)}/variants`, body),
       /** Set active: false to stop selling a variant. Variants are kept because past orders refer to them. */
       updateVariant: (variantId: string, body: Partial<Omit<NewVariant, "stock">> & { active?: boolean }) =>
@@ -554,6 +559,7 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
           "application/octet-stream",
           { filename },
         ),
+      /** Removes a file. Customers who bought it can no longer download it. */
       removeFile: (fileId: string) => remove(`${admin}/files/${id(fileId)}`),
     },
     media: {
@@ -567,6 +573,7 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
     categories: {
       /** All of them, also empty ones. The counts include drafts. */
       list: () => http<Category[]>(`${admin}/categories`),
+      /** Creates a category, with `parentId` below another one. */
       create: (body: NewCategory) => post<{ id: string }>(`${admin}/categories`, body),
       /** A new name reaches the products and discounts of the category by itself. */
       update: (categoryId: string, body: Partial<NewCategory>) => patch<Ok>(`${admin}/categories/${id(categoryId)}`, body),
@@ -574,51 +581,68 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
       remove: (categoryId: string) => remove(`${admin}/categories/${id(categoryId)}`),
     },
     collections: {
+      /** All collections, also inactive ones, with the ids of their products. */
       list: () => http<(Collection & { active: boolean; position: number; productIds: string[] })[]>(`${admin}/collections`),
+      /** Creates an empty collection. Fill it with `setProducts`. */
       create: (body: NewCollection) => post<{ id: string }>(`${admin}/collections`, body),
+      /** Changes the given fields of a collection. */
       update: (collectionId: string, body: Partial<NewCollection>) => patch<Ok>(`${admin}/collections/${id(collectionId)}`, body),
       /** Replaces all products of the collection. Their order here is their order in the shop. */
       setProducts: (collectionId: string, productIds: string[]) =>
         put<Ok>(`${admin}/collections/${id(collectionId)}/products`, { productIds }),
+      /** Deletes the collection. Its products stay. */
       remove: (collectionId: string) => remove(`${admin}/collections/${id(collectionId)}`),
     },
     inventory: {
+      /** Adds to the stock, or takes away with a negative `delta`. The reason is kept in the history. */
       adjust: (variantId: string, body: { delta: number; reason: string; locationId?: string }) =>
         post<{ variantId: string; productId: string; sku: string; onHand: number; reserved: number; available: number }>(
           `${admin}/inventory/${id(variantId)}`,
           body,
         ),
+      /** Every change of the stock with its reason, newest first. */
       history: (variantId: string, query: Paging = {}) =>
         http<{ delta: number; reason: string; reference: string | null; location: string | null; createdAt: string }[]>(
           `${admin}/inventory/${id(variantId)}`,
           { query },
         ),
+      /** How many are in each location. */
       levels: (variantId: string) =>
         http<{ locationId: string; name: string; onHand: number }[]>(`${admin}/inventory/${id(variantId)}/levels`),
+      /** Moves stock from one location to another. */
       transfer: (body: { variantId: string; from: string; to: string; quantity: number }) =>
         post<{ locationId: string; name: string; onHand: number }[]>(`${admin}/inventory-transfers`, body),
     },
     locations: {
+      /** The places where stock is kept. */
       list: () => http<Location[]>(`${admin}/locations`),
+      /** Adds a location, for example a second warehouse. */
       create: (body: { name: string; address?: Record<string, string>; priority?: number; active?: boolean }) =>
         post<{ id: string }>(`${admin}/locations`, body),
+      /** Changes the given fields of a location. */
       update: (locationId: string, body: { name?: string; address?: Record<string, string>; priority?: number; active?: boolean }) =>
         patch<Ok>(`${admin}/locations/${id(locationId)}`, body),
     },
     discounts: {
+      /** All coupons and automatic promotions. */
       list: () => http<Discount[]>(`${admin}/coupons`),
+      /** Creates a coupon with a `code`, or a promotion with `automatic: true` and a `title`. */
       create: (body: NewDiscount) => post<{ id: string }>(`${admin}/coupons`, body),
+      /** Changes the given fields. Code and type stay as they are. */
       update: (discountId: string, body: Partial<Omit<NewDiscount, "code" | "automatic" | "type">>) =>
         patch<Ok>(`${admin}/coupons/${id(discountId)}`, body),
       /** Only for promotions that were never used. Throws CONFLICT otherwise: set active to false instead. */
       remove: (discountId: string) => remove(`${admin}/coupons/${id(discountId)}`),
     },
     reviews: {
+      /** Reviews of every status. */
       list: (query: Paging & { status?: AdminReview["status"] } = {}) => http<AdminReview[]>(`${admin}/reviews`, { query }),
+      /** Approves or rejects a review, or answers it in public with `reply`. */
       update: (reviewId: string, body: { status?: "approved" | "rejected"; reply?: string | null }) =>
         patch<AdminReview>(`${admin}/reviews/${id(reviewId)}`, body),
     },
     orders: {
+      /** Orders, newest first. `search` looks at the order number, the tracking number, the email and the name. */
       list: (
         query: Paging & {
           status?: Order["status"];
@@ -627,6 +651,7 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
           search?: string;
         } = {},
       ) => http<Order[]>(`${admin}/orders`, { query }),
+      /** One order with its items, payments and shipment. */
       get: (orderId: string) => http<Order>(`${admin}/orders/${id(orderId)}`),
       /** Status "cancelled" refunds whatever was paid. A cash on delivery parcel that was refused can be cancelled once it is marked as returned. The order stays "cancelling" until the refund is confirmed, then its stock is returned. */
       update: (
@@ -638,8 +663,10 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
           reason?: string;
         },
       ) => patch<Order>(`${admin}/orders/${id(orderId)}`, body),
+      /** Marks the order as shipped and emails the customer, with the tracking link if there is one. */
       ship: (orderId: string, body: { carrier?: string; trackingNumber?: string; trackingUrl?: string } = {}) =>
         post<Order>(`${admin}/orders/${id(orderId)}/shipment`, body),
+      /** Reports what became of the parcel, or corrects the tracking details. */
       updateShipment: (
         orderId: string,
         body: { status?: "in_transit" | "delivered" | "returned"; carrier?: string; trackingNumber?: string; trackingUrl?: string },
@@ -650,18 +677,23 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
       /** The cash of a cash on delivery order has arrived. `amount` must be what was due. Repeating it changes nothing. */
       collectCash: (orderId: string, body: { amount: number; reference?: string; note?: string }) =>
         post<Order>(`${admin}/orders/${id(orderId)}/cash`, body),
+      /** A note for staff. Customers never see it. */
       addNote: (orderId: string, body: string) =>
         post<{ id: string; author: string; body: string; createdAt: string }>(`${admin}/orders/${id(orderId)}/notes`, { body }),
+      /** Everything that happened to the order, and who did it. */
       timeline: (orderId: string) =>
         http<{ at: string; kind: string; actor: string; data: Record<string, unknown> }[]>(`${admin}/orders/${id(orderId)}/timeline`),
       /** A printable page as HTML text. */
       invoice: (orderId: string) => http<string>(`${admin}/orders/${id(orderId)}/invoice`, { as: "text" }),
     },
     returns: {
+      /** Returns, newest first. */
       list: (query: Paging & { status?: Return["status"]; orderId?: string } = {}) => http<Return[]>(`${admin}/returns`, { query }),
+      /** One return with the refund that is suggested for it. */
       get: (returnId: string) => http<AdminReturn>(`${admin}/returns/${id(returnId)}`),
       /** For a customer who asks by phone. Staff are not bound to the return window. */
       create: (orderId: string, body: ReturnInput) => post<AdminReturn>(`${admin}/orders/${id(orderId)}/returns`, body),
+      /** Approves or rejects a return. The customer gets an email. */
       decide: (returnId: string, body: { decision: "approved" | "rejected"; note?: string }) =>
         post<AdminReturn>(`${admin}/returns/${id(returnId)}/decision`, body),
       /** restock lists the orderItemIds that can be sold again. */
@@ -675,8 +707,10 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
         post<{ return: AdminReturn; refund: RefundResult | null; order: Order }>(`${admin}/returns/${id(returnId)}/refund`, body),
     },
     payments: {
+      /** Payments of every provider. Gift cards that paid a part are in it too. */
       list: (query: Paging & { status?: PaymentStatus; provider?: string; search?: string } = {}) =>
         http<PaymentRecord[]>(`${admin}/payments`, { query }),
+      /** One payment with its refunds and every message from the provider. */
       get: (paymentId: string) => http<PaymentDetails>(`${admin}/payments/${id(paymentId)}`),
       /** Asks the provider for the state of this payment right now. */
       sync: (paymentId: string) => post<PaymentDetails>(`${admin}/payments/${id(paymentId)}/sync`),
@@ -687,9 +721,11 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
           body,
           idempotencyKey,
         ),
+      /** Messages from payment providers, and what became of them. */
       events: (query: Paging & { status?: PaymentEvent["status"] } = {}) => http<PaymentEvent[]>(`${admin}/payment-events`, { query }),
     },
     refunds: {
+      /** Refunds of every provider. `status: "pending"` finds those that wait for the provider or for staff. */
       list: (query: Paging & { status?: RefundStatus } = {}) => http<RefundRecord[]>(`${admin}/refunds`, { query }),
       /** Records that staff sent the money by hand, or could not. For providers without a refund API. */
       payout: (refundId: string, body: { status: "succeeded" | "failed"; bankReference?: string; note?: string }) =>
@@ -705,21 +741,28 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
        */
       confirm: (ref: string, body: { amount: number; bankReference: string; note?: string }) =>
         post<Ok>(`${admin}/transfers/${id(ref)}/confirm`, body),
+      /** The money did not come, or not as it should. The customer's checkout can end then. */
       reject: (ref: string, body: { note: string }) => post<Ok>(`${admin}/transfers/${id(ref)}/reject`, body),
     },
     reconciliation: {
+      /** Past comparisons with the providers. */
       list: (query: Paging = {}) => http<ReconciliationRun[]>(`${admin}/reconciliations`, { query }),
+      /** One comparison with every difference it found. */
       get: (runId: string) => http<ReconciliationRun & { issues: ReconciliationIssue[] }>(`${admin}/reconciliations/${id(runId)}`),
       /** Compares every payment and refund of the period with the provider. */
       run: (body: { provider: string; from: string; to: string }) =>
         post<ReconciliationRun & { issues: ReconciliationIssue[] }>(`${admin}/reconciliations`, body),
+      /** Differences from all comparisons. `status: "open"` are those that nobody has settled. */
       issues: (query: Paging & { status?: ReconciliationIssue["status"] } = {}) =>
         http<ReconciliationIssue[]>(`${admin}/reconciliation-issues`, { query }),
+      /** Marks a difference as settled, with a note about how. */
       resolve: (issueId: string, body: { note: string }) => post<Ok>(`${admin}/reconciliation-issues/${id(issueId)}/resolve`, body),
     },
     giftCards: {
+      /** Gift cards with their balance. Codes are never shown, only their last four characters. */
       list: (query: Paging & { status?: AdminGiftCard["status"]; search?: string } = {}) =>
         http<AdminGiftCard[]>(`${admin}/gift-cards`, { query }),
+      /** One card with its ledger. */
       get: (giftCardId: string) => http<AdminGiftCardDetails>(`${admin}/gift-cards/${id(giftCardId)}`),
       /** The codes are returned only here. The server keeps nothing but their hashes. */
       create: (body: NewGiftCard) =>
@@ -727,6 +770,7 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
       /** "cancelled" removes the balance for good. "disabled" can be undone. */
       update: (giftCardId: string, body: { status?: "active" | "disabled" | "cancelled"; expiresAt?: string | null; note?: string }) =>
         patch<AdminGiftCardDetails>(`${admin}/gift-cards/${id(giftCardId)}`, body),
+      /** Adds to the balance or takes from it. The note is kept in the ledger. */
       adjust: (giftCardId: string, body: { delta: number; note: string }, idempotencyKey: string) =>
         post<AdminGiftCardDetails>(`${admin}/gift-cards/${id(giftCardId)}/adjust`, body, idempotencyKey),
       /** For a lost or leaked code. The old one stops working at once. */
@@ -734,6 +778,7 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
         post<{ id: string; code: string; hint: string }>(`${admin}/gift-cards/${id(giftCardId)}/replace-code`),
     },
     customers: {
+      /** Customers. `search` looks at the email and the name. */
       list: (query: Paging & { search?: string } = {}) => http<AdminCustomer[]>(`${admin}/customers`, { query }),
       /** recentOrders is empty for staff who may not read orders. */
       get: (customerId: string) => http<AdminCustomerDetails>(`${admin}/customers/${id(customerId)}`),
@@ -742,7 +787,9 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
         patch<Omit<AdminCustomerDetails, "recentOrders">>(`${admin}/customers/${id(customerId)}`, body),
       /** Deletes the account and removes personal data from past orders. */
       remove: (customerId: string) => remove(`${admin}/customers/${id(customerId)}`),
+      /** Everything the store holds about this customer, for a request under privacy law. */
       exportData: (customerId: string) => http<Record<string, unknown>>(`${admin}/customers/${id(customerId)}/export`),
+      /** Carts that signed-in customers left behind. */
       abandonedCarts: (query: { idleHours?: number; limit?: number } = {}) =>
         http<
           {
@@ -756,11 +803,13 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
         >(`${admin}/carts/abandoned`, { query }),
     },
     analytics: {
+      /** Sales, conversion, best sellers and more for a period. */
       get: (query: { from?: string; to?: string; timezone?: string } = {}) => http<Analytics>(`${admin}/analytics`, { query }),
       /** Requests to the public API per day, for the last 90 days. */
       usage: () => http<{ day: string; requests: number }[]>(`${admin}/usage`),
     },
     reports: {
+      /** The reports there are. */
       list: () => http<{ name: ReportName; title: string; dated: boolean; filtered: boolean }[]>(`${admin}/reports`),
       /** product (id or slug) and category work for the reports "product-sales" and "products". */
       get: (name: ReportName, query: ReportQuery = {}) => http<Report>(`${admin}/reports/${id(name)}`, { query }),
@@ -769,6 +818,7 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
         http<string>(`${admin}/reports/${id(name)}`, { query: { ...query, format: "csv" }, as: "text" }),
     },
     settings: {
+      /** Settings of the store with its shipping, taxes and plugins. */
       get: () =>
         http<{
           store: StoreSettings & {
@@ -799,6 +849,7 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
         freeOver?: number | null;
         active?: boolean;
       }) => post<{ id: string }>(`${admin}/shipping-methods`, body),
+      /** Changes the given fields of a shipping method. */
       update: (
         methodId: string,
         body: {
@@ -811,29 +862,36 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
           active?: boolean;
         },
       ) => patch<Ok>(`${admin}/shipping-methods/${id(methodId)}`, body),
+      /** Deletes a shipping method. Past orders keep its name and price. */
       remove: (methodId: string) => remove(`${admin}/shipping-methods/${id(methodId)}`),
       /** regions narrows the countries down. A fallback zone counts only where no other zone matches. */
       createZone: (body: { name: string; countries: string[]; regions?: string[]; fallback?: boolean }) =>
         post<{ id: string }>(`${admin}/shipping-zones`, body),
+      /** Changes the given fields of a zone. */
       updateZone: (zoneId: string, body: { name?: string; countries?: string[]; regions?: string[]; fallback?: boolean }) =>
         patch<Ok>(`${admin}/shipping-zones/${id(zoneId)}`, body),
+      /** Deletes a zone. Throws CONFLICT while it still has shipping methods: delete or move those first. */
       removeZone: (zoneId: string) => remove(`${admin}/shipping-zones/${id(zoneId)}`),
     },
     taxes: {
       /** One rate per country, region and tax class. A rate for a region replaces the rate of its country. */
       set: (body: TaxRate) => put<Ok>(`${admin}/tax-rates`, body),
+      /** Deletes one rate. */
       remove: (key: { country: string; region?: string; taxClass?: string }) => remove(`${admin}/tax-rates`, key),
     },
     plugins: {
+      /** Plugins of this server, and whether this store uses them. */
       list: () => http<InstalledPlugin[]>(`${admin}/plugins`),
       /** Switches a plugin on or off for this store only. Payments that were already started are still finished. */
       setEnabled: (name: string, enabled: boolean) => patch<Ok>(`${admin}/plugins/${id(name)}`, { enabled }),
     },
     webhooks: {
+      /** Endpoints of this store and the events they can ask for. */
       list: () => http<{ endpoints: WebhookEndpoint[]; eventTypes: EventType[]; version: string }>(`${admin}/webhooks`),
       /** The secret is returned only here. Store it and verify every request with verifyWebhook(). */
       create: (body: { url: string; events: EventType[] }) =>
         post<{ id: string; url: string; events: EventType[]; secret: string }>(`${admin}/webhooks`, body),
+      /** Changes the address or the events, or switches the endpoint on and off. */
       update: (webhookId: string, body: { active?: boolean; url?: string; events?: EventType[] }) =>
         patch<Ok>(`${admin}/webhooks/${id(webhookId)}`, body),
       /** Returns a new secret. For 24 hours every request is signed with both, so no event is lost while you switch. */
@@ -841,12 +899,16 @@ export function createAdmin(config: Omit<HttpOptions, "apiKey"> & { secretKey: s
         post<{ id: string; secret: string; previousValidUntil: string }>(`${admin}/webhooks/${id(webhookId)}/rotate-secret`),
       /** Sends a harmless webhook.test event. */
       test: (webhookId: string) => post<{ deliveryId: string }>(`${admin}/webhooks/${id(webhookId)}/test`),
+      /** Deletes the endpoint. Nothing more is sent to it. */
       remove: (webhookId: string) => remove(`${admin}/webhooks/${id(webhookId)}`),
+      /** What was sent, with the last answer of your endpoint. */
       deliveries: (query: Paging & { endpointId?: string; status?: WebhookDelivery["status"] } = {}) =>
         http<WebhookDelivery[]>(`${admin}/webhook-deliveries`, { query }),
+      /** Sends one delivery again. */
       replay: (deliveryId: string) => post<Ok>(`${admin}/webhook-deliveries/${id(deliveryId)}/replay`),
     },
     audit: {
+      /** The activity log: who changed what, newest first. */
       list: (query: Paging & { action?: string; actor?: string; target?: string } = {}) =>
         http<{ id: number; actor: string; action: string; target: string; data: Record<string, unknown>; createdAt: string }[]>(
           `${admin}/audit`,

@@ -112,6 +112,15 @@ const { order } = await commerce.payments.verify(checkoutId);
 if (order?.amountDue) console.log("Please have the cash ready");
 ```
 
+```mermaid
+flowchart LR
+  ordered[Ordered<br>payment pending] --> shipped[Shipped]
+  shipped --> delivered[Delivered]
+  delivered -- staff book the cash --> paid[Paid]
+  shipped -- refused --> returned[Returned]
+  returned -- staff cancel --> cancelled[Cancelled<br>stock back, no refund]
+```
+
 | Step | The order says | What staff do |
 | --- | --- | --- |
 | Ordered | `paymentStatus: "pending"`, `amountDue: 150000` | Call the customer if you like, then **Mark shipped** |

@@ -14,7 +14,7 @@ XEVNOX Commerce is a backend for online shops, plus the packages you need to tal
 | `create-xevnox-app` | [A complete new shop](new-shop.md) with its server, in Next.js, React or plain TypeScript |
 | `@xevnox/commerce-smtp` | Email through any mail server. Resend is built in |
 
-How it is built: [Architecture](../../ARCHITECTURE.md).
+New to shops? [Concepts](concepts.md) explains the words. In a hurry to write code? [The tutorial](tutorial.md) goes from an empty page to an order. How it is built: [Architecture](../../ARCHITECTURE.md).
 
 ## When it fits
 
@@ -23,7 +23,7 @@ How it is built: [Architecture](../../ARCHITECTURE.md).
 
 ## When it does not fit yet
 
-- It has not carried real customers, and no payment provider was tried with a real account. See [Payments](../../PAYMENTS.md#providers).
+- It has not carried real customers, and no payment provider was tried with a real account. Cash on delivery and bank transfer need none. See [Payments](../../PAYMENTS.md#providers).
 - One currency per store. No price lists for different customer groups.
 - One shipment per order.
 - Payment and email accounts belong to the server and are shared by its stores.

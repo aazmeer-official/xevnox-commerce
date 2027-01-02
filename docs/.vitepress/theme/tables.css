@@ -10,3 +10,22 @@
 .vp-doc td code {
   overflow-wrap: anywhere;
 }
+.diagram {
+  min-height: 120px;
+  margin: 20px 0;
+  overflow-x: auto;
+}
+.diagram svg {
+  display: block;
+  margin: 0 auto;
+}
+/* The library measures its labels outside of .vp-doc, where paragraphs have no margins. */
+.vp-doc .diagram :is(p, span, div) {
+  margin: 0;
+  line-height: 1.5;
+}
+@media (min-width: 768px) {
+  .vp-doc td:first-child:has(> code:first-child) {
+    min-width: 13em;
+  }
+}

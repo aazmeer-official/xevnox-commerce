@@ -15,7 +15,7 @@
 | Known vulnerabilities | `pnpm audit` | None |
 | All five jobs of the workflow in fresh clones | `pnpm ci:local --skip Browser` | PASS. Skipped: the download of the browser, which was there |
 | Archive unpacked in an empty folder, installed, built, tested | job `archive` | PASS. On GitHub 389 passed and the 4 that need `stripe-mock` were skipped |
-| All five jobs on GitHub | [run 53166069414](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53166069414) | PASS. The [first run](CI_CD.md#status) failed in three jobs and showed a mistake in the product |
+| All five jobs on GitHub | [run 53166069414](https://github.com/aazmeer-official/xevnox-commerce/actions/runs/53166069414) | PASS. The [first run](../../CI_CD.md#status) failed in three jobs and showed a mistake in the product |
 
 ## By subject
 

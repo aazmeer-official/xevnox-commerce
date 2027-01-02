@@ -1,8 +1,16 @@
 # XEVNOX Commerce
 
 [![CI](https://github.com/aazmeer-official/xevnox-commerce/actions/workflows/ci.yml/badge.svg)](https://github.com/aazmeer-official/xevnox-commerce/actions/workflows/ci.yml)
+[![Browsers and systems](https://github.com/aazmeer-official/xevnox-commerce/actions/workflows/systems.yml/badge.svg)](https://github.com/aazmeer-official/xevnox-commerce/actions/workflows/systems.yml)
+[![MIT licence](https://img.shields.io/badge/licence-MIT-0b5b46)](https://github.com/aazmeer-official/xevnox-commerce/blob/main/LICENSE)
 
-A headless commerce backend and TypeScript SDK. You build the shop; the server owns prices, stock, payments and orders.
+**You design the shop. XEVNOX keeps its books.** A commerce server that you run yourself, and a typed SDK to build on. It decides prices, stock, payments and orders, so your pages can look like anything.
+
+| Taana, Next.js | Kilohertz, React | Nukkar, plain JavaScript |
+| --- | --- | --- |
+| [![The clothing shop Taana](docs/images/taana.webp)](https://github.com/aazmeer-official/xevnox-commerce/tree/main/examples/nextjs-store) | [![The electronics shop Kilohertz](docs/images/kilohertz.webp)](https://github.com/aazmeer-official/xevnox-commerce/tree/main/examples/react-store) | [![The general store Nukkar](docs/images/nukkar.webp)](https://github.com/aazmeer-official/xevnox-commerce/tree/main/examples/vanilla-js-store) |
+
+Three demo shops on one server. They share no design and no page code, only the SDK.
 
 ```ts
 import { createCommerce } from "@xevnox/commerce";
@@ -12,21 +20,38 @@ await commerce.cart.add("var_id_of_a_variant", 2);
 const { total } = await commerce.cart.quote({ country: "PK" });
 ```
 
-Version 0.2. Not on npm yet, and not yet used in production. No payment or email provider was tried with a real account; [what is open](FINAL_PROJECT_SCOPE.md#what-is-not-finished) is written down.
+> [!IMPORTANT]
+> Version 0.2. No shop has used it with real customers, no payment or email provider was tried with a real account, and the packages are not on npm yet. What is open is written down in [Release readiness](project/RELEASE_READINESS.md) and [Known limitations](project/KNOWN_LIMITATIONS.md).
 
-## Start a shop
+## Where to start
 
-```sh
-npx create-xevnox-app my-store
-```
+| You want to | Read |
+| --- | --- |
+| Look at it first | [Try the demo](#try-the-demo), below |
+| Understand the idea | [Concepts](docs/guide/concepts.md) |
+| Build a shop, step by step | [Tutorial: a shop from an empty page](docs/guide/tutorial.md) |
+| Have a finished shop to change | [A new shop in one command](docs/guide/new-shop.md) |
+| Run a shop without programming | [Handbook for shop owners](docs/handbook/README.md), [in Roman Urdu](docs/handbook/roman-urdu.md) |
+| Put it on the internet | [Going live](docs/operate/going-live.md) |
+| Look something up | [All documentation](docs/README.md), [SDK](docs/reference/sdk.md), [HTTP API](API_DOCUMENTATION.md) |
+| Let an AI assistant build | Give it [llms.txt](packages/commerce/llms.txt). [Why, and how](docs/guide/ai-assistants.md) |
 
-makes a shop in Next.js, React or TypeScript together with its server. **The packages are not on npm yet**, so until then see [how to run it from this repository](docs/guide/new-shop.md#not-on-npm-yet).
+## What is in it
 
-Working with an AI assistant? Let it read [llms.txt](packages/commerce/llms.txt) first. [Why, and how](docs/guide/ai-assistants.md).
+| | |
+| --- | --- |
+| **Catalogue** | Variants, a tree of categories, collections, search, reviews, files for sale, stock in several places |
+| **Checkout** | Guests and accounts, shipping zones, regional taxes, coupons, automatic promotions |
+| **Payment** | Cash on delivery, bank transfer, gift cards. Stripe, JazzCash and Easypaisa as plugins. Several of them for one order |
+| **After the sale** | Tracking, invoices, returns, refunds, emails |
+| **Dashboard** | Roles, two-step sign-in, 15 reports, an activity log that nobody can edit |
+| **For developers** | React hooks, Next.js package, admin SDK, webhooks, plugins, OpenAPI |
+
+What can go wrong in a shop is where most of the work went: two people buying the last item, a customer who closes the page while paying, a message that arrives five times, a server that stops in the middle of a refund. Each has a test. [How it works](ARCHITECTURE.md), [how it is tested](TESTING.md).
 
 ## Try the demo
 
-Needs Node.js 22, pnpm 10 and PostgreSQL 16. No PostgreSQL? `docker compose -f docker-compose.dev.yml up -d` starts one, with the user and password `xev`.
+You need Node.js 22, pnpm 10 and PostgreSQL 16. No PostgreSQL? `docker compose -f docker-compose.dev.yml up -d` starts one, with the user and password `xev`.
 
 ```sh
 git clone https://github.com/aazmeer-official/xevnox-commerce.git
@@ -39,63 +64,37 @@ pnpm demo
 
 | Address | What |
 | --- | --- |
-| http://localhost:3000 | Taana, a clothing store in Next.js |
-| http://localhost:3001 | Kilohertz, an electronics store in React |
-| http://localhost:3002 | Nukkar, a general store in plain JavaScript |
-| http://localhost:4000/admin | Admin dashboard. `demo:setup` prints the logins |
-| http://localhost:8025 | Every email the stores send |
+| http://localhost:3000, 3001, 3002 | The three shops |
+| http://localhost:4000/admin | The dashboard. `demo:setup` prints the logins |
+| http://localhost:8025 | Every email the shops send |
 
 Payments in the demo are simulated. No money is ever charged.
 
-Your own shop: [Environment setup](ENVIRONMENT_SETUP.md#your-own-shop). With containers: [Docker](DOCKER.md).
-
-## What is in it
-
-Catalogue with variants, collections, search and reviews. Guest and customer carts. Checkout with zones, regional taxes, coupons and promotions. Cash on delivery, bank transfer, Stripe, JazzCash, Easypaisa and gift cards, several of them for one order. Refunds, returns, tracking, invoices, files for sale. Stock in several places. A dashboard with roles, reports and an activity log. Webhooks, plugins, emails.
-
-## Documentation
-
-`pnpm docs:dev` opens all of it as a website on http://localhost:3100.
-
-| To | Read |
-| --- | --- |
-| Start | [A new shop](docs/guide/new-shop.md), [Environment setup](ENVIRONMENT_SETUP.md), [Quick start](docs/guide/quick-start.md) |
-| Build a shop | [Products](docs/storefront/products.md), [Cart](docs/storefront/cart.md), [Checkout](docs/storefront/checkout.md), [React](docs/integrations/react.md), [Next.js](docs/integrations/nextjs.md), [HTTP API](API_DOCUMENTATION.md) |
-| Understand the money | [Payments](PAYMENTS.md), [Payment security](PAYMENT_SECURITY.md), [Gift cards](GIFT_CARDS.md) |
-| Run the store | [Dashboard](docs/admin/dashboard.md), [Admin SDK](docs/admin/sdk.md) |
-| Extend it | [Webhooks](WEBHOOKS.md), [Plugins](docs/extend/plugins.md) |
-| Go live | [Deployment](DEPLOYMENT.md), [Docker](DOCKER.md), [Database](DATABASE.md), [Security](SECURITY.md), [Troubleshooting](TROUBLESHOOTING.md) |
-| Use an AI assistant | [Guide](docs/guide/ai-assistants.md), [llms.txt](packages/commerce/llms.txt), [openapi.json](packages/server/openapi.json), [Benchmark](BENCHMARK.md) |
-| Run stores for others | [Hosted service](docs/operate/hosted.md), a foundation only |
-| See where it stands | [Release readiness](project/RELEASE_READINESS.md), [Module status](project/MODULE_STATUS.md), [What only you can do](project/EXTERNAL_BLOCKERS.md), [Known limitations](project/KNOWN_LIMITATIONS.md) |
-| Judge the project | [Remediation report](XEVNOX-REMEDIATION-REPORT.md), [Scope](FINAL_PROJECT_SCOPE.md), [Master checklist](MASTER_CHECKLIST.md), [Testing](TESTING.md), [Architecture](ARCHITECTURE.md), [CI and releases](CI_CD.md), [Release notes](RELEASE_NOTES.md) |
-
-## Layout
+## In this repository
 
 | Path | Contents |
 | --- | --- |
-| `packages/server` | API, dashboard, worker, migrations, `xevnox` command |
+| `packages/server` | API, dashboard, worker, migrations, the `xevnox` command |
 | `packages/commerce` | SDK, with `/admin`, `/platform` and `/webhooks` |
-| `packages/create-xevnox-app` | Makes new projects, with its templates |
-| `packages/commerce-react`, `packages/commerce-next` | Framework packages |
+| `packages/commerce-react`, `-next` | Framework packages |
 | `packages/commerce-stripe`, `-jazzcash`, `-easypaisa`, `-smtp` | Payment and email plugins |
-| `examples` | Three stores, an example plugin, a short script |
-| `deploy` | Caddy, backup and restore |
-| `project` | State, decisions, limits and open points |
-| `benchmark` | One task for AI assistants, and the test for the result |
-| `docs` | Guides and the website |
-| `tests/e2e` | Browser tests |
-| `scripts` | Demo, load test, container test, checks, release archive |
-
-## Commands
+| `packages/create-xevnox-app` | Makes new projects, with its templates |
+| `examples` | The three shops, an example plugin, a short script |
+| `docs` | Guides, reference, handbook and the website |
+| `deploy` | Caddy, backup, restore, copies elsewhere |
+| `tests/e2e`, `scripts`, `benchmark` | Browser tests, tools, a task for AI assistants |
+| `project` | State, decisions, limits, open points and [history](project/history/README.md) |
 
 | Command | Does |
 | --- | --- |
 | `pnpm dev` | Builds, brings the database up to date, and starts the server with simulated payments |
+| `pnpm docs:dev` | The documentation as a website with search, on http://localhost:3100 |
 | `pnpm test` | Unit and integration tests. **Empties** the database in `TEST_DATABASE_URL` (default `xevnox_test` on this machine) |
-| `pnpm test:e2e` | Sets up the demo, builds the stores, runs the browser tests |
-| `pnpm check` | Lint, formatting, types, documentation, package contents, secrets |
-| `pnpm ci:local` | Everything the CI does, in fresh clones |
-| `pnpm run archive` | Packs the last commit into `XEVNOX-FINAL-PRODUCTION.zip` |
+| `pnpm test:e2e` | Sets up the demo, builds the shops, runs the browser tests |
+| `pnpm check` | Lint, types, documentation, package contents, secrets |
 
-MIT licence. To work on the code, read [CONTRIBUTING.md](CONTRIBUTING.md). Tax rates are whatever you enter; nothing here is tax or legal advice.
+## Help, and helping
+
+Something unclear or broken? [Write an issue](https://github.com/aazmeer-official/xevnox-commerce/issues/new/choose). A security problem? Not there, please: [SECURITY.md](SECURITY.md). Want to change the code? [CONTRIBUTING.md](CONTRIBUTING.md).
+
+[MIT licence](https://github.com/aazmeer-official/xevnox-commerce/blob/main/LICENSE). Tax rates are whatever you enter. Nothing here is tax or legal advice.

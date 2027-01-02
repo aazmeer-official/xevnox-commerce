@@ -1,6 +1,6 @@
 # Quick start
 
-This buys a product with a simulated payment, from start to finish. You need a running backend, see [Environment setup](../../ENVIRONMENT_SETUP.md#your-own-shop), and the public key that `pnpm db:seed` printed. `pnpm dev` starts it with simulated payments switched on.
+This buys a product with a simulated payment, in five minutes and without a page. To build a shop with a page, follow [the tutorial](tutorial.md). You need a running backend, see [Environment setup](../../ENVIRONMENT_SETUP.md#your-own-shop), and the public key that `pnpm db:seed` printed. `pnpm dev` starts it with simulated payments switched on.
 
 ## 1. Create the client
 
@@ -65,6 +65,7 @@ PUBLIC_KEY=pk_... node examples/quickstart.mjs
 
 ## Next
 
+- [Build a shop from an empty page](tutorial.md)
 - [Use the React hooks](../integrations/react.md)
 - [Take real payments](../../PAYMENTS.md)
 - [Open the admin dashboard](../admin/dashboard.md)

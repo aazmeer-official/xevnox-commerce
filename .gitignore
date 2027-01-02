@@ -18,3 +18,4 @@ docs/.vitepress/cache
 backups
 *.zip
 examples/.boundary-check
+.tutorial-*

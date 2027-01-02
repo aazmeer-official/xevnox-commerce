@@ -20,7 +20,7 @@ Measured on 2 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Lin
 | Check | Result |
 | --- | --- |
 | Unit and integration tests, 26 files | 447 of 447 passed |
-| Browser journeys with production builds of the shops | 22 of 22 passed in Chromium, and on GitHub also in Firefox and in WebKit, the engine of Safari |
+| Browser journeys with production builds of the shops | 23 of 23 passed in Chromium, and on GitHub also in Firefox and in WebKit, the engine of Safari |
 | Protections removed on purpose | 88 of 88 noticed |
 | A new project from each template, installed, built and used to buy something | 3 of 3 passed on Linux, and on GitHub also on Windows and macOS |
 | Answers of the server compared with `openapi.json` in all tests | No difference left |
@@ -68,7 +68,7 @@ Measured on 2 January 2027, Node.js 22.24, PostgreSQL 16.16, two processors, Lin
 
 Several at once, each in a test: five identical webhooks, different events about one payment, refunds, gift cards, the last pieces in stock, double clicks on checkout, coupon limits, sign-ins on two devices, two servers running the same jobs.
 
-QR codes, kitchens and WebSockets do not exist in this project, so there is nothing to test, see [Scope](FINAL_PROJECT_SCOPE.md).
+QR codes, kitchens and WebSockets do not exist in this project, so there is nothing to test.
 
 ## Performance
 
@@ -141,7 +141,7 @@ The first run found queries that were fine with a few hundred orders and useless
 | Order search | 93 ms | 6 ms |
 | A page deep in the order list | 1,059 ms | 20 ms |
 | Payment search | 256 ms | 5 ms |
-| All 15 rules of `doctor` | over 60 s | 0.05 s |
+| All 15 rules of that time of `doctor` | over 60 s | 0.05 s |
 
 ## Not tested
 

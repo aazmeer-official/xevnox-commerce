@@ -1,6 +1,6 @@
 # Progress
 
-What was done for the directive of 1 January 2027, phase by phase. Work began at commit `b076148` on the branch `ecosystem`.
+What was done on 1 January 2027, phase by phase. Work began at commit `b076148` on the branch `ecosystem`.
 
 | Phase | Done | Result |
 | --- | --- | --- |

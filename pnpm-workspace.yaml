@@ -8,3 +8,5 @@ onlyBuiltDependencies:
 # VitePress 1.6 asks for Vite 5, whose development server has known holes. It builds with Vite 6 as well.
 overrides:
   vitepress>vite: ^6.4.6
+  # mermaid asks for an older one with a known, harmless here, mistake. No formulas are drawn.
+  katex: ^0.18.2

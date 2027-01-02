@@ -4,7 +4,7 @@
 
 As of 2 January 2027. A developer, or an AI assistant, can build and try a complete shop on it today. It is not ready for customers in general, but **a first small shop with cash on delivery is now possible without any bank**.
 
-**Why not less:** every module of the self-hosted part is built and tested. [447 tests and 22 browser journeys](TEST_RESULTS.md) pass here and on GitHub, in three browsers, and a new project works without a repair on Linux, Windows and macOS. Three shops were built on it by assistants that had never seen it.
+**Why not less:** every module of the self-hosted part is built and tested. [447 tests and 23 browser journeys](TEST_RESULTS.md) pass here and on GitHub, in three browsers, and a new project works without a repair on Linux, Windows and macOS. Three shops were built on it by assistants that had never seen it.
 
 **Why not BETA READY:** nobody has sold anything with it. No real email has been delivered, nobody can install the packages from npm, and no server on the internet has ever run it. Cash on delivery and bank transfer need no provider, so those two are not held up by one. Cards and wallets still are: Stripe, JazzCash and Easypaisa have only ever been answered by stand-ins.
 

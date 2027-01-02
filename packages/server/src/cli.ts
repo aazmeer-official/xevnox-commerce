@@ -244,7 +244,7 @@ const commands: Record<string, (pool: Pool) => Promise<void>> = {
           );
       await host.close();
       if (!host.payments.length)
-        say("note", "No payment provider plugin is configured. Bank transfers can still be set up in the dashboard.");
+        say("note", "No payment provider plugin is configured. Cash on delivery and bank transfer can be set up in the dashboard.");
       if (checked && !checked.email && !plugins.some((p) => p.permissions?.includes("email")))
         say("note", "No email provider is configured");
     } catch (e) {

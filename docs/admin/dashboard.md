@@ -1,6 +1,6 @@
 # Admin dashboard
 
-The server serves it at `/admin`. Create the first login on the command line:
+The server serves it at `/admin`. This page is for developers and owners: logins, roles and keys. The daily work, with pictures, is in the [handbook](../handbook/README.md). Create the first login on the command line:
 
 ```sh
 ADMIN_PASSWORD='at least 12 characters' pnpm xevnox create-admin you@example.com
@@ -11,7 +11,7 @@ With more than one store, add the store id and a role: `create-admin you@example
 | Page | For |
 | --- | --- |
 | Overview | Sales, conversion, best sellers, low stock |
-| Orders, Returns | Ship, cancel, refund, notes, history, invoice |
+| Orders, Returns | Ship, book cash on delivery, cancel, refund, notes, history, invoice |
 | Payments | Payments and refunds with every message from the provider, bank transfers to confirm, payouts to send, daily comparison |
 | Gift cards | Create, block, correct, replace a code, ledger |
 | Products, Collections, Stock, Discounts, Reviews | The catalogue |

@@ -96,7 +96,7 @@ A query may run for 10 seconds, a request waits at most 10 seconds for a connect
 pnpm xevnox doctor
 ```
 
-It checks 15 rules over all data, among them: stock equals the sum of its movements, reserved stock equals the open checkouts, every gift card balance equals its ledger, the payments of an order add up to its total, nobody was refunded more than they paid, every cancelled order was refunded. The list is in `packages/server/src/integrity.ts`. The crash, concurrency and load tests run the same checks.
+It checks 16 rules over all data, among them: stock equals the sum of its movements, reserved stock equals the open checkouts, every gift card balance equals its ledger, the payments of an order add up to its total, nobody was refunded more than they paid, every cancelled order was refunded. The list is in `packages/server/src/integrity.ts`. The crash, concurrency and load tests run the same checks.
 
 ## Backup and restore
 

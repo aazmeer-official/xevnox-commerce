@@ -23,7 +23,11 @@ let count = 0;
 for (const [file, text] of pages)
   for (const [, lang, code] of text.matchAll(/^```(tsx?)\n([\s\S]*?)^```/gm)) {
     count++;
-    await writeFile(`${out}/${file.replace(/\W+/g, "_")}_${count}.${lang}`, `${code}\nexport {};\n`);
+    const page = `${out}/${file.replace(/\W+/g, "_")}`;
+    // Files that belong together, such as those of the tutorial, begin with their name.
+    const [, name] = code.match(/^\/\/ (src\/\S+)\n/) ?? [];
+    if (name) await mkdir(`${page}/src`, { recursive: true });
+    await writeFile(name ? `${page}/${name}` : `${page}_${count}.${lang}`, `${code}\nexport {};\n`);
   }
 // The example in llms.txt is the one that AI assistants copy.
 const [, copied] = (await read("packages/commerce/llms.txt")).match(/^```ts\n([\s\S]*?)^```/m);
@@ -42,6 +46,7 @@ export {};
 await writeFile(
   `${out}/globals.d.ts`,
   `
+interface ImportMetaEnv { readonly [setting: string]: string }
 declare const commerce: import("@xevnox/commerce").Commerce;
 declare const admin: import("@xevnox/commerce/admin").Admin;
 declare const address: import("@xevnox/commerce").Address;
@@ -63,7 +68,7 @@ await writeFile(
       types: ["node"],
       paths: { next: ["../packages/commerce-next/node_modules/next"] },
     },
-    include: ["*"],
+    include: ["**/*"],
   }),
 );
 execFileSync("npx", ["tsc", "-p", ".docs-check"], { stdio: "inherit", cwd: root, shell });
@@ -192,7 +197,7 @@ for (const [file, text] of pages)
   if (file.startsWith("project/"))
     for (const [, named] of text.matchAll(/`([\w./-]+\.(?:tsx?|mjs|js|sql|yml|json|md|sh|txt))`/g))
       if (!existsSync(join(root, named)) && !short.has(named)) problems.push(`${file}: ${named} does not exist`);
-const checklist = pages.get("MASTER_CHECKLIST.md");
+const checklist = pages.get("project/history/MASTER_CHECKLIST.md");
 if (checklist) {
   let proofs = 0;
   for (const line of checklist.split("\n").filter((l) => /^\| [A-Z]?-?\d/.test(l))) {

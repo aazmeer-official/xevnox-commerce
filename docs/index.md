@@ -23,7 +23,7 @@ const repository = "https://github.com/aazmeer-official/xevnox-commerce";
 
 <div class="go">
 
-[Make a shop](/docs/guide/new-shop){.main} [What it is](/docs/guide/introduction)
+[Build a shop](/docs/guide/tutorial){.main} [What it is](/docs/guide/introduction) [For shop owners](/docs/handbook/README)
 
 </div>
 

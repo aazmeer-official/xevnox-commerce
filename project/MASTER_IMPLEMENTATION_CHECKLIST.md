@@ -1,6 +1,6 @@
 # Implementation checklist
 
-Every line of the module inventory of 1 January 2027, 513 in all, with the state it really has. The older and longer list with the evidence for the earlier requirements is [MASTER_CHECKLIST.md](../MASTER_CHECKLIST.md).
+Every line of the module inventory of 1 January 2027, 513 in all, with the state it really has. The older and longer list with the evidence for the earlier requirements is [MASTER_CHECKLIST.md](history/MASTER_CHECKLIST.md).
 
 | Status | Means | Lines |
 | --- | --- | --- |
