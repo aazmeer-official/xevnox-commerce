@@ -38,6 +38,8 @@ Payments are simulated and emails are printed to the terminal. The discount code
 
 ## Before it goes live
 
+XEVNOX Commerce is a development preview. No payment or email provider was tried with a real account yet, and no shop has used it with real customers.
+
 - Set `NODE_ENV=production` and real addresses for the server as environment variables, with https. Then payments can no longer be simulated, and staff need two-step sign-in.
 - Build the shop with `__RUN__ build` and the address and public key of the live server.
 - Try one real payment and one refund with every payment provider.

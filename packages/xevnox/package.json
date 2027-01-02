@@ -1,7 +1,7 @@
 {
   "name": "xevnox",
   "version": "0.2.0",
-  "description": "An online shop on your own server: commerce API, dashboard, TypeScript SDK, React hooks, Next.js, payments. npx xevnox create my-store",
+  "description": "Development preview. An online shop on your own server: commerce API, dashboard, TypeScript SDK, React hooks, Next.js, payments. npx xevnox create my-store",
   "keywords": [
     "ecommerce",
     "commerce",

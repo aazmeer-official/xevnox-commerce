@@ -2,6 +2,8 @@
 
 **You design the shop. XEVNOX keeps its books.** A commerce server that you run yourself, its dashboard, and a typed SDK, in one package.
 
+> **Development preview.** Status: DEVELOPMENT READY. This is **not ready for production**. Stripe, JazzCash, Easypaisa and email were never tried with a real account, no shop has used it with real customers, and nobody from outside has reviewed its security. Use it to build and to try out.
+
 ## A new shop
 
 ```sh
@@ -52,4 +54,4 @@ Every `xevnox/…` is the same code as the package `@xevnox/commerce-…`. Use t
 
 ## Before you sell with it
 
-Version 0.2. No shop has used it with real customers, and Stripe, JazzCash, Easypaisa and email were never tried with a real account. [What is open](https://github.com/aazmeer-official/xevnox-commerce/blob/main/project/KNOWN_LIMITATIONS.md), [all documentation](https://github.com/aazmeer-official/xevnox-commerce/blob/main/docs/README.md), [for AI assistants](https://github.com/aazmeer-official/xevnox-commerce/blob/main/packages/commerce/llms.txt).
+Simulated payments are refused on a live server. Try one real payment and one refund with your provider first. [What is open](https://github.com/aazmeer-official/xevnox-commerce/blob/main/project/RELEASE_READINESS.md), [known limitations](https://github.com/aazmeer-official/xevnox-commerce/blob/main/project/KNOWN_LIMITATIONS.md), [all documentation](https://github.com/aazmeer-official/xevnox-commerce/blob/main/docs/README.md), [for AI assistants](https://github.com/aazmeer-official/xevnox-commerce/blob/main/packages/commerce/llms.txt).

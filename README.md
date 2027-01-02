@@ -21,7 +21,7 @@ const { total } = await commerce.cart.quote({ country: "PK" });
 ```
 
 > [!IMPORTANT]
-> Version 0.2. No shop has used it with real customers, no payment or email provider was tried with a real account, and the packages are not on npm yet. What is open is written down in [Release readiness](project/RELEASE_READINESS.md) and [Known limitations](project/KNOWN_LIMITATIONS.md).
+> Development preview, version 0.2. Status: DEVELOPMENT READY, **not ready for production**. No shop has used it with real customers, no payment or email provider was tried with a real account, and the packages are not on npm yet. What is open is written down in [Release readiness](project/RELEASE_READINESS.md) and [Known limitations](project/KNOWN_LIMITATIONS.md).
 
 ## Where to start
 

@@ -67,9 +67,10 @@ There are two ways. Once published, a version can never be replaced, and after t
 
 **The one package `xevnox`.** It needs no organisation, only an account on npm. The name was free on 2 January 2027.
 
-1. On npm make an access token that may publish, and save it on GitHub under **Settings, Environments, npm** as the secret `NPM_TOKEN`. Never put it into a file or a chat.
+1. On npm make a granular access token with **Read and write** for all packages, **Bypass two-factor authentication** and a short life, and save it on GitHub under **Settings, Environments, npm** as the secret `NPM_TOKEN`. Never put it into a file or a chat.
 2. Start the workflow **release** and choose `xevnox`. It builds, runs the package check and publishes. On your own machine it is `npm login && pnpm release:one`.
-3. Look at it from an empty folder: `npx xevnox create my-store`. Then take the notes "not on npm yet" out of the documentation.
+3. Then delete the token. npm plans to end publishing with such tokens on 28 February 2027. For later versions add a trusted publisher in the settings of the package on npm: GitHub Actions, this repository, `release.yml`, environment `npm`. It needs no secret.
+4. Look at it from an empty folder: `npx xevnox create my-store`. Then take the notes "not on npm yet" out of the documentation.
 
 **All packages separately.**
 
